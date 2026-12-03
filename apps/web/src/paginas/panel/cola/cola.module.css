@@ -105,25 +105,129 @@
   color: var(--color-texto-secundario);
 }
 
+/* Resumen de un pedido en bloques: montos destacados, jugador, cuenta y el resto. */
 .resumen {
-  margin: 0;
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 6px 14px;
-  padding: 12px 14px;
-  border-radius: var(--radio-md);
-  background: var(--color-fondo);
-  font-size: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
 }
 
-.resumen dt {
+.bloqueMontos {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  padding: 14px 16px;
+  border-radius: var(--radio-md);
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+}
+
+.bloqueMontos > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.bloqueMontos .rotulo,
+.bloqueMontos .secundario {
+  color: color-mix(in srgb, var(--color-sobre-primario) 75%, transparent);
+}
+
+.montoGrande {
+  font-family: var(--fuente-numeros, var(--fuente-titulos));
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.montoMediano {
+  font-family: var(--fuente-numeros, var(--fuente-titulos));
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rotulo {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   color: var(--color-texto-secundario);
 }
 
-.resumen dd {
+.bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  background: var(--color-superficie);
+}
+
+.tituloBloque {
   margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-texto-secundario);
+}
+
+.datosBloque {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 12px;
+  font-size: 14px;
+}
+
+.datosBloque dt {
+  color: var(--color-texto-secundario);
+}
+
+.datosBloque dd {
+  margin: 0;
+  min-width: 0;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.ok {
+  color: var(--color-ok);
+}
+
+.atencion {
+  color: var(--color-en-proceso);
+}
+
+.copiable {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.valorCopiable {
+  font-family: var(--fuente-numeros, inherit);
+  overflow-wrap: anywhere;
+}
+
+.copiar {
+  flex-shrink: 0;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-sm);
+  background: var(--color-superficie);
+  color: var(--color-texto-secundario);
+  cursor: pointer;
+}
+
+.copiar:hover {
+  color: var(--color-texto);
+  border-color: var(--color-texto-secundario);
 }
 
 .importe {

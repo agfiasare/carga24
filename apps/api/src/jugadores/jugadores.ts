@@ -81,7 +81,10 @@ export class JugadoresService {
   }
 
   async obtener(id: string) {
-    const jugador = await this.prisma.usuario.findFirst({ where: { id, tipo: 'jugador' }, select: { ...CAMPOS, notasInternas: true } });
+    const jugador = await this.prisma.usuario.findFirst({
+      where: { id, tipo: 'jugador' },
+      select: { ...CAMPOS, notasInternas: true, usuariosEnPlataformas: { select: { usuario: true, plataforma: { select: { id: true, nombre: true } } } } },
+    });
     if (!jugador) throw new NotFoundException('No encontramos ese jugador');
     return jugador;
   }

@@ -1,5 +1,5 @@
 import { formatearPesos } from '@carga24/shared';
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { jugadores, type JugadorPanel } from '../../api/gestion';
 import { useAccion } from '../../api/useAccion';
@@ -88,6 +88,12 @@ function DatosJugador({ jugador, alGuardar }: { jugador: JugadorPanel; alGuardar
           <dd>
             <EstadoJugador jugador={jugador} />
           </dd>
+          {jugador.usuariosEnPlataformas?.map((u) => (
+            <Fragment key={u.plataforma.id}>
+              <dt>En {u.plataforma.nombre}</dt>
+              <dd>{u.usuario}</dd>
+            </Fragment>
+          ))}
           <dt>Alta</dt>
           <dd>{formatearFecha(jugador.creadoEn)}</dd>
         </dl>

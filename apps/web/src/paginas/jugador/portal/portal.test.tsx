@@ -80,7 +80,7 @@ describe('Cargar saldo', () => {
     expect(screen.getByLabelText('¿Desde qué cuenta transferís?')).toHaveValue('c1'); // única cuenta: elegida sola
     const enviar = screen.getByRole('button', { name: 'Enviar pedido' });
     expect(enviar).toBeDisabled(); // falta el comprobante
-    await userEvent.upload(screen.getByLabelText(/Comprobante de la transferencia/), new File(['x'], 'pago.png', { type: 'image/png' }));
+    await userEvent.upload(screen.getByLabelText('Subir comprobante'), new File(['x'], 'pago.png', { type: 'image/png' }));
     await userEvent.click(enviar);
     expect(await screen.findByText('Detalle del pedido')).toBeInTheDocument();
     expect(api.enviado('POST /yo/pedidos')).toEqual([{ tipo: 'carga', monto: '1000000', cuentaId: 'c1', plataformaId: 'pl', archivo: 'archivo:pago.png' }]);
@@ -106,7 +106,7 @@ describe('Cargar saldo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(await screen.findByText('Finde 10% extra')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('¿Cuánto querés cargar?'), '10.000');
-    await userEvent.upload(screen.getByLabelText(/Comprobante de la transferencia/), new File(['x'], 'pago.png', { type: 'image/png' }));
+    await userEvent.upload(screen.getByLabelText('Subir comprobante'), new File(['x'], 'pago.png', { type: 'image/png' }));
     await userEvent.click(screen.getByRole('button', { name: 'Enviar pedido' }));
     await screen.findByText('Detalle del pedido');
     expect(api.enviado('POST /yo/pedidos')[0]).toMatchObject({ codigoPromo: 'FINDE10' });
@@ -131,7 +131,9 @@ describe('Cargar saldo', () => {
   it('sin cuentas, pide cargar una primero', async () => {
     apiFalsa({ ...base, 'GET /yo/parametros': respuesta(200, parametros), 'GET /yo/cuentas': respuesta(200, []) });
     montar('/cargar', <Cargar />);
-    expect(await screen.findByRole('link', { name: 'Agregar cuenta' })).toHaveAttribute('href', '/cuentas');
+    // La cuenta se agrega ahí mismo, sin salir de la carga.
+    expect(await screen.findByRole('heading', { name: '¿Desde qué cuenta vas a transferir?' })).toBeInTheDocument();
+    expect(screen.getByLabelText('CBU o CVU')).toBeInTheDocument();
   });
 
   it('avisa si el monto está fuera del rango', async () => {
@@ -212,6 +214,7 @@ describe('Cuentas', () => {
     const api = apiFalsa({
       ...base,
       'GET /yo/cuentas': () => respuesta(200, cuentas),
+      'GET /yo/plataformas': respuesta(200, []),
       'POST /yo/cuentas': (cuerpo) => {
         if ((cuerpo as { cbuCvu: string }).cbuCvu.length < 22) return respuesta(400, { mensaje: 'El CBU o CVU tiene 22 números', errores: [{ campo: 'cbuCvu', mensaje: 'El CBU o CVU tiene 22 números' }] });
         cuentas = [cuenta()];
@@ -222,13 +225,33 @@ describe('Cuentas', () => {
     expect(await screen.findByText('Todavía no cargaste ninguna cuenta.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Agregar cuenta' }));
     await userEvent.type(screen.getByLabelText('CBU o CVU'), '123');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }));
     expect(await screen.findByText('El CBU o CVU tiene 22 números')).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText('CBU o CVU'));
     await userEvent.type(screen.getByLabelText('CBU o CVU'), '0000003100012345678901');
     await userEvent.type(screen.getByLabelText('Alias (opcional)'), 'ana.mp');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }));
     expect(await screen.findByText('Se verifica con tu primer pago')).toBeInTheDocument();
     expect(api.enviado('POST /yo/cuentas').at(-1)).toEqual({ cbuCvu: '0000003100012345678901', alias: 'ana.mp' });
+  });
+
+  it('en la carga, "Otra cuenta…" la agrega ahí mismo y la deja elegida', async () => {
+    let cuentas: CuentaPropia[] = [cuenta({ estado: 'verificada' })];
+    apiFalsa({
+      ...base,
+      'GET /yo/parametros': respuesta(200, parametros),
+      'GET /yo/cuentas': () => respuesta(200, cuentas),
+      'POST /yo/cuentas': () => {
+        cuentas = [...cuentas, cuenta({ id: 'c2', alias: 'otra.mp', cbuCvu: '0000003100099999999999' })];
+        return respuesta(201, cuentas[1]);
+      },
+    });
+    montar('/cargar', <Cargar />);
+    expect(await screen.findByText('Opcional')).toBeInTheDocument(); // cuenta verificada: comprobante opcional
+    await userEvent.selectOptions(screen.getByLabelText('¿Desde qué cuenta transferís?'), '__nueva');
+    await userEvent.type(screen.getByLabelText('CBU o CVU'), '0000003100099999999999');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }));
+    expect(await screen.findByLabelText('¿Desde qué cuenta transferís?')).toHaveValue('c2');
+    expect(screen.getByText('Obligatorio')).toBeInTheDocument(); // cuenta nueva: comprobante obligatorio
   });
 });

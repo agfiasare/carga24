@@ -75,6 +75,8 @@ async function enviarFormulario<T>(ruta: string, formulario: FormData): Promise<
 export const portal = {
   parametros: () => api<ParametrosPortal>('GET', '/yo/parametros'),
   cuentas: () => api<CuentaPropia[]>('GET', '/yo/cuentas'),
+  usuariosEnPlataformas: () => api<UsuarioEnPlataforma[]>('GET', '/yo/plataformas'),
+  guardarUsuariosEnPlataformas: (usuarios: { plataformaId: string; usuario: string }[]) => api<UsuarioEnPlataforma[]>('PUT', '/yo/plataformas', { usuarios }),
   agregarCuenta: (datos: { cbuCvu: string; alias?: string; banco?: string; titular?: string }) => api<CuentaPropia>('POST', '/yo/cuentas', datos),
   quitarCuenta: (id: string) => api<void>('DELETE', `/yo/cuentas/${encodeURIComponent(id)}`),
   pedidos: (filtro: { estado?: string; tipo?: string; pagina?: number } = {}) => {
@@ -104,3 +106,10 @@ export const portal = {
 };
 
 export const ESTADOS_ABIERTOS: EstadoPedido[] = ['pendiente', 'en_proceso', 'espera_aprobacion', 'verificado'];
+
+/** Usuario del jugador en una plataforma activa (null si no lo cargó). */
+export interface UsuarioEnPlataforma {
+  plataformaId: string;
+  plataforma: string;
+  usuario: string | null;
+}

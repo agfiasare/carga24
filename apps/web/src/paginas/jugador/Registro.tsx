@@ -5,12 +5,15 @@ import { authJugador, type DatosRegistro } from '../../api/auth';
 import { useAccion } from '../../api/useAccion';
 import { Aviso, Boton, CampoFormulario, PlantillaAcceso } from '../../componentes';
 import { useSesionJugador } from '../../sesion/sesion';
+import { UsuariosEnPlataformas } from './UsuariosEnPlataformas';
 import clases from '../formularios.module.css';
 
 const VACIO: DatosRegistro = { usuarioPlataforma: '', telefono: '', nombreUsuario: '', contrasena: '', mayorDeEdad: false };
 
 export function Registro() {
   const [datos, setDatos] = useState(VACIO);
+  // Paso 2 (opcional): sus usuarios en las plataformas.
+  const [paso, setPaso] = useState<'datos' | 'plataformas'>('datos');
   const { establecer } = useSesionJugador();
   const navegar = useNavigate();
   const { ejecutar, cargando, error } = useAccion(authJugador.registrar);
@@ -22,8 +25,26 @@ export function Registro() {
     if (resultado) {
       const jugador = resultado.valor;
       establecer(jugador);
-      navegar('/inicio', { replace: true });
+      setPaso('plataformas');
     }
+  }
+
+  if (paso === 'plataformas') {
+    const seguir = () => navegar('/inicio', { replace: true });
+    return (
+      <PlantillaAcceso titulo="¿Cuál es tu usuario en cada plataforma?" bajada="Es opcional: así te cargamos más rápido. Lo podés cambiar cuando quieras en Cuentas.">
+        <UsuariosEnPlataformas
+          textoGuardar="Guardar y seguir"
+          alGuardar={seguir}
+          alHaberUnaSola={seguir}
+          extra={
+            <Boton variante="fantasma" anchoCompleto onClick={seguir}>
+              Omitir por ahora
+            </Boton>
+          }
+        />
+      </PlantillaAcceso>
+    );
   }
 
   // Si el error es de un campo, se muestra debajo de ese campo; si no, arriba.

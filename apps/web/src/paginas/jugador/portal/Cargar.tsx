@@ -1,20 +1,25 @@
 import { calcularCarga, formatearPesos } from '@carga24/shared';
-import { Check, Copy } from 'lucide-react';
+import { Camera, Check, Copy, FileCheck2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { portal } from '../../../api/portal';
 import { promociones, type PromoPublica } from '../../../api/promociones';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { leerPesos } from '../../../comun/formato';
 import { Aviso, Boton, CampoFormulario, SelectorFormulario } from '../../../componentes';
+import { NuevaCuenta } from './Cuentas';
 import { PaginaJugador, plataformaElegida, SelectorPlataforma } from './comun';
 import clases from './portal.module.css';
+
+/** Valor del selector que abre el alta de otra cuenta. */
+const NUEVA = '__nueva';
 
 export function Cargar() {
   const navegar = useNavigate();
   const { datos: parametros } = useConsulta(portal.parametros, []);
-  const { datos: cuentas } = useConsulta(portal.cuentas, []);
+  const { datos: cuentas, recargar: recargarCuentas } = useConsulta(portal.cuentas, []);
+  const [agregando, setAgregando] = useState(false);
   const [montoTexto, setMontoTexto] = useState('');
   const [cuentaId, setCuentaId] = useState('');
   const [archivo, setArchivo] = useState<File | null>(null);
@@ -78,24 +83,34 @@ export function Cargar() {
               <dt>Transferís</dt>
               <dd className={clases.total}>{formatearPesos(calculo.pagado)}</dd>
               <dt>Comisión ({parametros.comision.porcentajePb / 100} %)</dt>
-              <dd>{formatearPesos(calculo.ganancia)}</dd>
+              <dd>{formatearPesos(calculo.pagado - calculo.acreditado)}</dd>
               <dt>Recibís en tu usuario</dt>
               <dd>{formatearPesos(calculo.acreditado)}</dd>
             </dl>
           ) : null}
 
-          {usables.length === 0 ? (
-            <Aviso tipo="info">
-              Primero cargá la cuenta desde la que vas a transferir. <Link to="/cuentas">Agregar cuenta</Link>
-            </Aviso>
-          ) : (
+          {usables.length > 0 && !agregando ? (
             <SelectorFormulario
               etiqueta="¿Desde qué cuenta transferís?"
               vacio={usables.length > 1 ? 'Elegí una cuenta' : undefined}
-              opciones={usables.map((c) => ({ valor: c.id, texto: `${c.alias ?? `CBU …${c.cbuCvu.slice(-6)}`}${c.estado === 'pendiente' ? ' (se verifica con este pago)' : ''}` }))}
+              opciones={[
+                ...usables.map((c) => ({ valor: c.id, texto: `${c.alias ?? `CBU …${c.cbuCvu.slice(-6)}`}${c.estado === 'pendiente' ? ' (se verifica con este pago)' : ''}` })),
+                { valor: NUEVA, texto: '+ Otra cuenta…' },
+              ]}
               value={cuentaElegida}
-              onChange={(e) => setCuentaId(e.target.value)}
-              ayuda="Tiene que ser desde una cuenta que cargaste. Si es otra, agregala en Cuentas."
+              onChange={(e) => (e.target.value === NUEVA ? setAgregando(true) : setCuentaId(e.target.value))}
+              ayuda="La cuenta desde la que hacés la transferencia. Si es otra, elegí “Otra cuenta…”."
+            />
+          ) : (
+            // Sin cuentas (o eligió "Otra cuenta…"): se agrega acá mismo, sin salir de la carga.
+            <NuevaCuenta
+              titulo={usables.length === 0 ? '¿Desde qué cuenta vas a transferir?' : 'Otra cuenta'}
+              alCerrar={() => setAgregando(false)}
+              alGuardar={(cuenta) => {
+                setAgregando(false);
+                setCuentaId(cuenta.id);
+                recargarCuentas();
+              }}
             />
           )}
 
@@ -137,14 +152,19 @@ export function Cargar() {
             ) : null}
           </div>
 
-          <label className={clases.archivo}>
-            <span>
-              {pideComprobante
-                ? 'Comprobante de la transferencia (foto o PDF, hasta 10 MB). Es tu primer pago desde esta cuenta.'
-                : 'Comprobante (opcional): desde esta cuenta verificada lo vemos en el banco.'}
-            </span>
-            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
-          </label>
+          <section className={`${clases.comprobante} ${pideComprobante ? clases.comprobanteObligatorio : ''}`} aria-labelledby="titulo-comprobante">
+            <div className={clases.comprobanteCabecera}>
+              <h2 id="titulo-comprobante">Comprobante de la transferencia</h2>
+              <span className={pideComprobante ? clases.marcaObligatorio : clases.marcaOpcional}>{pideComprobante ? 'Obligatorio' : 'Opcional'}</span>
+            </div>
+            <p>{pideComprobante ? 'Es tu primer pago desde esta cuenta: con el comprobante la verificamos.' : 'Desde esta cuenta verificada lo vemos en el banco, pero si lo subís lo acreditamos más rápido.'}</p>
+            <label className={clases.subir}>
+              {archivo ? <FileCheck2 size={22} aria-hidden="true" /> : <Camera size={22} aria-hidden="true" />}
+              <span>{archivo ? archivo.name : 'Sacar foto o elegir archivo'}</span>
+              <small>{archivo ? 'Tocá para cambiarlo' : 'Foto o PDF, hasta 10 MB'}</small>
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} aria-label="Subir comprobante" />
+            </label>
+          </section>
           <Boton type="submit" tamano="lg" anchoCompleto cargando={pedido.cargando} disabled={!listo}>
             Enviar pedido
           </Boton>

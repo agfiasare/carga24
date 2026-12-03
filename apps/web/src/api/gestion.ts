@@ -12,6 +12,8 @@ export interface JugadorPanel {
   debeCambiarContrasena: boolean;
   creadoEn: string;
   notasInternas?: string | null;
+  /** Sus usuarios en cada plataforma (los carga el jugador, opcional). */
+  usuariosEnPlataformas?: { usuario: string; plataforma: { id: string; nombre: string } }[];
 }
 
 export interface ListadoJugadores {

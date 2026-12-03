@@ -10,6 +10,7 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -28,6 +29,12 @@ import type { Peticion, UsuarioAutenticado } from '../auth/usuario-autenticado.j
 import { Validar } from '../comun/validacion.js';
 import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PortalService, type DatosCuenta, type DatosPedidoWeb } from './portal.service.js';
+
+const esquemaUsuariosPlataformas = z.object({
+  usuarios: z
+    .array(z.object({ plataformaId: z.uuid('Plataforma inválida'), usuario: z.string().trim().max(60, 'El usuario es muy largo') }))
+    .max(50),
+});
 
 const esquemaCuenta = z.object({
   cbuCvu: z
@@ -75,6 +82,17 @@ export class PortalController {
   @Get('parametros')
   parametros(@Usuario() usuario: UsuarioAutenticado) {
     return this.portal.parametros(usuario.id);
+  }
+
+  /** Usuario del jugador en cada plataforma activa (opcional: lo usa la operadora). */
+  @Get('plataformas')
+  plataformas(@Usuario() jugador: UsuarioAutenticado) {
+    return this.portal.usuariosEnPlataformas(jugador.id);
+  }
+
+  @Put('plataformas')
+  guardarPlataformas(@Usuario() jugador: UsuarioAutenticado, @Body(new Validar(esquemaUsuariosPlataformas)) datos: z.infer<typeof esquemaUsuariosPlataformas>, @Req() peticion: Peticion) {
+    return this.portal.guardarUsuariosEnPlataformas(jugador, datos.usuarios, peticion.ip);
   }
 
   @Get('cuentas')

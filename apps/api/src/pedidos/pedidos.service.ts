@@ -15,7 +15,7 @@ import { EventosPedidos } from './eventos.service.js';
 const nombre = { select: { id: true, nombreVisible: true, nombreUsuario: true } } as const;
 
 export const INCLUIR_PEDIDO = {
-  jugador: { select: { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true } },
+  jugador: { select: { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true, usuariosEnPlataformas: { select: { plataformaId: true, usuario: true } } } },
   plataforma: { select: { id: true, nombre: true } },
   cuenta: { select: { id: true, cbuCvu: true, alias: true, banco: true, titular: true, estado: true } },
   tomadoPor: nombre,
@@ -413,7 +413,9 @@ export class PedidosService {
       referenciaMovimiento: p.referenciaMovimiento,
       motivoRechazo: p.motivoRechazo,
       telefono: p.telefono,
-      jugador: p.jugador,
+      jugador: p.jugador ? { id: p.jugador.id, nombreUsuario: p.jugador.nombreUsuario, telefono: p.jugador.telefono, usuarioPlataforma: p.jugador.usuarioPlataforma } : null,
+      // Su usuario en la plataforma de este pedido (si lo cargó); si no, el de registro.
+      usuarioEnPlataforma: p.jugador ? (p.jugador.usuariosEnPlataformas.find((u) => u.plataformaId === p.plataforma.id)?.usuario ?? p.jugador.usuarioPlataforma) : null,
       plataforma: p.plataforma,
       cuenta: p.cuenta,
       tomadoPor: persona(p.tomadoPor),

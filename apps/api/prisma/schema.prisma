@@ -127,6 +127,7 @@ model Usuario {
   turnosCerrados   Turno[]          @relation("TurnosCerradosPor")
   movimientosCaja  MovimientoCaja[]
   rendiciones      Rendicion[]
+  usuariosEnPlataformas UsuarioEnPlataforma[]
 
   @@index([tipo])
   @@map("usuarios")
@@ -214,6 +215,7 @@ model Plataforma {
   nombre  String   @unique
   activa  Boolean  @default(true)
   pedidos Pedido[]
+  usuarios UsuarioEnPlataforma[]
 
   @@map("plataformas")
 }
@@ -500,4 +502,18 @@ model Rendicion {
 
   @@index([creadoEn])
   @@map("rendiciones")
+}
+
+/// Usuario del jugador en cada plataforma (opcional): lo usa la operadora para cargar o retirar.
+model UsuarioEnPlataforma {
+  jugadorId    String   @map("jugador_id")
+  plataformaId String   @map("plataforma_id")
+  usuario      String
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  jugador    Usuario    @relation(fields: [jugadorId], references: [id], onDelete: Cascade)
+  plataforma Plataforma @relation(fields: [plataformaId], references: [id], onDelete: Cascade)
+
+  @@id([jugadorId, plataformaId])
+  @@map("usuarios_en_plataformas")
 }
