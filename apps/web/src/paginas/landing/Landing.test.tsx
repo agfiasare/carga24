@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -58,5 +58,13 @@ describe('Landing', () => {
     montar();
     expect((await screen.findAllByRole('link', { name: /Ir a mi cuenta/ }))[0]).toHaveAttribute('href', '/inicio');
     expect(screen.queryByRole('link', { name: 'Ingresar' })).not.toBeInTheDocument();
+  });
+
+  it('ofrece instalar la app y, si el navegador no lo permite solo, muestra los pasos', async () => {
+    apiFalsa({ 'GET /yo': respuesta(401, {}), 'GET /publico/landing': respuesta(200, { horario: '', whatsapp: '', plataforma: null, promo: null }) });
+    montar();
+    const franja = await screen.findByRole('region', { name: /Llevá Carga24/ });
+    await userEvent.click(within(franja).getByRole('button', { name: 'Instalar la app' }));
+    expect(within(franja).getByText(/Instalar app/)).toBeInTheDocument();
   });
 });

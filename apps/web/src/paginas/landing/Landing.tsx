@@ -7,6 +7,7 @@ import { AntesAhora } from './AntesAhora';
 import { ComoFunciona } from './ComoFunciona';
 import { Cupon } from './Cupon';
 import { Heroe } from './Heroe';
+import { InstalarApp } from './InstalarApp';
 import { Preguntas } from './Preguntas';
 import clases from './landing.module.css';
 
@@ -53,6 +54,7 @@ export function Landing() {
 
       <main>
         <Heroe horario={datos?.horario} conCuenta={Boolean(usuario)} destino={destinoPrincipal} enlaceWhatsapp={enlaceWhatsapp} />
+        <InstalarApp />
         <AntesAhora />
         <ComoFunciona plataforma={datos?.plataforma ?? 'la plataforma'} destino={destinoPrincipal} />
         {datos?.promo ? <Cupon promo={datos.promo} destino={usuario ? '/cargar' : '/registro'} /> : null}
