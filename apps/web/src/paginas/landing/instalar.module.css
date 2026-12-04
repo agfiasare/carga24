@@ -70,3 +70,95 @@
     animation: none;
   }
 }
+
+/* Barra flotante: un solo renglón, el botón a la derecha. */
+.barra {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 40;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(880px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio-pill);
+  background: rgb(11 46 33 / 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  animation: aparecer 0.25s ease-out;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+.iconoChico {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+}
+
+.textoBarra {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.textoBarra strong {
+  font-family: var(--fuente-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 17px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detalleBarra {
+  font-size: 13px;
+  color: var(--texto-suave);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.botonBarra {
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .detalleBarra {
+    display: none;
+  }
+
+  .textoBarra strong {
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  .botonBarra {
+    padding: 0 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra {
+    animation: none;
+  }
+}

@@ -63,8 +63,10 @@ describe('Landing', () => {
   it('ofrece instalar la app y, si el navegador no lo permite solo, muestra los pasos', async () => {
     apiFalsa({ 'GET /yo': respuesta(401, {}), 'GET /publico/landing': respuesta(200, { horario: '', whatsapp: '', plataforma: null, promo: null }) });
     montar();
-    const franja = await screen.findByRole('region', { name: /Llevá Carga24/ });
-    await userEvent.click(within(franja).getByRole('button', { name: 'Instalar la app' }));
+    // Barra flotante (un renglón) y la franja del final; las dos ofrecen instalar.
+    const barra = await screen.findByRole('region', { name: 'Instalar la app' });
+    const franja = screen.getByRole('region', { name: /Llevá Carga24/ });
+    await userEvent.click(within(barra).getByRole('button', { name: 'Instalar la app' }));
     expect(within(franja).getByText(/Instalar app/)).toBeInTheDocument();
   });
 });

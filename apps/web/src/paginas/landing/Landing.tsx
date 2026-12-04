@@ -54,7 +54,6 @@ export function Landing() {
 
       <main>
         <Heroe horario={datos?.horario} conCuenta={Boolean(usuario)} destino={destinoPrincipal} enlaceWhatsapp={enlaceWhatsapp} />
-        <InstalarApp />
         <AntesAhora />
         <ComoFunciona plataforma={datos?.plataforma ?? 'la plataforma'} destino={destinoPrincipal} />
         {datos?.promo ? <Cupon promo={datos.promo} destino={usuario ? '/cargar' : '/registro'} /> : null}
@@ -85,6 +84,7 @@ export function Landing() {
             </div>
           </div>
         </section>
+        <InstalarApp />
       </main>
 
       <footer className={clases.pie}>
