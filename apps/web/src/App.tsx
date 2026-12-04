@@ -32,6 +32,7 @@ import { Perfiles } from './paginas/panel/Perfiles';
 import { Staff } from './paginas/panel/Staff';
 import { StaffDetalle } from './paginas/panel/StaffDetalle';
 import { IndicadorPeticiones } from './sesion/IndicadorPeticiones';
+import { AvisoVersionNueva } from './pwa/AvisoVersionNueva';
 import { ProveedorPortalEnVivo } from './sesion/portalEnVivo';
 import { ProveedorSesionJugador, ProveedorSesionStaff, RutaJugador, RutaStaff } from './sesion/sesion';
 
@@ -122,6 +123,7 @@ export function App() {
     <BrowserRouter>
       {usarPanel() ? <RutasPanel /> : <RutasJugador />}
       <IndicadorPeticiones />
+      <AvisoVersionNueva />
     </BrowserRouter>
   );
 }

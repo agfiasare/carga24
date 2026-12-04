@@ -6,7 +6,28 @@
   "background_color": "#08251b",
   "theme_color": "#08251b",
   "icons": [
-    { "src": "/iconos/icono-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/iconos/icono-512.png", "sizes": "512x512", "type": "image/png" }
-  ]
+    {
+      "src": "/iconos/icono-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/icono-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/iconos/icono-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "/",
+  "scope": "/",
+  "lang": "es-AR",
+  "description": "Cargá saldo y cobrá tus premios sin vueltas, y seguí cada pedido desde tu cuenta.",
+  "orientation": "portrait"
 }
