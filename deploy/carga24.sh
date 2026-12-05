@@ -8,6 +8,7 @@
 #   ./deploy/carga24.sh logs [servicio] Logs en vivo (api, caddy, db, backup, cloudflared).
 #   ./deploy/carga24.sh backup          Hace un backup ahora.
 #   ./deploy/carga24.sh restaurar <archivo.sql.gz>   Restaura la base desde un backup.
+#   ./deploy/carga24.sh demo-caja cargar|borrar      Datos de prueba de turnos, caja y rendiciones.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -130,6 +131,19 @@ case "${1:-}" in
     echo "Versión: $(version_publicada)"
     if [ -f backups/ULTIMO_OK ]; then echo "Último backup completo: $(cat backups/ULTIMO_OK) (UTC)"; else echo "AVISO: todavía no hay un backup completo."; fi
     df -h / | tail -1 | awk '{print "Disco: " $3 " usados de " $2 " (" $5 ")"}'
+    ;;
+  demo-caja)
+    case "${2:-}" in
+      cargar)
+        echo "Esto agrega a la base de ESTE servidor personas y jugadores \"demo_\" con turnos, cierres, liquidación, ajuste y rendición."
+        echo "La caja va a cambiar hasta que lo borres con: ./deploy/carga24.sh demo-caja borrar"
+        read -r -p "Escribí DEMO para seguir: " confirma
+        [ "$confirma" = DEMO ] || error "Cancelado"
+        ;;
+      borrar) ;;
+      *) error "Usá: ./deploy/carga24.sh demo-caja cargar   (o borrar)" ;;
+    esac
+    compose exec -T api node --no-deprecation dist/demo-caja.js "$2"
     ;;
   logs)
     compose logs -f --tail 100 ${2:+"$2"}

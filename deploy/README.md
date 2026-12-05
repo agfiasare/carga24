@@ -176,6 +176,19 @@ Los volcados de la base se suben completos. Los comprobantes se suben de forma i
 
 **Si un backup está en R2 y no en el VPS:** bajalo desde el panel de R2 a la carpeta `backups/` y restauralo igual.
 
+### Datos de prueba de la caja
+
+Para probar cierres de turno (positivo, negativo, en cero, sin movimientos), liquidación, ajuste, pedido sin turno y rendiciones con números reales:
+
+| Para | Comando |
+| --- | --- |
+| Cargar la demo (pide escribir `DEMO`) | `./deploy/carga24.sh demo-caja cargar` |
+| Borrarla (la caja vuelve a como estaba) | `./deploy/carga24.sh demo-caja borrar` |
+
+- Crea personas (`demo_carla`, `demo_martin`, `demo_sofia`, `demo_admin`) y jugadores (`demo_juan`, `demo_maria`, `demo_lucas`, `demo_nuevo`) que **no pueden ingresar**, y recorre los escenarios con los mismos servicios que el panel: los números salen de la configuración actual (comisión, impuesto, montos).
+- Se mira desde el panel con tu usuario: **Caja**, **Rendiciones**, **Reportes** y el comprobante de cada turno.
+- Es para el entorno de prueba: mientras esté cargada, la caja incluye la demo. Borrala antes de operar de verdad. La auditoría guarda el registro de la demo (no se puede borrar).
+
 ### Versiones
 
 La app tiene **una sola versión** (web y API), en el `package.json` de la raíz, con el formato **mayor.menor.parche**. Qué trae cada una está en `CHANGELOG.md`.

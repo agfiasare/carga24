@@ -10,6 +10,8 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- Datos de prueba de la caja: `./deploy/carga24.sh demo-caja cargar` (y `borrar`) recorre cierres positivo, negativo, en cero y sin movimientos, liquidación, ajuste, pedido sin turno, rendición parcial y un turno abierto.
+
 ## [0.8.0] - 2026-12-05
 
 - La web es una **app instalable** (PWA): ícono en la pantalla de inicio, pantalla completa y aviso "Hay una versión nueva" para actualizar.
