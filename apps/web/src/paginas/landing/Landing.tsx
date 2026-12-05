@@ -9,6 +9,7 @@ import { Cupon } from './Cupon';
 import { Heroe } from './Heroe';
 import { InstalarApp } from './InstalarApp';
 import { Preguntas } from './Preguntas';
+import { textoVersion } from '../../version';
 import clases from './landing.module.css';
 
 interface DatosLanding {
@@ -98,6 +99,7 @@ export function Landing() {
               WhatsApp
             </a>
           ) : null}
+          <span className={clases.version}>{textoVersion()}</span>
         </div>
       </footer>
     </div>

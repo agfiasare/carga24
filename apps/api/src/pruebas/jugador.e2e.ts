@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -131,5 +132,12 @@ describe('Jugador: registro, ingreso y cuenta', () => {
   it('la ruta de salud sigue siendo pública', async () => {
     const salud = await request(app.getHttpServer()).get(`${API}/salud`).expect(200);
     expect(salud.body.baseDeDatos).toBe('ok');
+  });
+
+  it('informa la versión de la app (la del package.json raíz) sin sesión', async () => {
+    const { version: esperada } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8')) as { version: string };
+    const respuesta = await request(app.getHttpServer()).get(`${API}/version`).expect(200);
+    expect(respuesta.body).toEqual({ version: esperada, commit: expect.any(String) });
+    expect(esperada).toMatch(/^\d+\.\d+\.\d+$/);
   });
 });

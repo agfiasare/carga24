@@ -12,6 +12,9 @@ RUN npm ci -w @carga24/web -w @carga24/shared --include-workspace-root
 
 COPY packages/shared packages/shared
 COPY apps/web apps/web
+# Commit que se muestra junto a la versión (lo pasa deploy/carga24.sh). Va acá para no invalidar el npm ci.
+ARG COMMIT=
+ENV COMMIT=$COMMIT
 RUN npm run build -w @carga24/shared && npm run build -w @carga24/web
 
 FROM caddy:2-alpine

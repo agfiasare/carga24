@@ -166,6 +166,7 @@ Los volcados de la base se suben completos. Los comprobantes se suben de forma i
 - Baja `main` y reconstruye.
 - Reemplaza los contenedores; las migraciones de la base corren solas.
 - Espera a que la API responda y prueba la URL pública.
+- Al final muestra la **versión publicada** (por ejemplo `v0.8.0 · 5b1dd5d`). `estado` también la muestra.
 
 `restaurar`:
 
@@ -174,6 +175,21 @@ Los volcados de la base se suben completos. Los comprobantes se suben de forma i
 - Detiene la API, restaura y vuelve a levantar todo.
 
 **Si un backup está en R2 y no en el VPS:** bajalo desde el panel de R2 a la carpeta `backups/` y restauralo igual.
+
+### Versiones
+
+La app tiene **una sola versión** (web y API), en el `package.json` de la raíz, con el formato **mayor.menor.parche**. Qué trae cada una está en `CHANGELOG.md`.
+
+- Se ve como `v0.8.0 · 5b1dd5d` (versión · commit): al pie de la landing, abajo del menú del panel y en el menú de cuenta del jugador. Desde afuera: `https://<dominio>/api/v1/version`.
+- El commit lo calcula `actualizar` solo; no hay que tocar nada en `.env`.
+
+Para publicar una versión (en la compu de desarrollo, no en el servidor):
+
+1. Mientras se trabaja, anotar los cambios en `## Sin publicar` del `CHANGELOG.md`.
+2. `npm run version:parche` (arreglos), `npm run version:menor` (funciones nuevas) o `npm run version:mayor`. Sube el número, pasa las notas a la versión nueva, y crea el commit y la etiqueta `vX.Y.Z`.
+3. `git push --follow-tags` y, en el servidor, `./deploy/carga24.sh actualizar`.
+
+**Volver a una versión anterior** (si un deploy sale mal): `git checkout v0.8.0 && ./deploy/carga24.sh actualizar` publica exactamente esa versión (ojo: si la nueva tenía migraciones de base, la base no vuelve atrás; restaurar el backup de antes si hace falta). Para seguir con la rama: `git checkout <rama>`.
 
 ### Cambiar de dominio
 

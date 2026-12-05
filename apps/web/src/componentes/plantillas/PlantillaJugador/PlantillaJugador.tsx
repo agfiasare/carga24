@@ -1,6 +1,7 @@
 import { Bell, ChevronDown, House, KeyRound, Landmark, LogOut, Megaphone, ReceiptText, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
+import { textoVersion } from '../../../version';
 import clases from './PlantillaJugador.module.css';
 
 export interface PlantillaJugadorProps {
@@ -117,6 +118,7 @@ function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }
             <LogOut size={18} aria-hidden="true" />
             Salir
           </button>
+          <span className={clases.version}>{textoVersion()}</span>
         </div>
       ) : null}
     </div>

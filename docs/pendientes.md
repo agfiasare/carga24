@@ -4,11 +4,10 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 
 ## Ideas anotadas
 
-### 1. Versiones de la app
-- Numerar versiones (por ejemplo 1.4.0: mayor.menor.arreglo) y marcar cada publicación con una etiqueta en git.
-- Un registro de cambios (CHANGELOG) en castellano: qué trae cada versión.
-- Mostrar la versión en el panel (por ejemplo, al pie del menú) para saber qué está corriendo en el servidor.
-- Publicar en producción solo desde `main` y desde versiones etiquetadas; las ramas de trabajo, solo en prueba.
+### 1. Versiones de la app — hecho en 0.8.0
+- ~~Numerar versiones, etiquetas en git, CHANGELOG y mostrar la versión~~ (ver `deploy/README.md`, "Versiones").
+- Falta: publicar en producción solo desde `main` y desde versiones etiquetadas; las ramas de trabajo, solo en prueba (cuando separemos los entornos).
+- Opcional: aviso de "Novedades" para el staff después de una actualización.
 
 ### 2. Apps para Android e iOS
 - **Primer paso (barato):** que el portal se pueda instalar como app (PWA): ícono en la pantalla de inicio, pantalla completa y avisos.

@@ -1,6 +1,7 @@
 import { ChevronsLeft, ChevronsRight, LogOut } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router';
+import { textoVersion } from '../../../version';
 import clases from './PlantillaPanel.module.css';
 
 export interface ItemMenu {
@@ -84,6 +85,9 @@ export function PlantillaPanel({ menu, usuario, alSalir, titulo, volver, accione
             <LogOut size={18} aria-hidden="true" />
             <span className={clases.texto}>Salir</span>
           </button>
+          <span className={`${clases.version} ${clases.texto}`} title="Versión de la app">
+            {textoVersion()}
+          </span>
         </div>
       </aside>
       <main className={clases.contenido}>

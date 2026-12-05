@@ -16,6 +16,8 @@ services:
     build:
       context: .
       dockerfile: docker/caddy/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-}
     restart: unless-stopped
     environment:
       DOMINIO: ${DOMINIO:?Falta DOMINIO en .env}
@@ -46,6 +48,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-}
     restart: unless-stopped
     environment:
       PORT: 3000

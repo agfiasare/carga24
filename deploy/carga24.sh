@@ -52,6 +52,9 @@ completar_env() {
 }
 
 construir() {
+  # La versión que se ve en la app es la del package.json; el commit identifica el código exacto.
+  COMMIT="$(git rev-parse --short HEAD)"
+  export COMMIT
   # De a una imagen: en un VPS de 4 GB, construir la web y la API a la vez puede quedarse sin memoria.
   for servicio in api caddy backup; do
     compose build "$servicio"
@@ -68,6 +71,10 @@ esperar_api() {
   done
   compose logs --tail 80 api
   error "La API no respondió. Revisá los logs de arriba."
+}
+
+version_publicada() {
+  compose exec -T api node -e "fetch('http://localhost:3000/api/v1/version').then(r=>r.json()).then(d=>console.log('v'+d.version+(d.commit?' · '+d.commit:'')))" 2>/dev/null || echo "desconocida"
 }
 
 probar_afuera() {
@@ -101,8 +108,13 @@ case "${1:-}" in
     ;;
   actualizar)
     completar_env
-    paso "Bajando la última versión"
-    git pull --ff-only
+    if git symbolic-ref -q HEAD >/dev/null; then
+      paso "Bajando la última versión"
+      git pull --ff-only
+    else
+      # Parado en una etiqueta (git checkout v0.8.0): se publica exactamente esa versión.
+      paso "Publicando la versión fija $(git describe --tags --always) (sin rama: no se baja nada)"
+    fi
     paso "Construyendo"
     construir
     paso "Reemplazando los contenedores (las migraciones corren solas al arrancar la API)"
@@ -110,10 +122,12 @@ case "${1:-}" in
     esperar_api
     docker image prune -f >/dev/null
     probar_afuera
+    printf '\n\033[1;32mVersión publicada: %s\033[0m\n' "$(version_publicada)"
     ;;
   estado)
     compose ps
     echo
+    echo "Versión: $(version_publicada)"
     if [ -f backups/ULTIMO_OK ]; then echo "Último backup completo: $(cat backups/ULTIMO_OK) (UTC)"; else echo "AVISO: todavía no hay un backup completo."; fi
     df -h / | tail -1 | awk '{print "Disco: " $3 " usados de " $2 " (" $5 ")"}'
     ;;

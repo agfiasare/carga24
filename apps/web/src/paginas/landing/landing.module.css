@@ -245,6 +245,13 @@
   width: auto;
 }
 
+.version {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: var(--color-texto-secundario);
+  opacity: 0.7;
+}
+
 .edad {
   display: flex;
   align-items: center;
