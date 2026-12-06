@@ -85,6 +85,7 @@ describe('Turnos, caja y rendiciones', () => {
       await sofi.post(`${API}/turnos`).expect(201);
       await sofi.get(`${API}/turnos/${turnoLaura}`).expect(404);
       await sofi.post(`${API}/turnos/${turnoLaura}/cierre`).send({}).expect(404);
+      await laura.post(`${API}/turnos/${turnoLaura}/cierre`).send({ ticketPlataforma: -1 }).expect(400);
     });
 
     it('al cerrar libera lo tomado, congela el balance y lo suma a la caja', async () => {
@@ -94,8 +95,9 @@ describe('Turnos, caja y rendiciones', () => {
       const antes = (await laura.get(`${API}/turnos/${turnoLaura}`).expect(200)).body;
       expect(antes).toMatchObject({ cerradoEn: null, tomados: [{ id: tomado.id, tipo: 'carga' }], cajaAntes: 0, cajaAlCerrar: 2_850_000 });
 
-      const { body } = await laura.post(`${API}/turnos/${turnoLaura}/cierre`).send({ saldoInformado: 2_850_000, nota: 'Todo en orden' }).expect(200);
-      expect(body).toMatchObject({ resultado: 2_850_000, cajaAlCerrar: 2_850_000, saldoInformado: 2_850_000, nota: 'Todo en orden', cerradoPor: { nombre: 'Laura' }, tomados: [] });
+      const { body } = await laura.post(`${API}/turnos/${turnoLaura}/cierre`).send({ saldoInformado: 2_850_000, ticketPlataforma: 3_000_000, extraccionesPlataforma: 300_000, nota: 'Todo en orden' }).expect(200);
+      // El ticket de la plataforma queda guardado para compararlo con el Ticket y las Extracciones del turno.
+      expect(body).toMatchObject({ resultado: 2_850_000, cajaAlCerrar: 2_850_000, saldoInformado: 2_850_000, ticketPlataforma: 3_000_000, extraccionesPlataforma: 300_000, nota: 'Todo en orden', cerradoPor: { nombre: 'Laura' }, tomados: [] });
       expect(body.cerradoEn).toBeTruthy();
 
       const pedido = (await laura.get(`${API}/pedidos/${tomado.id}`).expect(200)).body;

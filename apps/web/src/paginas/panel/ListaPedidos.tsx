@@ -1,7 +1,7 @@
 import { formatearPesos, type EstadoPedido, type TipoPedido } from '@carga24/shared';
 import { useState } from 'react';
 import { formatearFecha, formatearHora } from '../../comun/formato';
-import { InsigniaEstado } from '../../componentes';
+import { InsigniaEstado, BotonVer, ColumnaVer } from '../../componentes';
 import { DetallePedido } from './cola/DetallePedido';
 import { usePermisos } from './PaginaPanel';
 import clases from './panel.module.css';
@@ -39,6 +39,7 @@ export function ListaPedidos({ pedidos, conJugador = false, vacio = 'Sin pedidos
             <th scope="col" className={propias.numero}>Monto</th>
             <th scope="col">Operador</th>
             <th scope="col">Estado</th>
+            {tiene('pedidos.ver') ? <ColumnaVer /> : null}
           </tr>
         </thead>
         <tbody>
@@ -46,15 +47,7 @@ export function ListaPedidos({ pedidos, conJugador = false, vacio = 'Sin pedidos
             const texto = `${p.tipo === 'carga' ? 'Carga' : 'Retiro'} #${p.id}`;
             return (
               <tr key={p.id}>
-                <td>
-                  {tiene('pedidos.ver') ? (
-                    <button type="button" className={clases.enlaceBoton} onClick={() => setAbierto(p.id)}>
-                      {texto}
-                    </button>
-                  ) : (
-                    texto
-                  )}
-                </td>
+                <td>{texto}</td>
                 <td>
                   {formatearFecha(p.creadoEn)} {formatearHora(p.creadoEn)}
                 </td>
@@ -66,6 +59,11 @@ export function ListaPedidos({ pedidos, conJugador = false, vacio = 'Sin pedidos
                   <InsigniaEstado estado={p.estado} tipo={p.tipo} />
                   {p.motivoRechazo ? <span className={clases.secundario}>{p.motivoRechazo}</span> : null}
                 </td>
+                {tiene('pedidos.ver') ? (
+                  <td>
+                    <BotonVer que={texto} onClick={() => setAbierto(p.id)} />
+                  </td>
+                ) : null}
               </tr>
             );
           })}

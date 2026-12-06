@@ -150,13 +150,20 @@ describe('Configuración, auditoría, reportes y exportación', () => {
   });
 
   describe('impuesto de la plataforma', () => {
-    it('la ganancia es el % sobre lo transferido menos el impuesto; al jugador se le descuenta el % entero', async () => {
+    it('como la planilla: el porcentaje va sobre el ticket y el impuesto está incluido en el ticket', async () => {
       const antes = (await admin.get(`${API}/configuracion`).expect(200)).body.comision;
-      await admin.put(`${API}/configuracion`).send({ comision: { modo: 'descuento', porcentajePb: 300, impuestoPb: 250 } }).expect(200);
+      await admin.put(`${API}/configuracion`).send({ comision: { modo: 'recargo', porcentajePb: 300, impuestoPb: 250 } }).expect(200);
       try {
+        // Ticket $10.000 (lo que se carga en la plataforma): transfiere $10.300, ganancia $300, impuesto $243,90.
         const { body } = await laura.post(`${API}/pedidos`).send({ tipo: 'carga', telefono: '11 7777 0000', plataformaId, monto: 1_000_000, medioPago: 'efectivo' }).expect(201);
-        expect(body).toMatchObject({ montoPagado: 1_000_000, monto: 970_000, ganancia: 29_250 });
+        expect(body).toMatchObject({ monto: 1_000_000, montoPagado: 1_030_000, ganancia: 30_000 });
+        expect((await prisma.pedido.findUniqueOrThrow({ where: { id: body.id } })).impuesto).toBe(24_390);
         await laura.post(`${API}/pedidos/${body.id}/rechazar`).send({ motivo: 'otro' }).expect(200);
+        // Descuento: transfiere $10.300 → ticket $10.000 y la misma ganancia.
+        await admin.put(`${API}/configuracion`).send({ comision: { modo: 'descuento', porcentajePb: 300, impuestoPb: 250 } }).expect(200);
+        const otro = await laura.post(`${API}/pedidos`).send({ tipo: 'carga', telefono: '11 7777 0000', plataformaId, monto: 1_030_000, medioPago: 'efectivo' }).expect(201);
+        expect(otro.body).toMatchObject({ monto: 1_000_000, montoPagado: 1_030_000, ganancia: 30_000 });
+        await laura.post(`${API}/pedidos/${otro.body.id}/rechazar`).send({ motivo: 'otro' }).expect(200);
       } finally {
         await admin.put(`${API}/configuracion`).send({ comision: { modo: antes.modo, porcentajePb: antes.porcentajePb, impuestoPb: antes.impuestoPb ?? 0 } }).expect(200);
       }

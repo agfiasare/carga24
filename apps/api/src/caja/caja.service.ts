@@ -34,6 +34,8 @@ export class CajaService {
       cajaAlAbrir: t.cajaAlAbrir,
       cajaAlCerrar: t.cajaAlCerrar,
       saldoInformado: t.saldoInformado,
+      ticketPlataforma: t.ticketPlataforma,
+      extraccionesPlataforma: t.extraccionesPlataforma,
       nota: t.nota,
       ...b,
     };
@@ -154,12 +156,34 @@ export class CajaService {
       const ahora = new Date();
       const { count } = await tx.turno.updateMany({
         where: { id, cerradoEn: null },
-        data: { ...b, cerradoEn: ahora, cerradoPorId: actor.id, cajaAlCerrar, saldoInformado: datos.saldoInformado ?? null, nota: datos.nota || null },
+        data: {
+          ...b,
+          cerradoEn: ahora,
+          cerradoPorId: actor.id,
+          cajaAlCerrar,
+          saldoInformado: datos.saldoInformado ?? null,
+          ticketPlataforma: datos.ticketPlataforma ?? null,
+          extraccionesPlataforma: datos.extraccionesPlataforma ?? null,
+          nota: datos.nota || null,
+        },
       });
       if (count === 0) throw new ConflictException('Ese turno ya está cerrado');
       await tx.movimientoCaja.create({ data: { tipo: 'cierre_turno', monto: b.resultado, saldoPosterior: cajaAlCerrar, turnoId: id, creadoPorId: actor.id, creadoEn: ahora } });
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'turno.cerrar', entidad: 'turno', entidadId: id, datos: { ...b, cajaAlCerrar, ...(datos.saldoInformado !== undefined ? { saldoInformado: datos.saldoInformado } : {}) }, ip },
+        {
+          actorId: actor.id,
+          accion: 'turno.cerrar',
+          entidad: 'turno',
+          entidadId: id,
+          datos: {
+            ...b,
+            cajaAlCerrar,
+            ...(datos.saldoInformado !== undefined ? { saldoInformado: datos.saldoInformado } : {}),
+            ...(datos.ticketPlataforma !== undefined ? { ticketPlataforma: datos.ticketPlataforma } : {}),
+            ...(datos.extraccionesPlataforma !== undefined ? { extraccionesPlataforma: datos.extraccionesPlataforma } : {}),
+          },
+          ip,
+        },
         tx,
       );
       return tomados;

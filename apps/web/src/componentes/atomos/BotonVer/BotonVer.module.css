@@ -1,0 +1,46 @@
+.ver {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-texto-secundario);
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.ver:hover,
+.ver[aria-expanded='true'] {
+  color: var(--color-texto);
+  border-color: var(--color-borde);
+  background: var(--color-superficie);
+}
+
+.ver:focus-visible {
+  outline: 2px solid var(--color-primario);
+  outline-offset: 2px;
+}
+
+.columna {
+  width: 1%;
+}
+
+/* En tablas anchas (celular, comprobante) el ojito queda fijo a la derecha y siempre se ve. */
+th.columna,
+td:has(> .ver),
+table:has(th.columna) tr > td:last-child:empty {
+  position: sticky;
+  right: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+  background: var(--color-superficie);
+  box-shadow: -10px 0 10px -10px rgb(0 0 0 / 0.25);
+}
+
+tr:hover > td:has(> .ver) {
+  background: var(--color-fondo);
+}

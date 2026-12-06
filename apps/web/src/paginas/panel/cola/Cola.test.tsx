@@ -38,6 +38,8 @@ const turno: Turno = {
   cajaAlAbrir: -40_000_000,
   cajaAlCerrar: null,
   saldoInformado: null,
+  ticketPlataforma: null,
+  extraccionesPlataforma: null,
   nota: null,
   cantidadCargas: 38,
   cantidadRetiros: 12,

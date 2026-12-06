@@ -1,11 +1,10 @@
 import { formatearPesos } from '@carga24/shared';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { caja, type EstadoCaja, type MovimientoCaja, type Turno } from '../../../api/caja';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { formatearConSigno, formatearFecha, formatearHora, leerPesos } from '../../../comun/formato';
-import { Aviso, Boton, CampoFormulario, ModalConfirmacion } from '../../../componentes';
+import { Aviso, Boton, CampoFormulario, ModalConfirmacion, BotonVer, ColumnaVer } from '../../../componentes';
 import { PaginaPanel, usePermisos } from '../PaginaPanel';
 import panel from '../panel.module.css';
 import reportes from '../reportes.module.css';
@@ -59,8 +58,9 @@ export function Caja() {
               {datos.turnosAbiertos.length === 0 ? <span className={reportes.indicadorValor}>Ninguno</span> : null}
               {datos.turnosAbiertos.map((t) => (
                 <span key={t.id}>
-                  <Link to={`/panel/turnos/${t.id}`}>{t.usuario.nombre}</Link> · desde las {formatearHora(t.abiertoEn)} ·{' '}
-                  <span className={signo(t.resultado)}>{formatearConSigno(t.resultado)}</span>
+                  {t.usuario.nombre} · desde las {formatearHora(t.abiertoEn)} ·{' '}
+                  <span className={signo(t.resultado)}>{formatearConSigno(t.resultado)}</span>{' '}
+                  <BotonVer que={`el turno de ${t.usuario.nombre}`} a={`/panel/turnos/${t.id}`} />
                 </span>
               ))}
             </div>
@@ -91,6 +91,7 @@ export function Caja() {
                       <th scope="col">Quién</th>
                       <th scope="col" className={reportes.numero}>Monto</th>
                       <th scope="col" className={reportes.numero}>Saldo</th>
+                      <ColumnaVer />
                     </tr>
                   </thead>
                   <tbody>
@@ -100,12 +101,13 @@ export function Caja() {
                         <td>
                           <span className={`${clases.insignia} ${clases[m.tipo] ?? ''}`}>{TIPOS[m.tipo]}</span>
                         </td>
-                        <td>{m.tipo === 'cierre_turno' && m.turno ? <Link to={`/panel/turnos/${m.turno.id}`}>{detalleMovimiento(m)}</Link> : detalleMovimiento(m)}</td>
+                        <td>{detalleMovimiento(m)}</td>
                         <td>{m.creadoPor ?? '—'}</td>
                         <td className={`${reportes.numero} ${signo(m.monto) ?? ''}`}>{formatearConSigno(m.monto)}</td>
                         <td className={reportes.numero}>
                           <strong>{formatearPesos(m.saldoPosterior)}</strong>
                         </td>
+                        <td>{m.tipo === 'cierre_turno' && m.turno ? <BotonVer que={detalleMovimiento(m)} a={`/panel/turnos/${m.turno.id}`} /> : null}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -132,26 +134,28 @@ export function TablaTurnos({ turnos }: { turnos: Turno[] }) {
           <tr>
             <th scope="col">Turno</th>
             <th scope="col">Quién</th>
-            <th scope="col" className={reportes.numero}>Ingresos</th>
-            <th scope="col" className={reportes.numero}>Comisión</th>
-            <th scope="col" className={reportes.numero}>Premios</th>
+            <th scope="col" className={reportes.numero}>Ticket</th>
+            <th scope="col" className={reportes.numero}>Ganancia</th>
+            <th scope="col" className={reportes.numero}>Dev. extracción</th>
             <th scope="col" className={reportes.numero}>Resultado</th>
+            <ColumnaVer />
           </tr>
         </thead>
         <tbody>
           {turnos.map((t) => (
             <tr key={t.id}>
               <td>
-                <Link to={`/panel/turnos/${t.id}`}>
-                  {formatearFecha(t.abiertoEn)} · {formatearHora(t.abiertoEn)} a {t.cerradoEn ? formatearHora(t.cerradoEn) : '…'}
-                </Link>
+                {formatearFecha(t.abiertoEn)} · {formatearHora(t.abiertoEn)} a {t.cerradoEn ? formatearHora(t.cerradoEn) : '…'}
               </td>
               <td>{t.usuario.nombre}</td>
-              <td className={reportes.numero}>{formatearPesos(t.ingresos)}</td>
+              <td className={reportes.numero}>{formatearPesos(t.cargasNetas)}</td>
               <td className={reportes.numero}>{formatearPesos(t.comision)}</td>
               <td className={reportes.numero}>{formatearPesos(t.premios)}</td>
               <td className={`${reportes.numero} ${signo(t.resultado) ?? ''}`}>
                 <strong>{formatearConSigno(t.resultado)}</strong>
+              </td>
+              <td>
+                <BotonVer que={`el turno de ${t.usuario.nombre} del ${formatearFecha(t.abiertoEn)}`} a={`/panel/turnos/${t.id}`} />
               </td>
             </tr>
           ))}
@@ -162,6 +166,7 @@ export function TablaTurnos({ turnos }: { turnos: Turno[] }) {
             <td className={reportes.numero}>
               <strong>{formatearConSigno(total)}</strong>
             </td>
+            <td />
           </tr>
         </tbody>
       </table>

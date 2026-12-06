@@ -217,3 +217,43 @@ dd.total {
   display: flex;
   gap: 8px;
 }
+
+/* Control contra el ticket de la plataforma (cierre de turno). */
+.control {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.control th,
+.control td {
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--color-borde);
+  text-align: right;
+}
+
+.control thead th {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-texto-secundario);
+}
+
+.control tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+
+.control tr:last-child th,
+.control tr:last-child td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
+.subtitulo {
+  margin: 8px 0 0;
+  font-family: var(--fuente-titulos);
+  font-size: 16px;
+}

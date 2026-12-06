@@ -48,7 +48,7 @@ describe('Jugadores', () => {
     });
     montar('/panel/jugadores', '/panel/jugadores', <Jugadores />);
 
-    expect(await screen.findByRole('link', { name: 'ana' })).toHaveAttribute('href', '/panel/jugadores/j1');
+    expect(await screen.findByRole('link', { name: 'Ver detalle de ana' })).toHaveAttribute('href', '/panel/jugadores/j1');
     expect(screen.getByText('+54 9 11 4444-1234')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Buscar jugadores'), 'juan');

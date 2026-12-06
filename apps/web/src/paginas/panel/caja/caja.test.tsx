@@ -37,6 +37,8 @@ const turno: ResumenTurno = {
   cajaAlAbrir: -40_000_000,
   cajaAlCerrar: 95_000_000,
   saldoInformado: null,
+  ticketPlataforma: null,
+  extraccionesPlataforma: null,
   nota: null,
   cantidadCargas: 38,
   cantidadRetiros: 12,
@@ -61,14 +63,23 @@ describe('Cerrar turno', () => {
     });
     montar('/panel/turnos/t1', '/panel/turnos/:id', <CerrarTurno />);
 
-    const balance = await screen.findByRole('region', { name: 'Balance del turno' });
-    expect(within(balance).getByText('Ingresos (38 cargas)').nextSibling).toHaveTextContent('$ 3.450.000');
-    expect(within(balance).getByText('Resultado del turno').nextSibling).toHaveTextContent('+$ 1.350.000');
-    expect(within(balance).getByText('Caja sin liquidar al cerrar').nextSibling).toHaveTextContent('$ 950.000');
+    const seccion = await screen.findByRole('region', { name: 'Planilla del turno' });
+    const dl = within(seccion).getAllByLabelText('Planilla del turno').find((e) => e.tagName === 'DL')!;
+    expect(within(dl).getByText('Inicio').nextSibling).toHaveTextContent('-$ 400.000');
+    expect(within(dl).getByText('Ticket (38 cargas)').nextSibling).toHaveTextContent('$ 3.346.500');
+    expect(within(dl).getByText('Porcentaje').nextSibling).toHaveTextContent('$ 103.500');
+    expect(within(dl).getByText('Saldo Cte').nextSibling).toHaveTextContent('$ 3.050.000');
+    expect(within(dl).getByText('Extracciones (12 retiros)').nextSibling).toHaveTextContent('$ 2.100.000');
+    expect(within(dl).getByText('Saldo cierre').nextSibling).toHaveTextContent('$ 950.000');
     expect(screen.getByText('Queda 1 pedido tomado')).toBeInTheDocument();
 
-    await userEvent.type(screen.getByLabelText(/Lo que hay realmente/), '940.000');
-    expect(screen.getByText(/Faltan \$ 10.000/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/lo que hay realmente/), '940.000');
+    expect(screen.getByText(/Falta \$ 10.000/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Ventas de saldo virtual'), '3.346.500');
+    await userEvent.type(screen.getByLabelText('Extracciones'), '2.000.000');
+    const control = screen.getByRole('table');
+    expect(within(control).getByRole('row', { name: /Ticket/ })).toHaveTextContent('Coincide');
+    expect(within(control).getByRole('row', { name: /^Extracciones/ })).toHaveTextContent('−$ 100.000');
     await userEvent.type(screen.getByLabelText('Nota para el turno siguiente'), 'Faltan 10.000');
     await userEvent.click(screen.getByRole('button', { name: 'Cerrar turno' }));
     const modal = screen.getByRole('dialog', { name: '¿Cerrar el turno?' });
@@ -76,8 +87,8 @@ describe('Cerrar turno', () => {
     await userEvent.click(within(modal).getByRole('button', { name: 'Cerrar turno' }));
 
     expect(await screen.findByText(/Turno cerrado\./)).toBeInTheDocument();
-    expect(api.enviado('POST /turnos/t1/cierre')).toEqual([{ saldoInformado: 94_000_000, nota: 'Faltan 10.000' }]);
-    expect(screen.queryByLabelText(/Lo que hay realmente/)).not.toBeInTheDocument();
+    expect(api.enviado('POST /turnos/t1/cierre')).toEqual([{ saldoInformado: 94_000_000, ticketPlataforma: 334_650_000, extraccionesPlataforma: 200_000_000, nota: 'Faltan 10.000' }]);
+    expect(screen.queryByLabelText(/lo que hay realmente/)).not.toBeInTheDocument();
   });
 
   it('un turno ajeno sin permiso se ve pero no se cierra', async () => {
@@ -191,29 +202,46 @@ describe('Comprobante de turno', () => {
         cerradoEn: ahora,
         cantidadCargas: 1,
         cantidadRetiros: 1,
-        ingresos: 1_000_000,
-        cargasNetas: 970_000,
-        impuesto: 25_000,
-        comision: 44_250,
+        ingresos: 1_030_000,
+        cargasNetas: 1_000_000,
+        impuesto: 24_390,
+        comision: 45_000,
         premios: 985_000,
         retirosFichas: 1_000_000,
-        resultado: 15_000,
+        resultado: 45_000,
+        cajaAntes: 0,
+        cajaAlCerrar: 45_000,
+        saldoInformado: 50_000,
+        ticketPlataforma: 1_000_000,
+        extraccionesPlataforma: 1_010_000,
         pedidos: [
-          { id: 11, tipo: 'carga', canal: 'web', monto: 970_000, montoPagado: 1_000_000, ganancia: 29_250, impuesto: 25_000, ejecutadoEn: ahora, jugador: 'ana' },
+          { id: 11, tipo: 'carga', canal: 'web', monto: 1_000_000, montoPagado: 1_030_000, ganancia: 30_000, impuesto: 24_390, ejecutadoEn: ahora, jugador: 'ana' },
           { id: 12, tipo: 'retiro', canal: 'manual', monto: 985_000, montoPagado: 1_000_000, ganancia: 15_000, impuesto: 0, ejecutadoEn: ahora, jugador: 'nuevo' },
         ],
       }),
     });
     montar('/panel/turnos/t1/comprobante', '/panel/turnos/:id/comprobante', <ComprobanteTurno />);
     const ticket = await screen.findByRole('article', { name: 'Comprobante' });
-    expect(within(ticket).getByText('1 CARGAS:').nextSibling).toHaveTextContent('$ 10.000');
-    expect(within(ticket).getByText('impuesto plataforma').nextSibling).toHaveTextContent('$ 250');
-    expect(within(ticket).getByText('comisión de retiro').nextSibling).toHaveTextContent('$ 150');
-    expect(within(ticket).getByText('RDO NETO (plataforma):').nextSibling).toHaveTextContent('−$ 300');
-    expect(within(ticket).getByText('MOVIMIENTOS:').nextSibling).toHaveTextContent('2');
-    // El detalle de cada movimiento va al lado, en una tabla.
+    const renglon = (texto: string) => within(ticket).getByText(texto).nextSibling;
+    // Los renglones de la planilla: Inicio + Ticket + Porcentaje = Saldo Cte; Saldo Cte − Dev. extracción = Saldo cierre.
+    expect(renglon('INICIO:')).toHaveTextContent('$ 0');
+    expect(renglon('TICKET (1):')).toHaveTextContent('$ 10.000');
+    expect(renglon('acreditados')).toHaveTextContent('$ 9.756,10');
+    expect(renglon('impuesto ley 27.346')).toHaveTextContent('$ 243,90');
+    expect(renglon('PORCENTAJE:')).toHaveTextContent('$ 300');
+    expect(renglon('SALDO CTE:')).toHaveTextContent('$ 10.300');
+    expect(renglon('EXTRACCIONES (1):')).toHaveTextContent('$ 10.000');
+    expect(renglon('DEV. EXTRACCIÓN:')).toHaveTextContent('−$ 9.850');
+    expect(renglon('SALDO CIERRE:')).toHaveTextContent('$ 450');
+    expect(renglon('SOBRA:')).toHaveTextContent('$ 50');
+    expect(renglon('RDO NETO:')).toHaveTextContent('$ 0');
+    expect(renglon('TICKET PLATAFORMA:')).toHaveTextContent('$ 10.000');
+    expect(renglon('EXTRACCIONES PLAT.:')).toHaveTextContent('$ 10.100');
+    expect(renglon('MOVIMIENTOS:')).toHaveTextContent('2');
+    // El detalle de cada movimiento va al lado, en una tabla; el ojito abre el pedido.
     const tabla = screen.getByRole('region', { name: 'Movimientos del turno (2)' });
-    const fila = within(tabla).getByRole('button', { name: 'Retiro #12' }).closest('tr')!;
+    const fila = within(tabla).getByRole('button', { name: 'Ver detalle de Retiro #12' }).closest('tr')!;
+    expect(within(fila).getByText('Retiro #12')).toBeInTheDocument();
     expect(within(fila).getByText('nuevo')).toBeInTheDocument();
     expect(within(fila).getByText('−$ 9.850')).toBeInTheDocument();
     expect(within(fila).getByText('−$ 10.000')).toBeInTheDocument();

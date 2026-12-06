@@ -10,6 +10,13 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Cálculo como la planilla de la agencia**: el monto de una carga es el **Ticket** (lo que se carga en la plataforma, con el impuesto ley 27.346 incluido) y el porcentaje se calcula sobre el ticket. Ejemplo con 3 %: ticket $ 1.000.000 → el jugador transfiere $ 1.030.000 y la ganancia es $ 30.000. En modo descuento, de lo que transfiere se descuenta el porcentaje y el resto es el ticket.
+- **Cierre de turno con los renglones de la planilla**: Inicio, Ticket, Porcentaje, Saldo Cte, Extracciones, Dev. extracción y Saldo cierre; lo contado muestra **Sobra** o **Falta**; RDO neto (Ticket − Extracciones). El comprobante imprimible usa los mismos renglones.
+- **Control contra el ticket de la plataforma** al cerrar: se copian las ventas de saldo virtual y las extracciones del ticket de Palpitos y se ve la diferencia renglón por renglón. Queda guardado en el turno y en el comprobante.
+- **Ojito para ver el detalle** en cada fila (jugadores, staff, perfiles, pedidos, turnos, movimientos de la caja, reportes): el nombre o el número dejan de ser enlaces. En el celular el ojito queda siempre a la vista.
+- Los montos con centavos se muestran con dos decimales ($ 9.756,10).
+- Reportes en el celular: los filtros ya no se salen de la pantalla.
+
 - **Cierre por inactividad** configurable en Configuración → Seguridad (staff: 30 minutos por defecto; jugadores: sin límite). Un minuto antes aparece "¿Seguís ahí?" y, si nadie responde, la pantalla vuelve al ingreso con el aviso "Tu sesión se cerró por inactividad".
 - Jugadores: **Dispositivos conectados** (en el menú de la cuenta). Muestra dónde está abierta la cuenta y permite cerrar una sesión o todas las demás. Al quedar afuera (la cerró desde otro dispositivo, cambió la contraseña o el panel lo bloqueó) la pantalla de ingreso explica por qué.
 - Staff: **una sesión por persona** (configurable de 1 a 3 en Configuración → Seguridad). Si ingresa en otro dispositivo, el anterior vuelve al ingreso con el aviso "Tu sesión se cerró porque ingresaste desde otro dispositivo". En la ficha de cada persona del staff se ven sus sesiones abiertas (dispositivo, IP, desde cuándo) y se pueden cerrar una o todas; queda en la auditoría.

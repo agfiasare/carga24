@@ -6,17 +6,17 @@ type Tx = Prisma.TransactionClient;
 export interface Balance {
   cantidadCargas: number;
   cantidadRetiros: number;
-  /** Lo que transfirieron los jugadores. */
+  /** Lo que transfirieron los jugadores: Ticket + Porcentaje. */
   ingresos: number;
-  /** Ganancia: comisión de las cargas (sobre el neto de impuesto) + comisión de retiros. */
+  /** Ganancia: el porcentaje de las cargas (sobre el ticket) + la comisión de retiros. */
   comision: number;
-  /** Fichas acreditadas. */
+  /** Ticket: lo cargado en la plataforma (impuesto incluido); el "Ticket" de la planilla. */
   cargasNetas: number;
-  /** Lo que se les transfirió a los jugadores por retiros. */
+  /** Lo que se les transfirió a los jugadores por retiros: la "Dev. extracción" de la planilla. */
   premios: number;
-  /** Fichas que salieron por retiros (lo pedido, antes de la comisión de retiro). */
+  /** Fichas que salieron por retiros: las "Extracciones" de la planilla y de la plataforma. */
   retirosFichas: number;
-  /** Impuesto de la plataforma sobre las cargas. */
+  /** Impuesto de la plataforma, incluido en el ticket (acreditado = ticket − impuesto). */
   impuesto: number;
   /** ingresos − premios. */
   resultado: number;

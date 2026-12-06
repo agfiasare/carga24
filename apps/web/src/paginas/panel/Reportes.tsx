@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { administracion, fechaRelativa, type FiltrosPedidos } from '../../api/administracion';
 import { useConsulta } from '../../api/useConsulta';
 import { formatearFecha, formatearHora } from '../../comun/formato';
-import { Aviso, Boton, Campo, InsigniaEstado, Selector } from '../../componentes';
+import { Aviso, Boton, BotonVer, Campo, ColumnaVer, InsigniaEstado, Selector } from '../../componentes';
 import { ListaPedidos } from './ListaPedidos';
 import { PaginaPanel, usePermisos } from './PaginaPanel';
 import clases from './panel.module.css';
@@ -78,7 +78,7 @@ export function Reportes() {
         <>
           <div className={propias.indicadores}>
             <Indicador titulo="Ganancia" valor={formatearPesos(r.totales.ganancia)} destacado />
-            <Indicador titulo="Cargas acreditadas" valor={formatearPesos(r.totales.cargas.acreditado)} detalle={`${r.totales.cargas.cantidad} · transferido ${formatearPesos(r.totales.cargas.transferido)}`} />
+            <Indicador titulo="Cargas (ticket)" valor={formatearPesos(r.totales.cargas.acreditado)} detalle={`${r.totales.cargas.cantidad} · transferido ${formatearPesos(r.totales.cargas.transferido)}`} />
             <Indicador titulo="Retiros pagados" valor={formatearPesos(r.totales.retiros.pagado)} detalle={`${r.totales.retiros.cantidad} retiros`} />
             <Indicador titulo="Rechazados / en curso" valor={`${r.totales.rechazados} / ${r.totales.enCurso}`} detalle={`de ${r.totales.pedidos} pedidos`} />
           </div>
@@ -94,7 +94,7 @@ export function Reportes() {
             titulo="Por operador"
             desde={desde}
             hasta={hasta}
-            columnas={['Operador', 'Pedidos', 'Acreditado', 'Pagado', 'Ganancia', 'Rechazados']}
+            columnas={['Operador', 'Pedidos', 'Cargas (ticket)', 'Retiros', 'Ganancia', 'Rechazados']}
             filas={r.porOperador.map((o) => ({ clave: o.id ?? 'sin', celdas: [o.nombre, o.pedidos, formatearPesos(o.acreditado), formatearPesos(o.pagado), formatearPesos(o.ganancia), o.rechazados], filtros: o.id ? { operadorId: o.id } : null }))}
           />
           <Desglose
@@ -233,6 +233,7 @@ function Desglose({ titulo, columnas, filas, desde, hasta }: { titulo: string; c
                       {c}
                     </th>
                   ))}
+                  {filas.some((f) => f.filtros) ? <ColumnaVer /> : null}
                 </tr>
               </thead>
               <tbody>
@@ -243,19 +244,20 @@ function Desglose({ titulo, columnas, filas, desde, hasta }: { titulo: string; c
                       <tr>
                         {fila.celdas.map((celda, j) => (
                           <td key={j} className={j > 0 ? propias.numero : undefined}>
-                            {j === 0 && fila.filtros ? (
-                              <button type="button" className={clases.enlaceBoton} aria-expanded={abiertaEsta} onClick={() => setAbierta(abiertaEsta ? null : fila.clave)}>
-                                {abiertaEsta ? '▾' : '▸'} {celda}
-                              </button>
-                            ) : (
-                              celda
-                            )}
+                            {celda}
                           </td>
                         ))}
+                        {fila.filtros ? (
+                          <td>
+                            <BotonVer que={`los pedidos de ${fila.celdas[0]}`} abierto={abiertaEsta} onClick={() => setAbierta(abiertaEsta ? null : fila.clave)} />
+                          </td>
+                        ) : filas.some((f) => f.filtros) ? (
+                          <td />
+                        ) : null}
                       </tr>
                       {abiertaEsta && fila.filtros ? (
                         <tr>
-                          <td colSpan={columnas.length} className={propias.detalleFila}>
+                          <td colSpan={columnas.length + 1} className={propias.detalleFila}>
                             <PedidosDelGrupo filtros={{ desde, hasta, ...fila.filtros, pagina: 1 }} />
                           </td>
                         </tr>

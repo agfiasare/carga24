@@ -76,7 +76,7 @@ describe('Cargar saldo', () => {
     montar('/cargar', <Cargar />);
     await userEvent.type(await screen.findByLabelText('¿Cuánto querés cargar?'), '10.000');
     expect(screen.getByText('Transferís').nextSibling).toHaveTextContent('10.500');
-    expect(screen.getByText('Recibís en tu usuario').nextSibling).toHaveTextContent('10.000');
+    expect(screen.getByText('Se carga en tu usuario').nextSibling).toHaveTextContent('10.000');
     expect(screen.getByText('carga24.pagos')).toBeInTheDocument();
     expect(screen.getByLabelText('¿Desde qué cuenta transferís?')).toHaveValue('c1'); // única cuenta: elegida sola
     const enviar = screen.getByRole('button', { name: 'Enviar pedido' });

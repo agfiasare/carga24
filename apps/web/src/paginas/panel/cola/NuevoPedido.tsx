@@ -199,8 +199,9 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
         </div>
         {calculo && parametros ? (
           <p className={clases.calculo} aria-live="polite">
-            Transfiere <strong>{formatearPesos(calculo.pagado)}</strong> · se acreditan <strong>{formatearPesos(calculo.acreditado)}</strong> · comisión{' '}
-            {formatearPesos(calculo.ganancia)} ({parametros.comision.porcentajePb / 100} % {parametros.comision.modo})
+            Ticket (se carga en la plataforma) <strong>{formatearPesos(calculo.ticket)}</strong> · transfiere <strong>{formatearPesos(calculo.pagado)}</strong> · porcentaje{' '}
+            {formatearPesos(calculo.ganancia)} ({String(parametros.comision.porcentajePb / 100).replace('.', ',')} % {parametros.comision.modo})
+            {calculo.impuesto > 0 ? ` · le quedan ${formatearPesos(calculo.acreditado)} en fichas (impuesto ${formatearPesos(calculo.impuesto)})` : ''}
           </p>
         ) : null}
         {tipo === 'retiro' && parametros?.retiro && parametros.retiro.comisionPb > 0 ? (

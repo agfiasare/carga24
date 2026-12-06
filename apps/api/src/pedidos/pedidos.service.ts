@@ -181,7 +181,8 @@ export class PedidosService {
         throw new BadRequestException(`La carga tiene que ser de ${formatearPesos(montos.cargaMinima)} a ${formatearPesos(montos.cargaMaxima)}`);
       }
       const calculo = calcularCarga(datos.monto, comision.porcentajePb, comision.modo, comision.impuestoPb);
-      importes = { monto: calculo.acreditado, montoPagado: calculo.pagado, ganancia: calculo.ganancia, comisionPb: comision.porcentajePb, impuesto: calculo.impuesto };
+      // `monto` = el ticket: lo que la operadora carga en la plataforma (impuesto incluido).
+      importes = { monto: calculo.ticket, montoPagado: calculo.pagado, ganancia: calculo.ganancia, comisionPb: comision.porcentajePb, impuesto: calculo.impuesto };
     } else {
       if (datos.monto < montos.retiroMinimo) throw new BadRequestException(`El retiro mínimo es de ${formatearPesos(montos.retiroMinimo)}`);
       // Comisión de retiro: solo para quien no cargó con nosotros (nunca, o en los últimos N días).

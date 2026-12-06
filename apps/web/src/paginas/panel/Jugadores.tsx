@@ -1,11 +1,11 @@
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { jugadores, type JugadorPanel } from '../../api/gestion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
 import { formatearFecha, formatearTelefono } from '../../comun/formato';
-import { Aviso, Boton, Campo, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal } from '../../componentes';
+import { Aviso, Boton, Campo, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal, BotonVer, ColumnaVer } from '../../componentes';
 import { PaginaPanel, usePermisos } from './PaginaPanel';
 import clases from './panel.module.css';
 
@@ -71,20 +71,22 @@ export function Jugadores() {
               <th scope="col">Usuario en plataforma</th>
               <th scope="col">Estado</th>
               <th scope="col">Alta</th>
+              <ColumnaVer />
             </tr>
           </thead>
           <tbody>
             {datos?.jugadores.map((j) => (
               <tr key={j.id}>
-                <td>
-                  <Link to={`/panel/jugadores/${j.id}`}>{j.nombreUsuario ?? formatearTelefono(j.telefono)}</Link>
-                </td>
+                <td>{j.nombreUsuario ?? formatearTelefono(j.telefono)}</td>
                 <td>{formatearTelefono(j.telefono)}</td>
                 <td>{j.usuarioPlataforma ?? '—'}</td>
                 <td>
                   <EstadoJugador jugador={j} />
                 </td>
                 <td>{formatearFecha(j.creadoEn)}</td>
+                <td>
+                  <BotonVer que={j.nombreUsuario ?? formatearTelefono(j.telefono)} a={`/panel/jugadores/${j.id}`} />
+                </td>
               </tr>
             ))}
           </tbody>

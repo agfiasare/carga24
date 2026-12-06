@@ -1,40 +1,19 @@
 import { formatearPesos } from '@carga24/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { caja, type ResumenTurno } from '../../../api/caja';
+import { caja } from '../../../api/caja';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { formatearConSigno, formatearDuracion, formatearFecha, formatearHora, leerPesos } from '../../../comun/formato';
 import { Aviso, Boton, CampoFormulario, ModalConfirmacion } from '../../../componentes';
 import { useSesionStaff } from '../../../sesion/sesion';
+import { ControlPlataforma, cuentasDelTurno, PlanillaTurno, textoSobraFalta } from './planilla';
 import { useTurno } from './turno';
 import { PaginaPanel, usePermisos } from '../PaginaPanel';
 import panel from '../panel.module.css';
 import clases from './caja.module.css';
 
 const signo = (monto: number) => (monto > 0 ? clases.positivo : monto < 0 ? clases.negativo : undefined);
-
-/** Ingresos, comisión, premios y resultado de un turno. */
-export function BalanceTurno({ turno }: { turno: ResumenTurno }) {
-  return (
-    <dl className={clases.balance}>
-      <dt>
-        Ingresos ({turno.cantidadCargas} {turno.cantidadCargas === 1 ? 'carga' : 'cargas'})
-      </dt>
-      <dd>{formatearPesos(turno.ingresos)}</dd>
-      <dt className={clases.desglose}>· Comisión (ganancia)</dt>
-      <dd className={clases.desglose}>{formatearPesos(turno.comision)}</dd>
-      <dt className={clases.desglose}>· Neto en fichas</dt>
-      <dd className={clases.desglose}>{formatearPesos(turno.cargasNetas)}</dd>
-      <dt>
-        Premios pagados ({turno.cantidadRetiros} {turno.cantidadRetiros === 1 ? 'retiro' : 'retiros'})
-      </dt>
-      <dd className={turno.premios > 0 ? clases.negativo : undefined}>{formatearConSigno(-turno.premios)}</dd>
-      <dt className={clases.total}>Resultado del turno</dt>
-      <dd className={`${clases.total} ${signo(turno.resultado) ?? ''}`}>{formatearConSigno(turno.resultado)}</dd>
-    </dl>
-  );
-}
 
 /** Revisar y cerrar un turno: congela el balance y lo suma a la caja. */
 export function CerrarTurno() {
@@ -43,6 +22,8 @@ export function CerrarTurno() {
   const { tiene } = usePermisos();
   const { datos: turno, setDatos, error } = useConsulta(() => caja.turno(id), [id]);
   const [saldoTexto, setSaldoTexto] = useState('');
+  const [ticketTexto, setTicketTexto] = useState('');
+  const [extraccionesTexto, setExtraccionesTexto] = useState('');
   const [nota, setNota] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const [recienCerrado, setRecienCerrado] = useState(false);
@@ -51,12 +32,23 @@ export function CerrarTurno() {
 
   const saldoInformado = saldoTexto.trim() ? leerPesos(saldoTexto) : null;
   const saldoInvalido = Boolean(saldoTexto.trim()) && saldoInformado === null;
+  const ticketPlataforma = ticketTexto.trim() ? leerPesos(ticketTexto) : null;
+  const extraccionesPlataforma = extraccionesTexto.trim() ? leerPesos(extraccionesTexto) : null;
+  const ticketInvalido = Boolean(ticketTexto.trim()) && ticketPlataforma === null;
+  // "0" es válido (un turno sin extracciones); leerPesos devuelve null para vacío o inválido.
+  const extraccionesInvalidas = Boolean(extraccionesTexto.trim()) && extraccionesPlataforma === null && extraccionesTexto.trim() !== '0';
+  const extraccionesValor = extraccionesTexto.trim() === '0' ? 0 : extraccionesPlataforma;
   const propio = turno?.usuario.id === usuario?.id;
   const puedeCerrar = Boolean(turno && !turno.cerradoEn && (propio || tiene('turnos.cerrar_ajenos')));
   const diferencia = turno && saldoInformado !== null ? saldoInformado - (turno.cajaAlCerrar ?? 0) : null;
 
   async function cerrar() {
-    const resultado = await cierre.ejecutar(id, { ...(saldoInformado !== null ? { saldoInformado } : {}), ...(nota.trim() ? { nota: nota.trim() } : {}) });
+    const resultado = await cierre.ejecutar(id, {
+      ...(saldoInformado !== null ? { saldoInformado } : {}),
+      ...(ticketPlataforma !== null ? { ticketPlataforma } : {}),
+      ...(extraccionesValor !== null ? { extraccionesPlataforma: extraccionesValor } : {}),
+      ...(nota.trim() ? { nota: nota.trim() } : {}),
+    });
     if (resultado) {
       setDatos(resultado.valor);
       setConfirmando(false);
@@ -83,15 +75,18 @@ export function CerrarTurno() {
           </p>
           <div className={panel.columnas}>
             <section className={panel.tarjeta} aria-labelledby="titulo-balance">
-              <h2 id="titulo-balance">Balance del turno</h2>
-              <BalanceTurno turno={turno} />
+              <h2 id="titulo-balance">Planilla del turno</h2>
+              <PlanillaTurno turno={turno} />
               <dl className={clases.recuadro}>
-                <dt>Caja sin liquidar antes</dt>
-                <dd className={signo(turno.cajaAntes)}>{formatearPesos(turno.cajaAntes)}</dd>
-                <dt>{turno.cerradoEn ? 'Caja sin liquidar después' : 'Caja sin liquidar al cerrar'}</dt>
-                <dd>{formatearPesos(turno.cajaAlCerrar ?? 0)}</dd>
+                <dt>Ganancia del turno</dt>
+                <dd>{formatearPesos(turno.comision)}</dd>
+                <dt>RDO neto (Ticket − Extracciones)</dt>
+                <dd className={signo(cuentasDelTurno(turno).rdoNeto)}>{formatearConSigno(cuentasDelTurno(turno).rdoNeto)}</dd>
               </dl>
-              <p className={panel.explicacion}>La liquidación la registra quien administra la caja. Este saldo queda para el turno siguiente.</p>
+              <p className={panel.explicacion}>
+                Inicio es la caja sin liquidar antes de este turno. El Saldo cierre queda para el turno siguiente; la liquidación la registra quien administra la caja. El
+                RDO neto es el mismo cálculo que el ticket de la plataforma.
+              </p>
             </section>
 
             <div className={panel.pila}>
@@ -115,8 +110,8 @@ export function CerrarTurno() {
                 <section className={panel.tarjeta} aria-labelledby="titulo-control">
                   <h2 id="titulo-control">Control (opcional)</h2>
                   <CampoFormulario
-                    etiqueta="Lo que hay realmente en la caja"
-                    ayuda="Si lo cargás, queda registrada la diferencia con el balance."
+                    etiqueta="Contado: lo que hay realmente"
+                    ayuda="Si lo cargás, queda registrada la sobra o la falta contra el Saldo cierre."
                     inputMode="decimal"
                     placeholder={formatearPesos(turno.cajaAlCerrar ?? 0)}
                     value={saldoTexto}
@@ -124,19 +119,38 @@ export function CerrarTurno() {
                     error={saldoInvalido ? 'Escribí un monto válido, por ejemplo 950.000' : undefined}
                   />
                   {diferencia !== null ? (
-                    diferencia === 0 ? (
-                      <Aviso tipo="ok">Coincide con el balance.</Aviso>
-                    ) : (
-                      <Aviso tipo="error">
-                        {diferencia > 0 ? 'Sobran' : 'Faltan'} {formatearPesos(Math.abs(diferencia))}. Explicalo en la nota.
-                      </Aviso>
-                    )
+                    <Aviso tipo={diferencia === 0 ? 'ok' : 'error'}>
+                      {textoSobraFalta(diferencia)}.{diferencia !== 0 ? ' Explicalo en la nota.' : ''}
+                    </Aviso>
+                  ) : null}
+                  <h3 className={clases.subtitulo}>Ticket de la plataforma</h3>
+                  <p className={panel.explicacion}>Copiá del ticket que da la plataforma al cerrar su caja las ventas de saldo y las extracciones: se comparan con las del turno.</p>
+                  <div className={panel.dosCampos}>
+                    <CampoFormulario
+                      etiqueta="Ventas de saldo virtual"
+                      inputMode="decimal"
+                      placeholder={formatearPesos(turno.cargasNetas)}
+                      value={ticketTexto}
+                      onChange={(e) => setTicketTexto(e.target.value)}
+                      error={ticketInvalido ? 'Monto inválido' : undefined}
+                    />
+                    <CampoFormulario
+                      etiqueta="Extracciones"
+                      inputMode="decimal"
+                      placeholder={formatearPesos(turno.retirosFichas)}
+                      value={extraccionesTexto}
+                      onChange={(e) => setExtraccionesTexto(e.target.value)}
+                      error={extraccionesInvalidas ? 'Monto inválido' : undefined}
+                    />
+                  </div>
+                  {ticketPlataforma !== null || extraccionesValor !== null ? (
+                    <ControlPlataforma turno={turno} ticket={ticketPlataforma} extracciones={extraccionesValor} />
                   ) : null}
                   <label className={panel.campoLibre}>
                     <span className={panel.etiquetaCampo}>Nota para el turno siguiente</span>
                     <textarea className={panel.areaTexto} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} />
                   </label>
-                  <Boton onClick={() => setConfirmando(true)} disabled={saldoInvalido}>
+                  <Boton onClick={() => setConfirmando(true)} disabled={saldoInvalido || ticketInvalido || extraccionesInvalidas}>
                     Cerrar turno
                   </Boton>
                 </section>
@@ -150,10 +164,9 @@ export function CerrarTurno() {
                     </dd>
                     {turno.saldoInformado !== null ? (
                       <>
-                        <dt>Informado</dt>
+                        <dt>Contado</dt>
                         <dd>
-                          {formatearPesos(turno.saldoInformado)}
-                          {turno.saldoInformado !== turno.cajaAlCerrar ? ` (diferencia ${formatearConSigno(turno.saldoInformado - (turno.cajaAlCerrar ?? 0))})` : ' (coincide)'}
+                          {formatearPesos(turno.saldoInformado)} ({textoSobraFalta(turno.saldoInformado - (turno.cajaAlCerrar ?? 0)).toLowerCase()})
                         </dd>
                       </>
                     ) : null}
@@ -164,6 +177,11 @@ export function CerrarTurno() {
                       </>
                     ) : null}
                   </dl>
+                  {turno.ticketPlataforma !== null || turno.extraccionesPlataforma !== null ? (
+                    <ControlPlataforma turno={turno} ticket={turno.ticketPlataforma} extracciones={turno.extraccionesPlataforma} />
+                  ) : (
+                    <p className={panel.explicacion}>No se cargó el ticket de la plataforma.</p>
+                  )}
                 </section>
               ) : (
                 <Aviso tipo="info">Este turno sigue abierto. Lo cierra {turno.usuario.nombre} o alguien con permiso para cerrar turnos ajenos.</Aviso>
@@ -176,7 +194,8 @@ export function CerrarTurno() {
       {confirmando && turno ? (
         <ModalConfirmacion titulo="¿Cerrar el turno?" textoConfirmar="Cerrar turno" cargando={cierre.cargando} alCerrar={() => setConfirmando(false)} alConfirmar={() => void cerrar()}>
           <p>
-            Se suma {formatearConSigno(turno.resultado)} a la caja, que queda en {formatearPesos(turno.cajaAlCerrar ?? 0)}.
+            Saldo cierre: {formatearPesos(turno.cajaAlCerrar ?? 0)} (el turno suma {formatearConSigno(turno.resultado)} a la caja).
+            {diferencia !== null ? ` Contado: ${textoSobraFalta(diferencia).toLowerCase()}.` : ''}
             {turno.tomados.length === 1 ? ' Se libera el pedido tomado.' : turno.tomados.length > 1 ? ` Se liberan los ${turno.tomados.length} pedidos tomados.` : ''}
           </p>
           <p className={panel.explicacion}>Un turno cerrado no se modifica: si después aparece un error, se corrige con un ajuste en la caja.</p>

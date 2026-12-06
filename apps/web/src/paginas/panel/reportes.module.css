@@ -110,7 +110,18 @@
   }
 
   .filtros {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .filtros > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* En el celular, los pedidos de una fila abierta caben en la pantalla y se desplazan solos (con el ojito a la vista). */
+  .detalleFila > * {
+    position: sticky;
+    left: 12px;
+    max-width: calc(100vw - 90px);
   }
 }
 

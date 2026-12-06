@@ -31,7 +31,8 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - Separar el entorno de prueba del de producción.
 - Unir los PR a `main`.
 - Textos legales: términos, privacidad y juego responsable.
-- Control contra el ticket de Palpitos al cerrar el turno.
+- ~~Control contra el ticket de Palpitos al cerrar el turno~~ (hecho: ventas de saldo y extracciones, con la diferencia).
+- Confirmar con la agencia: qué es exactamente "Dev. extracción" en la planilla, si el 3 % va siempre sobre el ticket con impuesto, si "Inicio" es el cierre anterior y si lo contado incluye efectivo y bancos.
 - Guardar el monto del bono de las promociones.
 - Avisar comprobantes repetidos.
 - Liquidación de comisiones a operadoras (definir reglas con el cliente).

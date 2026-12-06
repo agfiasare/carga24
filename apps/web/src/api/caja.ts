@@ -9,20 +9,25 @@ export interface Turno {
   cerradoPor: PersonaBreve | null;
   cajaAlAbrir: number;
   cajaAlCerrar: number | null;
+  /** Lo que contó quien cerró (la sobra o falta sale de acá). */
   saldoInformado: number | null;
+  /** Lo que informó el ticket de la plataforma al cerrar (opcional). */
+  ticketPlataforma: number | null;
+  extraccionesPlataforma: number | null;
   nota: string | null;
   cantidadCargas: number;
   cantidadRetiros: number;
-  /** Lo que transfirieron los jugadores. */
+  /** Lo que transfirieron los jugadores: Ticket + Porcentaje. */
   ingresos: number;
-  /** Parte de los ingresos que es ganancia. */
+  /** Ganancia: el porcentaje de las cargas + la comisión de retiros. */
   comision: number;
-  /** Fichas acreditadas. */
+  /** Ticket: lo cargado en la plataforma (impuesto incluido). */
   cargasNetas: number;
+  /** Dev. extracción: lo transferido a los jugadores por retiros. */
   premios: number;
-  /** Fichas que salieron por retiros (lo pedido, antes de la comisión de retiro). */
+  /** Extracciones: fichas que salieron de la plataforma por retiros. */
   retirosFichas: number;
-  /** Impuesto de la plataforma sobre las cargas. */
+  /** Impuesto de la plataforma, incluido en el ticket. */
   impuesto: number;
   /** ingresos − premios. */
   resultado: number;
@@ -95,7 +100,7 @@ export const caja = {
   abrirTurno: () => api<TurnoActual>('POST', '/turnos'),
   turno: (id: string) => api<ResumenTurno>('GET', `/turnos/${id}`),
   comprobante: (id: string) => api<ComprobanteTurno>('GET', `/turnos/${id}/comprobante`),
-  cerrarTurno: (id: string, datos: { saldoInformado?: number; nota?: string }) => api<ResumenTurno>('POST', `/turnos/${id}/cierre`, datos),
+  cerrarTurno: (id: string, datos: { saldoInformado?: number; ticketPlataforma?: number; extraccionesPlataforma?: number; nota?: string }) => api<ResumenTurno>('POST', `/turnos/${id}/cierre`, datos),
   estado: () => api<EstadoCaja>('GET', '/caja'),
   liquidar: (datos: { monto: number; nota?: string }) => api<EstadoCaja>('POST', '/caja/liquidaciones', datos),
   ajustar: (datos: { monto: number; nota: string }) => api<EstadoCaja>('POST', '/caja/ajustes', datos),

@@ -61,7 +61,7 @@ export function ResumenPedido({ pedido }: { pedido: Pedido }) {
           </div>
         ) : null}
         <div>
-          <span className={clases.rotulo}>{carga ? 'Se acredita en fichas' : 'Se transfiere'}</span>
+          <span className={clases.rotulo}>{carga ? 'Se carga en la plataforma' : 'Se transfiere'}</span>
           <span className={clases.montoGrande}>{formatearPesos(pedido.monto)}</span>
         </div>
       </section>

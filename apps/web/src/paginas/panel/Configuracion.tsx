@@ -137,8 +137,8 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
           <SelectorFormulario
             etiqueta="Modo"
             opciones={[
-              { valor: 'recargo', texto: 'Recargo: el jugador paga el monto + la comisión' },
-              { valor: 'descuento', texto: 'Descuento: se le acredita el monto − la comisión' },
+              { valor: 'recargo', texto: 'Recargo: el jugador paga el ticket + el porcentaje' },
+              { valor: 'descuento', texto: 'Descuento: el porcentaje sale de lo que transfiere' },
             ]}
             value={modo}
             onChange={(e) => setModo(e.target.value as Config['comision']['modo'])}
@@ -146,7 +146,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
           <CampoFormulario etiqueta="Porcentaje" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} error={pb === null ? 'Entre 0 y 50' : undefined} />
           <CampoFormulario
             etiqueta="Impuesto de la plataforma (%)"
-            ayuda="El que retiene la plataforma (por ejemplo, ley 27.346: 2,5). La ganancia es el porcentaje de arriba sobre lo transferido menos este impuesto."
+            ayuda="El que retiene la plataforma (ley 27.346: 2,5). Ya está incluido en el ticket: no cambia la ganancia, solo cuántas fichas le quedan al jugador."
             inputMode="decimal"
             value={impuesto}
             onChange={(e) => setImpuesto(e.target.value)}
@@ -155,8 +155,9 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
         </div>
         {ejemplo ? (
           <p className={clases.explicacion}>
-            Ejemplo con {formatearPesos(1_000_000)}: transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, se acreditan <strong>{formatearPesos(ejemplo.acreditado)}</strong>
-            {ejemplo.impuesto > 0 ? `, impuesto ${formatearPesos(ejemplo.impuesto)}` : ''}, ganancia <strong>{formatearPesos(ejemplo.ganancia)}</strong>.
+            Ejemplo con {formatearPesos(1_000_000)}: ticket <strong>{formatearPesos(ejemplo.ticket)}</strong>, transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, porcentaje
+            (ganancia) <strong>{formatearPesos(ejemplo.ganancia)}</strong>
+            {ejemplo.impuesto > 0 ? `; se acreditan ${formatearPesos(ejemplo.acreditado)} en fichas + ${formatearPesos(ejemplo.impuesto)} de impuesto` : ''}. Como la planilla de caja: el porcentaje va sobre el ticket.
           </p>
         ) : null}
       </section>

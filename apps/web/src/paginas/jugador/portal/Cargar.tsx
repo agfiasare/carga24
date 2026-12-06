@@ -82,10 +82,18 @@ export function Cargar() {
             <dl className={clases.calculo} aria-live="polite">
               <dt>Transferís</dt>
               <dd className={clases.total}>{formatearPesos(calculo.pagado)}</dd>
-              <dt>Comisión ({parametros.comision.porcentajePb / 100} %)</dt>
-              <dd>{formatearPesos(calculo.pagado - calculo.acreditado)}</dd>
-              <dt>Recibís en tu usuario</dt>
-              <dd>{formatearPesos(calculo.acreditado)}</dd>
+              <dt>Comisión ({String(parametros.comision.porcentajePb / 100).replace('.', ',')} %)</dt>
+              <dd>{formatearPesos(calculo.ganancia)}</dd>
+              <dt>Se carga en tu usuario</dt>
+              <dd>{formatearPesos(calculo.ticket)}</dd>
+              {calculo.impuesto > 0 ? (
+                <>
+                  <dt>Impuesto ley 27.346 (lo retiene la plataforma)</dt>
+                  <dd>−{formatearPesos(calculo.impuesto)}</dd>
+                  <dt>Te quedan en fichas</dt>
+                  <dd>{formatearPesos(calculo.acreditado)}</dd>
+                </>
+              ) : null}
             </dl>
           ) : null}
 

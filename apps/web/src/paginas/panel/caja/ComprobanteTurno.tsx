@@ -5,15 +5,17 @@ import { Link, useParams } from 'react-router';
 import { caja, type ComprobanteTurno as Datos } from '../../../api/caja';
 import { useConsulta } from '../../../api/useConsulta';
 import { formatearConSigno, formatearFecha, formatearHora } from '../../../comun/formato';
-import { Aviso, Boton } from '../../../componentes';
+import { Aviso, Boton, BotonVer, ColumnaVer } from '../../../componentes';
 import { DetallePedido } from '../cola/DetallePedido';
 import { PaginaPanel, usePermisos } from '../PaginaPanel';
+import { cuentasDelTurno, textoSobraFalta } from './planilla';
 import panel from '../panel.module.css';
 import reportes from '../reportes.module.css';
 import clases from './comprobante.module.css';
 
 const segundos = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
 const momento = (iso: string) => `${formatearFecha(iso)} ${segundos.format(new Date(iso))}`;
+const diferencia = (monto: number) => (monto === 0 ? 'coincide' : formatearConSigno(monto));
 
 function Fila({ etiqueta, valor, fuerte = false, sangria = false }: { etiqueta: string; valor: string; fuerte?: boolean; sangria?: boolean }) {
   return (
@@ -50,8 +52,8 @@ export function ComprobanteTurno() {
 }
 
 export function Ticket({ t }: { t: Datos }) {
-  const comisionRetiros = t.retirosFichas - t.premios;
-  const rdoNeto = t.cargasNetas - t.retirosFichas;
+  const c = cuentasDelTurno(t);
+  const plataforma = t.ticketPlataforma !== null || t.extraccionesPlataforma !== null;
   return (
     <article className={clases.ticket} aria-label="Comprobante">
       <header className={clases.cabecera}>
@@ -73,32 +75,44 @@ export function Ticket({ t }: { t: Datos }) {
         {t.cerradoPor && t.cerradoPor.id !== t.usuario.id ? <Fila etiqueta="CERRÓ:" valor={t.cerradoPor.nombre} /> : null}
       </section>
 
-      <section className={clases.bloque} aria-label="Cargas">
-        <Fila etiqueta={`${t.cantidadCargas} CARGAS:`} valor={formatearPesos(t.ingresos)} fuerte />
-        <Fila etiqueta="acreditado en fichas" valor={formatearPesos(t.cargasNetas)} sangria />
-        {t.impuesto > 0 ? <Fila etiqueta="impuesto plataforma" valor={formatearPesos(t.impuesto)} sangria /> : null}
-      </section>
-
-      <section className={clases.bloque} aria-label="Retiros">
-        <Fila etiqueta={`${t.cantidadRetiros} RETIROS:`} valor={formatearPesos(t.retirosFichas)} fuerte />
-        <Fila etiqueta="transferido" valor={formatearPesos(t.premios)} sangria />
-        {comisionRetiros > 0 ? <Fila etiqueta="comisión de retiro" valor={formatearPesos(comisionRetiros)} sangria /> : null}
+      <section className={clases.bloque} aria-label="Planilla">
+        <Fila etiqueta="INICIO:" valor={formatearPesos(c.inicio)} />
+        <Fila etiqueta={`TICKET (${t.cantidadCargas}):`} valor={formatearPesos(c.ticket)} />
+        {c.impuesto > 0 ? (
+          <>
+            <Fila etiqueta="acreditados" valor={formatearPesos(c.acreditado)} sangria />
+            <Fila etiqueta="impuesto ley 27.346" valor={formatearPesos(c.impuesto)} sangria />
+          </>
+        ) : null}
+        <Fila etiqueta="PORCENTAJE:" valor={formatearPesos(c.porcentaje)} />
+        <Fila etiqueta="SALDO CTE:" valor={formatearPesos(c.saldoCte)} fuerte />
+        <Fila etiqueta={`EXTRACCIONES (${t.cantidadRetiros}):`} valor={formatearPesos(c.extracciones)} />
+        <Fila etiqueta="DEV. EXTRACCIÓN:" valor={formatearConSigno(-c.devExtraccion)} />
+        {c.comisionRetiros > 0 ? <Fila etiqueta="comisión de retiro" valor={formatearPesos(c.comisionRetiros)} sangria /> : null}
+        <Fila etiqueta="SALDO CIERRE:" valor={formatearPesos(c.saldoCierre)} fuerte />
+        {t.saldoInformado !== null ? (
+          <>
+            <Fila etiqueta="CONTADO:" valor={formatearPesos(t.saldoInformado)} />
+            <Fila etiqueta={`${(textoSobraFalta(t.saldoInformado - c.saldoCierre).split(' ')[0] ?? '').toUpperCase()}:`} valor={formatearPesos(Math.abs(t.saldoInformado - c.saldoCierre))} fuerte />
+          </>
+        ) : null}
       </section>
 
       <section className={clases.bloque} aria-label="Resultado">
-        <Fila etiqueta="GANANCIA:" valor={formatearPesos(t.comision)} />
-        <Fila etiqueta="RDO NETO (plataforma):" valor={formatearConSigno(rdoNeto)} fuerte />
-        <Fila etiqueta="RESULTADO CAJA:" valor={formatearConSigno(t.resultado)} fuerte />
-        <Fila etiqueta="caja antes" valor={formatearPesos(t.cajaAntes)} sangria />
-        <Fila etiqueta={t.cerradoEn ? 'caja después' : 'caja al cerrar'} valor={formatearPesos(t.cajaAlCerrar ?? 0)} sangria />
-        {t.saldoInformado !== null ? (
-          <>
-            <Fila etiqueta="INFORMADO:" valor={formatearPesos(t.saldoInformado)} />
-            <Fila etiqueta="diferencia" valor={formatearConSigno(t.saldoInformado - (t.cajaAlCerrar ?? 0))} sangria />
-          </>
-        ) : null}
+        <Fila etiqueta="GANANCIA:" valor={formatearPesos(c.ganancia)} />
+        <Fila etiqueta="RDO NETO:" valor={formatearConSigno(c.rdoNeto)} fuerte />
+        <Fila etiqueta="suma a la caja" valor={formatearConSigno(t.resultado)} sangria />
         {t.nota ? <p className={clases.nota}>NOTA: {t.nota}</p> : null}
       </section>
+
+      {plataforma ? (
+        <section className={clases.bloque} aria-label="Control con la plataforma">
+          <Fila etiqueta="TICKET PLATAFORMA:" valor={t.ticketPlataforma === null ? '—' : formatearPesos(t.ticketPlataforma)} />
+          {t.ticketPlataforma !== null ? <Fila etiqueta="diferencia" valor={diferencia(t.ticketPlataforma - c.ticket)} sangria /> : null}
+          <Fila etiqueta="EXTRACCIONES PLAT.:" valor={t.extraccionesPlataforma === null ? '—' : formatearPesos(t.extraccionesPlataforma)} />
+          {t.extraccionesPlataforma !== null ? <Fila etiqueta="diferencia" valor={diferencia(t.extraccionesPlataforma - c.extracciones)} sangria /> : null}
+        </section>
+      ) : null}
 
       <section className={clases.bloque} aria-label="Movimientos">
         <Fila etiqueta="MOVIMIENTOS:" valor={String(t.pedidos.length)} fuerte />
@@ -115,7 +129,7 @@ export function Ticket({ t }: { t: Datos }) {
   );
 }
 
-/** Cada pedido acreditado o pagado en el turno, con su detalle; el número abre el pedido. */
+/** Cada pedido acreditado o pagado en el turno; el ojito abre el pedido. */
 function Movimientos({ t }: { t: Datos }) {
   const { tiene } = usePermisos();
   const [abierto, setAbierto] = useState<number | null>(null);
@@ -143,6 +157,7 @@ function Movimientos({ t }: { t: Datos }) {
                 <th scope="col" className={reportes.numero}>Fichas</th>
                 <th scope="col" className={reportes.numero}>Impuesto</th>
                 <th scope="col" className={reportes.numero}>Ganancia</th>
+                {tiene('pedidos.ver') ? <ColumnaVer /> : null}
               </tr>
             </thead>
             <tbody>
@@ -151,21 +166,18 @@ function Movimientos({ t }: { t: Datos }) {
                 return (
                   <tr key={p.id}>
                     <td>{formatearHora(p.ejecutadoEn)}</td>
-                    <td>
-                      {tiene('pedidos.ver') ? (
-                        <button type="button" className={panel.enlaceBoton} onClick={() => setAbierto(p.id)}>
-                          {texto}
-                        </button>
-                      ) : (
-                        texto
-                      )}
-                    </td>
+                    <td>{texto}</td>
                     <td>{p.jugador ?? '—'}</td>
                     <td>{p.canal === 'manual' ? 'WhatsApp' : 'Web'}</td>
                     <td className={reportes.numero}>{formatearConSigno(transferido(p))}</td>
                     <td className={reportes.numero}>{formatearConSigno(fichas(p))}</td>
                     <td className={reportes.numero}>{p.impuesto ? formatearPesos(p.impuesto) : '—'}</td>
                     <td className={reportes.numero}>{p.ganancia ? formatearPesos(p.ganancia) : '—'}</td>
+                    {tiene('pedidos.ver') ? (
+                      <td>
+                        <BotonVer que={texto} onClick={() => setAbierto(p.id)} />
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })}
@@ -185,6 +197,7 @@ function Movimientos({ t }: { t: Datos }) {
                 <td className={reportes.numero}>
                   <strong>{formatearPesos(total((p) => p.ganancia))}</strong>
                 </td>
+                {tiene('pedidos.ver') ? <td /> : null}
               </tr>
             </tbody>
           </table>

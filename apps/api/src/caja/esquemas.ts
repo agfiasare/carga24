@@ -4,6 +4,9 @@ import { z } from 'zod';
 export const esquemaCierre = z.object({
   saldoInformado: z.number().int('El saldo va en centavos enteros').min(-100_000_000_000).max(100_000_000_000).optional(),
   nota: z.string().trim().max(500, 'La nota es muy larga').optional(),
+  // Lo que informa el ticket de la plataforma al cerrar su caja (opcional, para comparar).
+  ticketPlataforma: z.number().int('El monto va en centavos enteros').min(0).max(100_000_000_000).optional(),
+  extraccionesPlataforma: z.number().int('El monto va en centavos enteros').min(0).max(100_000_000_000).optional(),
 });
 export const esquemaLiquidacion = z.object({
   monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').positive('El monto tiene que ser mayor a cero').max(100_000_000_000),
