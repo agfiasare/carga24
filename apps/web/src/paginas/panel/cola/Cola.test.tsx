@@ -266,6 +266,50 @@ describe('Búsqueda en la cola', () => {
   });
 });
 
+describe('Buscador y orden de cada columna', () => {
+  const ana = base;
+  const zoe = { ...base, id: 2, creadoEn: new Date(Date.now() + 1000).toISOString(), monto: 2_500_000, montoPagado: 2_625_000, cuenta: { id: 'c2', cbuCvu: '0000003100099999999999', alias: 'zoe.mp', banco: 'MP', titular: 'Zoe', estado: 'verificada' as const }, jugador: { id: 'j2', nombreUsuario: 'zoe', telefono: '5491155550001', usuarioPlataforma: 'zoe1' }, telefono: '5491155550001' };
+  const bruno = { ...base, id: 3, creadoEn: new Date(Date.now() + 2000).toISOString(), jugador: { id: 'j3', nombreUsuario: 'bruno', telefono: '5491155550002', usuarioPlataforma: 'bru' }, telefono: '5491155550002' };
+
+  async function montarCon() {
+    localStorage.clear();
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, laura),
+      'GET /turnos/actual': respuesta(200, conTurno),
+      'GET /pedidos/cola': respuesta(200, [ana, zoe, bruno]),
+    });
+    await montar();
+    await screen.findByRole('article', { name: 'Carga #3' });
+  }
+  const ordenEn = (nombre: RegExp) => within(columna(nombre)).getAllByRole('article').map((a) => a.getAttribute('aria-labelledby'));
+
+  it('cada columna busca por alias, monto o usuario sin tocar las demás', async () => {
+    await montarCon();
+    const buscador = screen.getByLabelText('Buscar en Pendientes');
+    await userEvent.type(buscador, 'zoe.mp');
+    expect(ordenEn(/Pendientes/)).toEqual(['pedido-2']);
+    expect(within(columna(/Pendientes/)).getByText('1 de 3')).toBeInTheDocument();
+    await userEvent.clear(buscador);
+    await userEvent.type(buscador, '25.000');
+    expect(ordenEn(/Pendientes/)).toEqual(['pedido-2']);
+    await userEvent.keyboard('{Escape}');
+    expect(ordenEn(/Pendientes/)).toHaveLength(3);
+    await userEvent.type(buscador, 'nadie');
+    expect(within(columna(/Pendientes/)).getByText('Sin coincidencias.')).toBeInTheDocument();
+  });
+
+  it('ordena por llegada o alfabéticamente, y lo recuerda', async () => {
+    await montarCon();
+    expect(ordenEn(/Pendientes/)).toEqual(['pedido-1', 'pedido-2', 'pedido-3']);
+    await userEvent.click(within(columna(/Pendientes/)).getByRole('button', { name: /Orden de Pendientes: por llegada/ }));
+    expect(ordenEn(/Pendientes/)).toEqual(['pedido-1', 'pedido-3', 'pedido-2']); // ana, bruno, zoe
+    expect(within(columna(/Pendientes/)).getByRole('button', { name: /alfabético/ })).toHaveTextContent('A–Z');
+    expect(JSON.parse(localStorage.getItem('carga24.cola.orden') ?? '{}')).toMatchObject({ pendientes: 'az' });
+    await userEvent.click(within(columna(/Pendientes/)).getByRole('button', { name: /Orden de Pendientes/ }));
+    expect(ordenEn(/Pendientes/)).toEqual(['pedido-1', 'pedido-2', 'pedido-3']);
+  });
+});
+
 describe('leerPesos', () => {
   it('entiende montos escritos como en Argentina', () => {
     expect(leerPesos('10.000')).toBe(1_000_000);

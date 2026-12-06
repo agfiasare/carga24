@@ -48,4 +48,7 @@ describe('búsqueda en la cola', () => {
   it('vacío muestra todo', () => {
     expect(coincide(pedido, '   ')).toBe(true);
   });
+  it('encuentra el usuario del jugador en la plataforma del pedido', () => {
+    expect(coincide({ ...pedido, usuarioEnPlataforma: 'ana_casino_uno' }, 'casino_uno')).toBe(true);
+  });
 });

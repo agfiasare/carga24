@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- Cola: cada columna tiene su propio buscador (alias, monto, usuario, teléfono, número…) y un botón para ordenar por llegada o alfabéticamente por jugador (se recuerda en el navegador).
 - Datos de prueba de la caja: `./deploy/carga24.sh demo-caja cargar` (y `borrar`) recorre cierres positivo, negativo, en cero y sin movimientos, liquidación, ajuste, pedido sin turno, rendición parcial y un turno abierto.
 
 ## [0.8.0] - 2026-12-05
