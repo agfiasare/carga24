@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, House, KeyRound, Landmark, LogOut, Megaphone, ReceiptText, UserRound } from 'lucide-react';
+import { Bell, ChevronDown, House, KeyRound, Landmark, LogOut, Megaphone, MonitorSmartphone, ReceiptText, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { textoVersion } from '../../../version';
@@ -59,7 +59,7 @@ export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, childre
   );
 }
 
-/** Botón con el nombre que despliega "Cambiar contraseña" y "Salir". Se cierra con Escape o al tocar afuera. */
+/** Botón con el nombre que despliega "Cambiar contraseña", "Dispositivos conectados" y "Salir". Se cierra con Escape o al tocar afuera. */
 function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const id = useId();
@@ -106,6 +106,10 @@ function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }
           <Link to="/cambiar-contrasena" className={clases.opcion} onClick={() => setAbierto(false)}>
             <KeyRound size={18} aria-hidden="true" />
             Cambiar contraseña
+          </Link>
+          <Link to="/dispositivos" className={clases.opcion} onClick={() => setAbierto(false)}>
+            <MonitorSmartphone size={18} aria-hidden="true" />
+            Dispositivos conectados
           </Link>
           <button
             type="button"

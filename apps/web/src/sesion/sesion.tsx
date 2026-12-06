@@ -12,8 +12,12 @@ interface EstadoSesion<T> {
   recargar: () => Promise<void>;
 }
 
-/** Motivo por el que el panel volvió al ingreso (lo muestra IngresoPanel una vez). */
-const CLAVE_MOTIVO = 'carga24.panel.motivoSalida';
+/**
+ * Motivo por el que se volvió al ingreso (otro dispositivo, un admin, cambio de contraseña…).
+ * Lo muestra una vez la pantalla de ingreso. Panel y portal nunca están abiertos en la misma pestaña,
+ * así que alcanza con una sola clave.
+ */
+const CLAVE_MOTIVO = 'carga24.motivoSalida';
 
 export function tomarMotivoSalida(): string | null {
   try {
@@ -33,10 +37,28 @@ function guardarMotivoSalida(motivo: string): void {
   }
 }
 
+/**
+ * Motivo para mostrar en una pantalla de ingreso: el guardado al quedar afuera, o el que llega
+ * después (si se abrió con la sesión ya cerrada, el aviso viene con la primera consulta).
+ */
+export function useMotivoSalida(): string | null {
+  const [motivo, setMotivo] = useState(tomarMotivoSalida);
+  useEffect(() => {
+    const alCerrarse = (e: Event) => {
+      setMotivo((e as CustomEvent<string>).detail);
+      // El proveedor también lo guarda para la próxima pantalla; acá ya se mostró.
+      queueMicrotask(() => void tomarMotivoSalida());
+    };
+    window.addEventListener(EVENTO_SESION_CERRADA, alCerrarse);
+    return () => window.removeEventListener(EVENTO_SESION_CERRADA, alCerrarse);
+  }, []);
+  return motivo;
+}
+
 interface OpcionesSesion {
   /**
-   * Staff: si la API avisa que la sesión se cerró desde otro lado (otro dispositivo, un admin),
-   * vuelve al ingreso con el motivo. Y al volver a la pestaña revisa que la sesión siga abierta.
+   * Si la API avisa que la sesión se cerró desde otro lado (otro dispositivo, un admin, cambio de
+   * contraseña), vuelve al ingreso con el motivo. Y al volver a la pestaña revisa que siga abierta.
    */
   vigilar?: boolean;
 }
@@ -91,7 +113,7 @@ function crearSesion<T>(consultar: () => Promise<T>, opciones: OpcionesSesion = 
   return { Proveedor, useSesion };
 }
 
-const jugador = crearSesion<Jugador>(authJugador.yo);
+const jugador = crearSesion<Jugador>(authJugador.yo, { vigilar: true });
 export const ProveedorSesionJugador = jugador.Proveedor;
 export const useSesionJugador = jugador.useSesion;
 

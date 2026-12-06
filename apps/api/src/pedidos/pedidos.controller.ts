@@ -18,7 +18,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { COMPROBANTE_TAMANO_MAXIMO, MOTIVOS_RECHAZO, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
 import type { Response } from 'express';
-import { concatMap, interval, map, merge, takeWhile, type Observable } from 'rxjs';
+import { map, merge, takeWhile, type Observable } from 'rxjs';
 import { z } from 'zod';
 import { SoloStaff } from '../auth/acceso.decorator.js';
 import { SesionesService } from '../auth/sesiones.service.js';
@@ -79,12 +79,8 @@ export class PedidosController {
   @RequierePermisos('pedidos.ver')
   eventosEnVivo(@Usuario() usuario: UsuarioAutenticado): Observable<MessageEvent> {
     const avisos = this.eventos.flujo().pipe(map(({ jugadorId: _jugadorId, ...e }): MessageEvent => ({ type: e.tipo, data: e })));
-    // Un latido cada 25 s mantiene viva la conexión a través de proxies. En cada uno se revisa
-    // la sesión: si la cerraron (otro dispositivo, un admin), se avisa y se corta el canal.
-    const latido = interval(25_000).pipe(
-      concatMap(async (): Promise<MessageEvent> => ((await this.sesiones.vigente(usuario.sesionId)) ? { type: 'latido', data: {} } : { type: 'sesion_cerrada', data: {} })),
-    );
-    return merge(avisos, latido).pipe(takeWhile((e) => e.type !== 'sesion_cerrada', true));
+    // Si la sesión se cierra desde otro lado (otro dispositivo, un admin), se avisa y se corta el canal.
+    return merge(avisos, this.sesiones.latido(usuario.sesionId)).pipe(takeWhile((e) => e.type !== 'sesion_cerrada', true));
   }
 
   @Get('pedidos/:id')

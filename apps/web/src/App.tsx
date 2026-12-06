@@ -5,6 +5,7 @@ import { Ingresar } from './paginas/jugador/Ingresar';
 import { Avisos } from './paginas/jugador/portal/Avisos';
 import { Cargar } from './paginas/jugador/portal/Cargar';
 import { Cuentas } from './paginas/jugador/portal/Cuentas';
+import { Dispositivos } from './paginas/jugador/portal/Dispositivos';
 import { Historial } from './paginas/jugador/portal/Historial';
 import { Inicio } from './paginas/jugador/portal/Inicio';
 import { Novedades } from './paginas/jugador/portal/Novedades';
@@ -70,6 +71,7 @@ function RutasJugador() {
             <Route path="/cuentas" element={<Cuentas />} />
             <Route path="/novedades" element={<Novedades />} />
             <Route path="/avisos" element={<Avisos />} />
+            <Route path="/dispositivos" element={<Dispositivos />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

@@ -32,7 +32,26 @@ export const authJugador = {
   salir: () => api<void>('POST', '/auth/jugador/salir'),
   yo: () => api<Jugador>('GET', '/yo'),
   cambiarContrasena: (actual: string, nueva: string) => api<void>('POST', '/yo/contrasena', { actual, nueva }),
+  sesiones: () => api<SesionesPropias>('GET', '/yo/sesiones'),
+  cerrarSesion: (sesionId: string) => api<SesionesPropias>('DELETE', `/yo/sesiones/${encodeURIComponent(sesionId)}`),
+  cerrarLasDemas: () => api<SesionesPropias>('DELETE', '/yo/sesiones'),
 };
+
+/** Un dispositivo donde la cuenta está abierta. */
+export interface SesionPropia {
+  id: string;
+  ip: string | null;
+  /** User-agent del navegador (se muestra como "Chrome en Android"). */
+  dispositivo: string | null;
+  creadoEn: string;
+  venceEn: string;
+  /** Es el dispositivo desde el que se está mirando (viene primero). */
+  actual: boolean;
+}
+
+export interface SesionesPropias {
+  sesiones: SesionPropia[];
+}
 
 export const authStaff = {
   ingresar: (identificador: string, contrasena: string) =>

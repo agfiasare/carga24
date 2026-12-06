@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, type MessageEvent } from '@nestjs/common';
 import type { Response } from 'express';
+import { concatMap, interval, type Observable } from 'rxjs';
 import type { Permiso } from '@carga24/shared';
 import { generarToken, hashToken } from '../comun/cripto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -8,12 +9,22 @@ import { INCLUIR_PERMISOS, permisosDe } from './permisos-usuario.js';
 import type { Peticion, UsuarioAutenticado } from './usuario-autenticado.js';
 
 /** Por qué una sesión dejó de valer sin que la persona saliera. */
-export type MotivoCierre = 'otro_dispositivo' | 'administrador';
+export type MotivoCierre = 'otro_dispositivo' | 'administrador' | 'desde_otro_dispositivo' | 'cambio_contrasena' | 'soporte';
 
 export const MENSAJE_CIERRE: Record<MotivoCierre, string> = {
+  /** Staff: ingresó en un dispositivo más de los permitidos. */
   otro_dispositivo: 'Tu sesión se cerró porque ingresaste desde otro dispositivo.',
+  /** Staff: la cerró un admin desde la ficha (o lo bloqueó / le reseteó el acceso). */
   administrador: 'Un administrador cerró tu sesión.',
+  /** La persona la cerró desde otro de sus dispositivos ("Dispositivos conectados"). */
+  desde_otro_dispositivo: 'Cerraste esta sesión desde otro de tus dispositivos.',
+  cambio_contrasena: 'Tu sesión se cerró porque cambiaste la contraseña.',
+  /** Jugador: lo bloquearon o le resetearon la contraseña desde el panel. */
+  soporte: 'Cerramos tu sesión por seguridad. Si tenés dudas, escribinos por WhatsApp.',
 };
+
+/** Cada cuánto el canal en vivo manda un latido (y revisa que la sesión siga abierta). */
+const LATIDO_MS = 25_000;
 
 /** Una cookie por ámbito: jugador y staff nunca comparten sesión. */
 export const COOKIE: Record<AmbitoSesion, string> = { jugador: 'c24_jugador', staff: 'c24_staff' };
@@ -143,15 +154,30 @@ export class SesionesService {
     return (await this.prisma.sesion.count({ where: { id: sesionId, cerradaEn: null, venceEn: { gt: new Date() } } })) === 1;
   }
 
-  /** Un admin cierra todas las sesiones de alguien del staff: esas pantallas ven el motivo. */
-  async cerrarPorAdministrador(usuarioId: string, soloId?: string): Promise<number> {
-    const ids = (await this.abiertas(usuarioId)).map((s) => s.id).filter((id) => !soloId || id === soloId);
-    return ids.length ? this.marcarCerradas(ids, 'administrador') : 0;
+  /**
+   * Latido del canal en vivo (mantiene la conexión a través de proxies). En cada uno revisa la sesión:
+   * si la cerraron desde otro lado, emite `sesion_cerrada` para que el canal se corte.
+   */
+  latido(sesionId: string): Observable<MessageEvent> {
+    return interval(LATIDO_MS).pipe(
+      concatMap(async (): Promise<MessageEvent> => ((await this.vigente(sesionId)) ? { type: 'latido', data: {} } : { type: 'sesion_cerrada', data: {} })),
+    );
   }
 
-  /** Cierra todas las sesiones de un usuario (menos una, si se indica). */
-  async cerrarTodas(usuarioId: string, excepto?: string): Promise<void> {
-    await this.prisma.sesion.deleteMany({ where: { usuarioId, ...(excepto ? { id: { not: excepto } } : {}) } });
+  /**
+   * Cierra las sesiones abiertas de alguien (todas, solo una o todas menos una). Esas pantallas
+   * vuelven al ingreso con el motivo. Devuelve cuántas cerró.
+   */
+  async cerrarDe(usuarioId: string, motivo: MotivoCierre, opciones: { solo?: string; excepto?: string } = {}): Promise<number> {
+    const ids = (await this.abiertas(usuarioId))
+      .map((s) => s.id)
+      .filter((id) => (!opciones.solo || id === opciones.solo) && id !== opciones.excepto);
+    return ids.length ? this.marcarCerradas(ids, motivo) : 0;
+  }
+
+  /** Un admin cierra las sesiones de alguien del staff (todas o una). */
+  cerrarPorAdministrador(usuarioId: string, soloId?: string): Promise<number> {
+    return this.cerrarDe(usuarioId, 'administrador', { solo: soloId });
   }
 
   async limpiarVencidas(): Promise<void> {

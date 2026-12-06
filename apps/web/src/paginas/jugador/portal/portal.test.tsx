@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { ProveedorSesionJugador } from '../../../sesion/sesion';
 import { apiFalsa, respuesta } from '../../../test/apiFalsa';
 import { Cargar } from './Cargar';
 import { Cuentas } from './Cuentas';
+import { Dispositivos } from './Dispositivos';
 import { Inicio } from './Inicio';
 import { Retirar } from './Retirar';
 
@@ -199,12 +200,51 @@ describe('Menú de la cuenta', () => {
     await userEvent.click(boton);
     expect(boton).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Cambiar contraseña' })).toHaveAttribute('href', '/cambiar-contrasena');
+    expect(screen.getByRole('link', { name: 'Dispositivos conectados' })).toHaveAttribute('href', '/dispositivos');
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('link', { name: 'Cambiar contraseña' })).not.toBeInTheDocument();
     await userEvent.click(boton);
     await userEvent.click(screen.getByRole('button', { name: 'Salir' }));
     expect(await screen.findByText('Otra página')).toBeInTheDocument();
     expect(api.llamadas.some((l) => l.clave === 'POST /auth/jugador/salir')).toBe(true);
+  });
+});
+
+describe('Dispositivos conectados', () => {
+  const sesion = (id: string, dispositivo: string, actual = false) => ({ id, ip: '190.1.1.1', dispositivo, creadoEn: '2026-12-06T13:00:00Z', venceEn: '2026-12-13T13:00:00Z', actual });
+  const esta = sesion('s1', 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', true);
+  const compu = sesion('s2', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36');
+  const mac = sesion('s3', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15');
+
+  it('muestra dónde está abierta la cuenta y cierra una', async () => {
+    const api = apiFalsa({
+      ...base,
+      'GET /yo/sesiones': respuesta(200, { sesiones: [esta, compu, mac] }),
+      'DELETE /yo/sesiones/s2': respuesta(200, { sesiones: [esta, mac] }),
+    });
+    montar('/dispositivos', <Dispositivos />);
+    expect(await screen.findByText('Chrome en Android')).toBeInTheDocument();
+    expect(screen.getByText('Este dispositivo')).toBeInTheDocument();
+    // La actual no se cierra desde acá (para eso está "Salir").
+    expect(screen.queryByRole('button', { name: 'Cerrar la sesión en Chrome en Android' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar la sesión en Chrome en Windows' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar sesión' }));
+    expect(api.llamadas.some((l) => l.clave === 'DELETE /yo/sesiones/s2')).toBe(true);
+    expect(await screen.findByText('Safari en Mac')).toBeInTheDocument();
+    expect(screen.queryByText('Chrome en Windows')).not.toBeInTheDocument();
+  });
+
+  it('"Cerrar las demás" deja solo este dispositivo', async () => {
+    apiFalsa({
+      ...base,
+      'GET /yo/sesiones': respuesta(200, { sesiones: [esta, compu, mac] }),
+      'DELETE /yo/sesiones': respuesta(200, { sesiones: [esta] }),
+    });
+    montar('/dispositivos', <Dispositivos />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cerrar las demás' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar las demás' }));
+    expect(await screen.findByText('Tu cuenta no está abierta en ningún otro dispositivo.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cerrar las demás' })).not.toBeInTheDocument();
   });
 });
 

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Req, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Validar } from '../comun/validacion.js';
 import { PermiteContrasenaVencida, Publico, SoloJugador } from './acceso.decorator.js';
@@ -72,5 +72,25 @@ export class AuthJugadorController {
     @Req() peticion: Peticion,
   ): Promise<void> {
     await this.auth.cambiarContrasena(usuario, datos, peticion.ip);
+  }
+
+  /** Dispositivos conectados: dónde tiene la cuenta abierta. */
+  @SoloJugador()
+  @Get('yo/sesiones')
+  misSesiones(@Usuario() usuario: UsuarioAutenticado) {
+    return this.auth.sesionesPropias(usuario);
+  }
+
+  /** Cierra todas las demás sesiones (deja la actual). */
+  @SoloJugador()
+  @Delete('yo/sesiones')
+  cerrarLasDemas(@Usuario() usuario: UsuarioAutenticado, @Req() peticion: Peticion) {
+    return this.auth.cerrarSesionesPropias(usuario, null, peticion.ip);
+  }
+
+  @SoloJugador()
+  @Delete('yo/sesiones/:sesionId')
+  cerrarUna(@Usuario() usuario: UsuarioAutenticado, @Param('sesionId', ParseUUIDPipe) sesionId: string, @Req() peticion: Peticion) {
+    return this.auth.cerrarSesionesPropias(usuario, sesionId, peticion.ip);
   }
 }

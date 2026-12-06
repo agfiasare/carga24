@@ -182,7 +182,7 @@ export class JugadoresService {
   async cambiarEstado(id: string, estado: 'activo' | 'bloqueado', actor: UsuarioAutenticado, ip?: string) {
     await this.obtener(id);
     const jugador = await this.prisma.usuario.update({ where: { id }, data: { estado }, select: CAMPOS });
-    if (estado === 'bloqueado') await this.sesiones.cerrarTodas(id);
+    if (estado === 'bloqueado') await this.sesiones.cerrarDe(id, 'soporte');
     await this.auditoria.registrar({ actorId: actor.id, accion: estado === 'bloqueado' ? 'jugador.bloquear' : 'jugador.desbloquear', entidad: 'usuario', entidadId: id, ip });
     return jugador;
   }
@@ -191,7 +191,7 @@ export class JugadoresService {
     await this.obtener(id);
     const contrasenaTemporal = generarContrasenaTemporal();
     await this.prisma.usuario.update({ where: { id }, data: { contrasenaHash: await hashear(contrasenaTemporal), debeCambiarContrasena: true } });
-    await this.sesiones.cerrarTodas(id);
+    await this.sesiones.cerrarDe(id, 'soporte');
     await this.auditoria.registrar({ actorId: actor.id, accion: 'jugador.resetear_contrasena', entidad: 'usuario', entidadId: id, ip });
     return { contrasenaTemporal };
   }
