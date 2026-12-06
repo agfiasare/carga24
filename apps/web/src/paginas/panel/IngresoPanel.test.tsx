@@ -94,4 +94,15 @@ describe('Ingreso al panel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('El código no es correcto.');
     expect(screen.getByLabelText('Código de 6 dígitos')).toHaveValue('');
   });
+
+  it('si la sesión se cerró desde otro dispositivo, el ingreso explica por qué', async () => {
+    const cerrada = { mensaje: 'Tu sesión se cerró porque ingresaste desde otro dispositivo.', codigo: 'sesion_cerrada' };
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(401, cerrada),
+      'GET /auth/staff/estado': respuesta(401, cerrada),
+    });
+    montar();
+    expect(await screen.findByText('Tu sesión se cerró porque ingresaste desde otro dispositivo.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument();
+  });
 });

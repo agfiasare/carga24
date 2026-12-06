@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -126,7 +127,7 @@ export class StaffService {
       await verificarQueQuedaAdministrador(tx);
       await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.editar', entidad: 'usuario', entidadId: id, datos: { ...datos }, ip }, tx);
     });
-    if (datos.estado === 'bloqueado') await this.sesiones.cerrarTodas(id);
+    if (datos.estado === 'bloqueado') await this.sesiones.cerrarPorAdministrador(id);
     return this.obtener(id);
   }
 
@@ -147,7 +148,7 @@ export class StaffService {
     await this.obtener(id);
     const contrasenaTemporal = generarContrasenaTemporal();
     await this.prisma.usuario.update({ where: { id }, data: { contrasenaHash: await hashear(contrasenaTemporal), debeCambiarContrasena: true } });
-    await this.sesiones.cerrarTodas(id);
+    await this.sesiones.cerrarPorAdministrador(id);
     await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.resetear_contrasena', entidad: 'usuario', entidadId: id, ip });
     return { contrasenaTemporal };
   }
@@ -157,8 +158,37 @@ export class StaffService {
     this.noAUnoMismo(id, actor, 'Pedile a otra persona con el permiso que te resetee el 2FA.');
     await this.obtener(id);
     await this.prisma.usuario.update({ where: { id }, data: { dosFactoresSecreto: null } });
-    await this.sesiones.cerrarTodas(id);
+    await this.sesiones.cerrarPorAdministrador(id);
     await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.resetear_2fa', entidad: 'usuario', entidadId: id, ip });
+  }
+
+  /** Sesiones abiertas de una persona del staff, para verlas y cerrarlas desde su ficha. */
+  async sesionesDe(id: string, actor: UsuarioAutenticado) {
+    await this.obtener(id);
+    const [abiertas, maximo] = await Promise.all([this.sesiones.abiertas(id), this.sesiones.maximoStaff()]);
+    return {
+      maximo,
+      sesiones: abiertas.map((s) => ({
+        id: s.id,
+        // "pendiente": ingresó la contraseña pero le falta el código de verificación.
+        completa: s.nivel === 'completa',
+        ip: s.ip,
+        dispositivo: s.dispositivo,
+        creadoEn: s.creadoEn,
+        venceEn: s.venceEn,
+        actual: s.id === actor.sesionId,
+      })),
+    };
+  }
+
+  /** Cierra una sesión (o todas, sin sesionId). La pantalla de esa persona ve que la cerró un administrador. */
+  async cerrarSesiones(id: string, sesionId: string | null, actor: UsuarioAutenticado, ip?: string) {
+    this.noAUnoMismo(id, actor, 'Para cerrar tu sesión usá "Salir".');
+    await this.obtener(id);
+    const cerradas = await this.sesiones.cerrarPorAdministrador(id, sesionId ?? undefined);
+    if (sesionId && cerradas === 0) throw new NotFoundException('Esa sesión ya no está abierta');
+    await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.cerrar_sesiones', entidad: 'usuario', entidadId: id, datos: { cerradas, ...(sesionId ? { sesionId } : {}) }, ip });
+    return this.sesionesDe(id, actor);
   }
 
   private noAUnoMismo(id: string, actor: UsuarioAutenticado, mensaje: string): void {
@@ -232,6 +262,26 @@ export class StaffController {
   @HttpCode(200)
   resetearContrasena(@Param('id', ParseUUIDPipe) id: string, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
     return this.staff.resetearContrasena(id, actor, peticion.ip);
+  }
+
+  @Get(':id/sesiones')
+  sesiones(@Param('id', ParseUUIDPipe) id: string, @Usuario() actor: UsuarioAutenticado) {
+    return this.staff.sesionesDe(id, actor);
+  }
+
+  @Delete(':id/sesiones')
+  cerrarTodas(@Param('id', ParseUUIDPipe) id: string, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
+    return this.staff.cerrarSesiones(id, null, actor, peticion.ip);
+  }
+
+  @Delete(':id/sesiones/:sesionId')
+  cerrarUna(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sesionId', ParseUUIDPipe) sesionId: string,
+    @Usuario() actor: UsuarioAutenticado,
+    @Req() peticion: Peticion,
+  ) {
+    return this.staff.cerrarSesiones(id, sesionId, actor, peticion.ip);
   }
 
   @Post(':id/resetear-2fa')

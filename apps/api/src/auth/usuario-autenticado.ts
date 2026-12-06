@@ -15,4 +15,6 @@ export interface UsuarioAutenticado {
 
 export interface Peticion extends Request {
   usuario?: UsuarioAutenticado;
+  /** La cookie era de una sesión cerrada desde otro lado (ver SesionesService.autenticar). */
+  motivoCierre?: 'otro_dispositivo' | 'administrador';
 }

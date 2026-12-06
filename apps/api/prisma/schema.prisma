@@ -181,6 +181,10 @@ model Sesion {
   ip          String?
   dispositivo String?
   creadoEn    DateTime @default(now()) @map("creado_en")
+  /// Cerrada desde otro lado: se guarda un rato para decirle a esa pantalla por qué quedó afuera.
+  cerradaEn    DateTime? @map("cerrada_en")
+  /// "otro_dispositivo" (ingresó en otro lado) o "administrador" (la cerró un admin).
+  motivoCierre String?   @map("motivo_cierre")
   usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@index([usuarioId])

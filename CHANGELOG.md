@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- Staff: **una sesión por persona** (configurable de 1 a 3 en Configuración → Seguridad). Si ingresa en otro dispositivo, el anterior vuelve al ingreso con el aviso "Tu sesión se cerró porque ingresaste desde otro dispositivo". En la ficha de cada persona del staff se ven sus sesiones abiertas (dispositivo, IP, desde cuándo) y se pueden cerrar una o todas; queda en la auditoría.
 - Cola: cada columna tiene su propio buscador (alias, monto, usuario, teléfono, número…) y un botón para ordenar por llegada o alfabéticamente por jugador (se recuerda en el navegador).
 - Datos de prueba de la caja: `./deploy/carga24.sh demo-caja cargar` (y `borrar`) recorre cierres positivo, negativo, en cero y sin movimientos, liquidación, ajuste, pedido sin turno, rendición parcial y un turno abierto.
 

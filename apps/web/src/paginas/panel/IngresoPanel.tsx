@@ -3,9 +3,10 @@ import QRCode from 'qrcode';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { authStaff, type PasoIngresoStaff, type StaffYo } from '../../api/auth';
+import { EVENTO_SESION_CERRADA } from '../../api/cliente';
 import { useAccion } from '../../api/useAccion';
 import { Aviso, Boton, CampoFormulario, PlantillaAcceso } from '../../componentes';
-import { useSesionStaff } from '../../sesion/sesion';
+import { tomarMotivoSalida, useSesionStaff } from '../../sesion/sesion';
 import { CambioContrasena } from '../CambioContrasena';
 import clases from '../formularios.module.css';
 
@@ -24,6 +25,19 @@ export function IngresoPanel() {
   const { usuario, establecer } = useSesionStaff();
   const navegar = useNavigate();
   const [paso, setPaso] = useState<Paso | null>(null);
+  // Por qué quedó afuera (ingresó en otro dispositivo, lo cerró un admin). Se muestra una vez.
+  const [motivoSalida, setMotivoSalida] = useState(tomarMotivoSalida);
+
+  // Si la pantalla se abre con la sesión ya cerrada (recargó la página), el motivo llega con la primera consulta.
+  useEffect(() => {
+    const alCerrarse = (e: Event) => {
+      setMotivoSalida((e as CustomEvent<string>).detail);
+      // El proveedor también lo guarda para la próxima pantalla; acá ya se mostró.
+      queueMicrotask(() => void tomarMotivoSalida());
+    };
+    window.addEventListener(EVENTO_SESION_CERRADA, alCerrarse);
+    return () => window.removeEventListener(EVENTO_SESION_CERRADA, alCerrarse);
+  }, []);
 
   // Si se recarga la página a mitad del ingreso, se retoma donde quedó.
   useEffect(() => {
@@ -66,6 +80,7 @@ export function IngresoPanel() {
 
   return (
     <PlantillaAcceso marca="Panel del staff" titulo={TITULOS[paso].titulo} bajada={TITULOS[paso].bajada} pie={cancelarBoton}>
+      {paso === 'credenciales' && motivoSalida ? <Aviso tipo="info">{motivoSalida}</Aviso> : null}
       {paso === 'credenciales' ? <Credenciales alContinuar={setPaso} /> : null}
       {paso === 'cambiar_contrasena' ? (
         <CambioContrasena

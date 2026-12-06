@@ -19,10 +19,11 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - Correr una revisión de seguridad del código (hay una herramienta de revisión automática disponible) y buscar herramientas o skills específicas.
 - Revisar: límites de intentos, encabezados de seguridad, permisos de cada ruta, subida de archivos, dependencias con vulnerabilidades y backups cifrados.
 
-### 4. Sesiones que caduquen
+### 4. Sesiones
 - Hoy: la sesión del jugador dura 7 días y la del staff 12 horas, desde que se inicia.
-- Agregar **cierre por inactividad** (por ejemplo, 30 minutos sin usar el panel), configurable desde el panel.
-- Opcional: ver y cerrar las sesiones abiertas de cada persona (por ejemplo, si pierde el celular).
+- **Staff — hecho:** 1 sesión por persona (configurable de 1 a 3 en Configuración → Seguridad). Si ingresa en otro dispositivo se cierra la más vieja y esa pantalla avisa por qué. El admin ve y cierra las sesiones desde la ficha de cada persona (queda en la auditoría como `staff.cerrar_sesiones`). Bloquear o resetear contraseña/2FA también las cierra con aviso. La cola en vivo se corta sola cuando la sesión se cierra.
+- **Jugadores — pendiente:** se permiten varias sesiones (celular y compu). Falta "Dispositivos conectados" en Mi cuenta con "Cerrar las demás".
+- **Pendiente:** cierre por inactividad (por ejemplo, 30 minutos sin usar el panel), configurable desde el panel.
 
 ## Ya anotados antes
 - Volver a `DOS_FACTORES=si`.

@@ -18,6 +18,12 @@ export class ErrorApi extends Error {
   }
 }
 
+export const EVENTO_SESION_CERRADA = 'carga24:sesion-cerrada';
+
+export function avisarSesionCerrada(mensaje: string): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent<string>(EVENTO_SESION_CERRADA, { detail: mensaje }));
+}
+
 /**
  * Llama a la API en el mismo dominio (/api/v1/...). La sesión viaja en una cookie
  * httpOnly que pone el servidor: el frontend nunca ve ni guarda el token.
@@ -38,6 +44,8 @@ export async function api<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   const datos: unknown = await respuesta.json().catch(() => null);
   if (!respuesta.ok) {
     const error = (datos ?? {}) as { mensaje?: string; codigo?: string; errores?: { campo: string; mensaje: string }[] };
+    // La sesión se cerró desde otro lado (otro dispositivo, un admin): el panel vuelve al ingreso con el motivo.
+    if (respuesta.status === 401 && error.codigo === 'sesion_cerrada') avisarSesionCerrada(error.mensaje ?? 'Tu sesión se cerró.');
     throw new ErrorApi(respuesta.status, error.mensaje ?? 'Algo salió mal. Probá de nuevo.', error.codigo, error.errores);
   }
   return datos as T;

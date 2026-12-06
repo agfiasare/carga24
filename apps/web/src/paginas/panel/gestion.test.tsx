@@ -154,6 +154,32 @@ describe('Detalle de staff', () => {
     ]);
   });
 
+  it('muestra las sesiones abiertas y deja cerrar una o todas', async () => {
+    const sesion = (id: string, ua: string, ip: string) => ({ id, completa: true, ip, dispositivo: ua, creadoEn: '2026-12-06T10:00:00Z', venceEn: '2026-12-06T22:00:00Z', actual: false });
+    const compu = sesion('s1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36', '190.1.1.1');
+    const celu = sesion('s2', 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', '190.2.2.2');
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yoAdmin),
+      'GET /staff/op': respuesta(200, laura),
+      'GET /perfiles': respuesta(200, perfilesLista),
+      'GET /staff/op/sesiones': respuesta(200, { maximo: 2, sesiones: [compu, celu] }),
+      'DELETE /staff/op/sesiones/s1': respuesta(200, { maximo: 2, sesiones: [celu] }),
+      'DELETE /staff/op/sesiones': respuesta(200, { maximo: 2, sesiones: [] }),
+    });
+    montar('/panel/staff/op', '/panel/staff/:id', <StaffDetalle />);
+    const tarjeta = (await screen.findByRole('heading', { name: 'Sesiones abiertas' })).closest('section') as HTMLElement;
+    expect(await within(tarjeta).findByText('Chrome en Windows')).toBeInTheDocument();
+    expect(within(tarjeta).getByText(/hasta 2 dispositivos/)).toBeInTheDocument();
+
+    await userEvent.click(within(tarjeta).getByRole('button', { name: 'Cerrar la sesión de Chrome en Windows' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar sesión' }));
+    expect(api.llamadas.some((l) => l.clave === 'DELETE /staff/op/sesiones/s1')).toBe(true);
+    expect(await within(tarjeta).findByText('Chrome en Android')).toBeInTheDocument();
+    expect(within(tarjeta).queryByText('Chrome en Windows')).not.toBeInTheDocument();
+    // Con una sola sesión no hace falta "Cerrar todas".
+    expect(within(tarjeta).queryByRole('button', { name: 'Cerrar todas' })).not.toBeInTheDocument();
+  });
+
   it('sin el permiso de gestionar staff no muestra la ficha', async () => {
     apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yoOperador),
@@ -176,6 +202,8 @@ describe('Detalle de staff', () => {
     expect(screen.getByLabelText('Ver jugadores')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Guardar permisos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bloquear' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/Para cerrar tu sesión usá/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cerrar la sesión/ })).not.toBeInTheDocument();
   });
 });
 

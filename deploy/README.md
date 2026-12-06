@@ -117,6 +117,7 @@ Al terminar muestra **una sola vez** la contraseña temporal del usuario `admin`
 2. **Configuración:** comisión, montos, datos para transferir, horario y WhatsApp de atención. En **Plataformas**, renombrá "Plataforma principal" con el nombre real.
 3. **Perfiles:** revisá los cuatro iniciales (Operador, Pagos, Supervisor, Admin).
 4. **Staff:** dá de alta a las operadoras. A cada una le das su contraseña temporal; en el primer ingreso configura su 2FA.
+   Cada persona puede tener el panel abierto en **un solo dispositivo** (si ingresa en otro, el anterior se cierra con un aviso). Para permitir 2 o 3 (por ejemplo, compu y celular): **Configuración → Seguridad**; rige desde el próximo ingreso de cada una. Las sesiones abiertas de cada persona se ven y se cierran desde su ficha en **Staff**.
 5. Probá un pedido completo, de punta a punta, desde un celular.
 
 ## 7. Backups fuera del servidor (Cloudflare R2)
@@ -239,5 +240,6 @@ Caddy saca y renueva solo los certificados de Let's Encrypt.
 - [ ] Firewall: solo el puerto 22 abierto, en Ubuntu y en el hPanel de Hostinger.
 - [ ] `CLAVE_CIFRADO` y `POSTGRES_PASSWORD` guardadas fuera del servidor.
 - [ ] Todo el staff con 2FA; el admin con una contraseña larga.
+- [ ] Sesiones simultáneas del staff en 1 (Configuración → Seguridad), salvo que haga falta más.
 - [ ] Copia externa de backups activa, y una restauración probada este mes.
 - [ ] Reglas de Cloudflare: HTTPS siempre, caché desactivada para `/api/` y límite de intentos en `/auth/`.

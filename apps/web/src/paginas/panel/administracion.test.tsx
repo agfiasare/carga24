@@ -17,7 +17,7 @@ function montar(ruta: string, elemento: React.ReactNode) {
     <MemoryRouter initialEntries={[ruta]}>
       <ProveedorSesionStaff>
         <Routes>
-          <Route path={ruta} element={elemento} />
+          <Route path={ruta.split('?')[0]} element={elemento} />
         </Routes>
       </ProveedorSesionStaff>
     </MemoryRouter>,
@@ -85,6 +85,7 @@ const config: Config = {
   pago: { alias: '', titular: '', banco: '' },
   horario: '',
   whatsapp: '',
+  seguridad: { sesionesStaff: 1 },
   actualizadoEn: null,
 };
 
@@ -117,6 +118,21 @@ describe('Configuración', () => {
       montos: { cargaMinima: 200_000, cargaMaxima: 50_000_000 },
       pago: { alias: 'carga24.pagos' },
     });
+  });
+
+  it('en Seguridad elige cuántas sesiones simultáneas tiene cada persona del staff', async () => {
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo(['configuracion.editar'])),
+      'GET /configuracion': respuesta(200, config),
+      'PUT /configuracion': (cuerpo) => respuesta(200, { ...config, ...(cuerpo as object), actualizadoEn: '2026-11-20T12:00:00Z' }),
+    });
+    montar('/panel/configuracion?seccion=seguridad', <Configuracion />);
+    const selector = await screen.findByLabelText('Sesiones simultáneas por persona');
+    expect(selector).toHaveValue('1');
+    await userEvent.selectOptions(selector, '2');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    expect(await screen.findByText(/Configuración guardada/)).toBeInTheDocument();
+    expect(api.enviado('PUT /configuracion')[0]).toMatchObject({ seguridad: { sesionesStaff: 2 } });
   });
 
   it('no deja guardar un porcentaje inválido', async () => {

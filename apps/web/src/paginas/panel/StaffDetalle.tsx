@@ -8,6 +8,7 @@ import { formatearFecha } from '../../comun/formato';
 import { Aviso, Boton, CampoFormulario, ContrasenaTemporal, ModalConfirmacion, SelectorFormulario, SelectorPermisos } from '../../componentes';
 import { useSesionStaff } from '../../sesion/sesion';
 import { PaginaPanel } from './PaginaPanel';
+import { SesionesStaff } from './SesionesStaff';
 import { EstadoStaff } from './Staff';
 import clases from './panel.module.css';
 
@@ -33,6 +34,7 @@ export function StaffDetalle() {
             <DatosStaff key={persona.id} persona={persona} perfiles={listaPerfiles} esUnoMismo={esUnoMismo} alGuardar={actualizar} />
             <Seguridad persona={persona} esUnoMismo={esUnoMismo} alCambiar={actualizar} />
           </div>
+          <SesionesStaff persona={persona} esUnoMismo={esUnoMismo} />
           <Permisos key={`${persona.id}-${persona.perfil?.id ?? ''}`} persona={persona} perfiles={listaPerfiles} esUnoMismo={esUnoMismo} alGuardar={actualizar} />
         </>
       ) : null}

@@ -17,12 +17,13 @@ const leerPorcentaje = (texto: string): number | null => {
   return texto.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) : null;
 };
 
-type Seccion = 'comisiones' | 'montos' | 'atencion' | 'plataformas';
+type Seccion = 'comisiones' | 'montos' | 'atencion' | 'seguridad' | 'plataformas';
 
 const SECCIONES: { clave: Seccion; texto: string; permiso: 'configuracion.editar' | 'plataformas.gestionar' }[] = [
   { clave: 'comisiones', texto: 'Comisiones', permiso: 'configuracion.editar' },
   { clave: 'montos', texto: 'Montos y cuentas', permiso: 'configuracion.editar' },
   { clave: 'atencion', texto: 'Pagos y atención', permiso: 'configuracion.editar' },
+  { clave: 'seguridad', texto: 'Seguridad', permiso: 'configuracion.editar' },
   { clave: 'plataformas', texto: 'Plataformas', permiso: 'plataformas.gestionar' },
 ];
 
@@ -66,6 +67,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const [pago, setPago] = useState(config.pago);
   const [horario, setHorario] = useState(config.horario);
   const [whatsapp, setWhatsapp] = useState(config.whatsapp ?? '');
+  const [sesionesStaff, setSesionesStaff] = useState(String(config.seguridad?.sesionesStaff ?? 1));
   const [confirmar, setConfirmar] = useState(false);
   const [guardado, setGuardado] = useState(false);
   const guardar = useAccion(administracion.guardarConfiguracion);
@@ -91,6 +93,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
       pago,
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
+      seguridad: { sesionesStaff: Number(sesionesStaff) },
     });
     setConfirmar(false);
     if (resultado) {
@@ -220,6 +223,30 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
         </div>
       </section>
 
+      ) : null}
+
+      {seccion === 'seguridad' ? (
+        <section className={clases.tarjeta} aria-labelledby="t-seguridad">
+          <h2 id="t-seguridad">Sesiones del staff</h2>
+          <p className={clases.explicacion}>
+            Cuántos dispositivos puede tener abiertos a la vez cada persona del staff. Si ingresa en uno más, se cierra el más viejo y esa pantalla
+            avisa por qué. Con 1, una cuenta no se puede compartir sin que se note: el turno, la caja y la auditoría quedan a nombre de quien
+            realmente opera.
+          </p>
+          <div className={clases.dosCampos}>
+            <SelectorFormulario
+              etiqueta="Sesiones simultáneas por persona"
+              value={sesionesStaff}
+              onChange={(e) => setSesionesStaff(e.target.value)}
+              opciones={[
+                { valor: '1', texto: '1 (recomendado)' },
+                { valor: '2', texto: '2 (por ejemplo, compu y celular)' },
+                { valor: '3', texto: '3' },
+              ]}
+              ayuda="Rige desde el próximo ingreso de cada persona. Las sesiones de cada uno se ven y se cierran desde su ficha en Staff."
+            />
+          </div>
+        </section>
       ) : null}
 
       <div className={clases.acciones}>

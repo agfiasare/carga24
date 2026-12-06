@@ -122,6 +122,24 @@ export interface CuentaJugador {
   estado: 'pendiente' | 'verificada' | 'rechazada';
 }
 
+export interface SesionStaff {
+  id: string;
+  /** false: ingresó la contraseña pero todavía no el código de verificación. */
+  completa: boolean;
+  ip: string | null;
+  dispositivo: string | null;
+  creadoEn: string;
+  venceEn: string;
+  /** Es la sesión desde la que se está mirando. */
+  actual: boolean;
+}
+
+export interface SesionesStaff {
+  /** Sesiones simultáneas permitidas por persona (Configuración → Seguridad). */
+  maximo: number;
+  sesiones: SesionStaff[];
+}
+
 export const staff = {
   listar: () => api<StaffPanel[]>('GET', '/staff'),
   obtener: (staffId: string) => api<StaffPanel>('GET', `/staff/${id(staffId)}`),
@@ -131,6 +149,9 @@ export const staff = {
   ajustes: (staffId: string, ajustes: AjustePermiso[]) => api<StaffPanel>('PUT', `/staff/${id(staffId)}/ajustes`, { ajustes }),
   resetearContrasena: (staffId: string) => api<{ contrasenaTemporal: string }>('POST', `/staff/${id(staffId)}/resetear-contrasena`),
   resetear2fa: (staffId: string) => api<void>('POST', `/staff/${id(staffId)}/resetear-2fa`),
+  sesiones: (staffId: string) => api<SesionesStaff>('GET', `/staff/${id(staffId)}/sesiones`),
+  cerrarSesion: (staffId: string, sesionId: string) => api<SesionesStaff>('DELETE', `/staff/${id(staffId)}/sesiones/${id(sesionId)}`),
+  cerrarSesiones: (staffId: string) => api<SesionesStaff>('DELETE', `/staff/${id(staffId)}/sesiones`),
 };
 
 export const perfiles = {

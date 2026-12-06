@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ACCESO, PERMITE_CONTRASENA_VENCIDA, type Acceso } from './acceso.decorator.js';
-import { SesionesService } from './sesiones.service.js';
+import { MENSAJE_CIERRE, SesionesService } from './sesiones.service.js';
 import type { Peticion } from './usuario-autenticado.js';
 
 /**
@@ -24,7 +24,10 @@ export class AutenticacionGuard implements CanActivate {
     const peticion = context.switchToHttp().getRequest<Peticion>();
     const ambito = acceso === 'jugador' ? 'jugador' : 'staff';
     const usuario = await this.sesiones.autenticar(peticion, ambito);
-    if (!usuario) throw new UnauthorizedException('Tenés que iniciar sesión');
+    if (!usuario) {
+      if (peticion.motivoCierre) throw new UnauthorizedException({ mensaje: MENSAJE_CIERRE[peticion.motivoCierre], codigo: 'sesion_cerrada' });
+      throw new UnauthorizedException('Tenés que iniciar sesión');
+    }
 
     if (acceso === 'staff' && usuario.nivel !== 'completa') {
       throw new UnauthorizedException('Terminá de ingresar con tu código de verificación');

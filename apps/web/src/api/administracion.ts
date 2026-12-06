@@ -5,6 +5,8 @@ export interface Configuracion {
   comision: { modo: ModoComision; porcentajePb: number; impuestoPb: number };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
   cuentasPendientesMaximas: number;
+  /** Sesiones simultáneas por persona del staff (1 a 3). */
+  seguridad: { sesionesStaff: number | null } | null;
   /** Comisión a quien retira sin haber cargado (en los últimos `diasSinCarga` días; 0 = nunca). */
   retiro: { comisionPb: number; diasSinCarga: number } | null;
   pago: { alias: string; titular: string; banco: string };

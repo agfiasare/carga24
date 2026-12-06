@@ -18,9 +18,10 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { COMPROBANTE_TAMANO_MAXIMO, MOTIVOS_RECHAZO, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
 import type { Response } from 'express';
-import { interval, map, merge, type Observable } from 'rxjs';
+import { concatMap, interval, map, merge, takeWhile, type Observable } from 'rxjs';
 import { z } from 'zod';
 import { SoloStaff } from '../auth/acceso.decorator.js';
+import { SesionesService } from '../auth/sesiones.service.js';
 import { RequiereAlgunPermiso, RequierePermisos } from '../auth/permisos.decorator.js';
 import { Usuario } from '../auth/usuario.decorator.js';
 import type { Peticion, UsuarioAutenticado } from '../auth/usuario-autenticado.js';
@@ -57,6 +58,7 @@ export class PedidosController {
   constructor(
     private readonly pedidos: PedidosService,
     private readonly eventos: EventosPedidos,
+    private readonly sesiones: SesionesService,
   ) {}
 
   /** Comisión, límites y plataformas, para el formulario de alta y los modales. */
@@ -75,11 +77,14 @@ export class PedidosController {
   /** Cola en vivo (Server-Sent Events): avisa cuando entra o cambia un pedido. */
   @Sse('pedidos/eventos')
   @RequierePermisos('pedidos.ver')
-  eventosEnVivo(): Observable<MessageEvent> {
+  eventosEnVivo(@Usuario() usuario: UsuarioAutenticado): Observable<MessageEvent> {
     const avisos = this.eventos.flujo().pipe(map(({ jugadorId: _jugadorId, ...e }): MessageEvent => ({ type: e.tipo, data: e })));
-    // Un latido cada 25 s mantiene viva la conexión a través de proxies.
-    const latido = interval(25_000).pipe(map((): MessageEvent => ({ type: 'latido', data: {} })));
-    return merge(avisos, latido);
+    // Un latido cada 25 s mantiene viva la conexión a través de proxies. En cada uno se revisa
+    // la sesión: si la cerraron (otro dispositivo, un admin), se avisa y se corta el canal.
+    const latido = interval(25_000).pipe(
+      concatMap(async (): Promise<MessageEvent> => ((await this.sesiones.vigente(usuario.sesionId)) ? { type: 'latido', data: {} } : { type: 'sesion_cerrada', data: {} })),
+    );
+    return merge(avisos, latido).pipe(takeWhile((e) => e.type !== 'sesion_cerrada', true));
   }
 
   @Get('pedidos/:id')
