@@ -25,6 +25,9 @@ export function cuentasDelTurno(t: ResumenTurno) {
     saldoCierre,
     rdoNeto: t.cargasNetas - t.retirosFichas,
     ganancia: t.comision,
+    // Cómo se movió la plata del turno: en efectivo (en mano) o por transferencia (en las cuentas).
+    efectivoNeto: t.efectivoCobrado - t.efectivoPagado,
+    transferenciaNeto: t.resultado - (t.efectivoCobrado - t.efectivoPagado),
   };
 }
 
@@ -64,6 +67,27 @@ export function PlanillaTurno({ turno }: { turno: ResumenTurno }) {
       ) : null}
       <dt className={clases.total}>Saldo cierre</dt>
       <dd className={`${clases.total} ${signo(c.saldoCierre) ?? ''}`}>{formatearPesos(c.saldoCierre)}</dd>
+    </dl>
+  );
+}
+
+/** Lo que el turno movió en efectivo y por transferencia (los dos suman lo que el turno suma a la caja). */
+export function MedioTurno({ turno }: { turno: ResumenTurno }) {
+  const c = cuentasDelTurno(turno);
+  return (
+    <dl className={clases.balance} aria-label="Efectivo y transferencia">
+      <dt>En efectivo</dt>
+      <dd className={signo(c.efectivoNeto)}>{formatearConSigno(c.efectivoNeto)}</dd>
+      {turno.efectivoCobrado > 0 || turno.efectivoPagado > 0 ? (
+        <>
+          <dt className={clases.desglose}>· cobrado {formatearPesos(turno.efectivoCobrado)} − pagado {formatearPesos(turno.efectivoPagado)}</dt>
+          <dd className={clases.desglose} />
+        </>
+      ) : null}
+      <dt>Por transferencia</dt>
+      <dd className={signo(c.transferenciaNeto)}>{formatearConSigno(c.transferenciaNeto)}</dd>
+      <dt className={clases.total}>Suma a la caja</dt>
+      <dd className={`${clases.total} ${signo(turno.resultado) ?? ''}`}>{formatearConSigno(turno.resultado)}</dd>
     </dl>
   );
 }

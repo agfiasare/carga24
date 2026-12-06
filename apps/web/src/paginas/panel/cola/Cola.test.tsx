@@ -50,6 +50,8 @@ const turno: Turno = {
   retirosFichas: 210_000_000,
   impuesto: 0,
   resultado: 135_000_000,
+  efectivoCobrado: 0,
+  efectivoPagado: 0,
 };
 const conTurno: TurnoActual = { turno, requiereTurno: true, caja: -40_000_000, ultimoCierre: { usuario: 'Martín', cerradoEn: ahora } };
 const sinTurno: TurnoActual = { turno: null, requiereTurno: true, caja: -40_000_000, ultimoCierre: { usuario: 'Martín', cerradoEn: ahora } };

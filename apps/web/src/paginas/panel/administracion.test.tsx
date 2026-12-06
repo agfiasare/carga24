@@ -30,6 +30,7 @@ const resumen: Resumen = {
   desde: hoy,
   hasta: hoy,
   totales: { pedidos: 7, cargas: { cantidad: 3, acreditado: 3_500_000, transferido: 3_675_000 }, retiros: { cantidad: 1, pagado: 800_000 }, ganancia: 175_000, rechazados: 2, enCurso: 1 },
+  porMedio: [{ medio: 'efectivo', cargas: 0, transferido: 0, retiros: 0, ganancia: 0, pedidos: 0, rechazados: 0 }],
   porCanal: [{ canal: 'manual', cargas: 3_500_000, retiros: 800_000, ganancia: 175_000, pedidos: 4, rechazados: 2 }],
   porOperador: [{ id: 'l', nombre: 'Laura', pedidos: 4, acreditado: 3_500_000, pagado: 800_000, ganancia: 175_000, rechazados: 1 }],
   porJugador: [{ id: 'j1', telefono: null, jugador: 'ana', pedidos: 4, cargado: 3_500_000, retirado: 800_000, rechazados: 2 }],

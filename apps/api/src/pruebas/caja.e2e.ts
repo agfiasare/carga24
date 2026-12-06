@@ -80,6 +80,8 @@ describe('Turnos, caja y rendiciones', () => {
       await completar(admin, 'carga', 400_000);
       const { body } = await laura.get(`${API}/turnos/actual`).expect(200);
       expect(body.turno).toMatchObject({ cantidadCargas: 2, cantidadRetiros: 1, ingresos: 3_150_000, comision: 150_000, cargasNetas: 3_000_000, premios: 300_000, resultado: 2_850_000 });
+      // Todo en efectivo: lo cobrado y lo pagado en mano.
+      expect(body.turno).toMatchObject({ efectivoCobrado: 3_150_000, efectivoPagado: 300_000 });
     });
 
     it('otra persona no ve ni cierra un turno ajeno sin permiso', async () => {
@@ -204,6 +206,7 @@ describe('Turnos, caja y rendiciones', () => {
         // Lo de la plataforma: Ticket y Extracciones de los turnos cerrados y de lo operado sin turno.
         plataforma: { ticket: 4_400_000, extracciones: 300_000, rdoNeto: 4_100_000, ticketInformado: 3_000_000, extraccionesInformadas: 300_000 },
         diferenciaTurnos: 0,
+        efectivo: { cobrado: 4_620_000, pagado: 300_000, neto: 4_320_000 },
         guardados: [],
       });
       expect(saldo).toBe(2_270_000);

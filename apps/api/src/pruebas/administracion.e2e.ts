@@ -105,6 +105,9 @@ describe('Configuración, auditoría, reportes y exportación', () => {
       // Cada desglose suma lo mismo que el total.
       const suma = (filas: { ganancia: number }[]) => filas.reduce((t, f) => t + f.ganancia, 0);
       expect(suma(body.porCanal)).toBe(body.totales.ganancia);
+      expect(suma(body.porMedio)).toBe(body.totales.ganancia);
+      // Todos se cobraron y pagaron en efectivo.
+      expect(body.porMedio).toEqual([expect.objectContaining({ medio: 'efectivo', pedidos: 4, cargas: 3_500_000, transferido: 3_675_000, retiros: 800_000 })]);
       expect(suma(body.porOperador)).toBe(body.totales.ganancia);
       expect(suma(body.porDia)).toBe(body.totales.ganancia);
       expect(body.porOperador).toContainEqual(expect.objectContaining({ id: lauraId, nombre: 'Laura', pedidos: 4, acreditado: 3_500_000, pagado: 800_000 }));
@@ -128,6 +131,8 @@ describe('Configuración, auditoría, reportes y exportación', () => {
     it('lista con filtros y exporta a Excel lo mismo', async () => {
       const lista = (await admin.get(`${API}/reportes/pedidos?desde=${hoy}&hasta=${hoy}&estado=acreditado`).expect(200)).body;
       expect(lista.total).toBe(3);
+      expect((await admin.get(`${API}/reportes/pedidos?desde=${hoy}&hasta=${hoy}&estado=acreditado&medio=efectivo`).expect(200)).body.total).toBe(3);
+      expect((await admin.get(`${API}/reportes/pedidos?desde=${hoy}&hasta=${hoy}&estado=acreditado&medio=transferencia`).expect(200)).body.total).toBe(0);
       const archivo = await admin
         .get(`${API}/reportes/pedidos.xlsx?desde=${hoy}&hasta=${hoy}&estado=acreditado`)
         .buffer(true)
@@ -143,9 +148,10 @@ describe('Configuración, auditoría, reportes y exportación', () => {
       const hoja = libro.getWorksheet('Pedidos')!;
       expect(hoja.rowCount).toBe(4); // encabezado + 3
       expect(hoja.getRow(1).getCell(1).value).toBe('N°');
-      const montos = [2, 3, 4].map((r) => hoja.getRow(r).getCell('K').value as number);
+      const montos = [2, 3, 4].map((r) => hoja.getRow(r).getCell('L').value as number);
       expect(montos.reduce((a, b) => a + b, 0)).toBe(35_000);
-      expect(hoja.getRow(2).getCell('N').value).toBe('Laura');
+      expect(hoja.getRow(2).getCell('O').value).toBe('Laura');
+      expect(hoja.getRow(2).getCell('F').value).toBe('Efectivo');
     });
   });
 

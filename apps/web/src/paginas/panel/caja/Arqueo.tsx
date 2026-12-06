@@ -246,6 +246,10 @@ function Contado({ arqueo, desde, hasta, alGuardar }: { arqueo: DatosArqueo; des
       <Boton variante="secundario" icono={<Plus size={18} aria-hidden="true" />} onClick={() => setFilas([...filas, { nombre: '', monto: '' }])} disabled={filas.length >= 20}>
         Agregar cuenta
       </Boton>
+      <p className={panel.explicacion}>
+        En el período se movió en efectivo {formatearConSigno(arqueo.efectivo.neto)} (cobrado {formatearPesos(arqueo.efectivo.cobrado)}, pagado{' '}
+        {formatearPesos(arqueo.efectivo.pagado)}); el resto, por transferencia. Las liquidaciones y los ajustes no distinguen efectivo de cuentas.
+      </p>
       <dl className={clases.recuadro}>
         <dt>Total contado</dt>
         <dd>{formatearPesos(total)}</dd>

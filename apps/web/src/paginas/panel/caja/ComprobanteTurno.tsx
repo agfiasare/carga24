@@ -101,7 +101,9 @@ export function Ticket({ t }: { t: Datos }) {
       <section className={clases.bloque} aria-label="Resultado">
         <Fila etiqueta="GANANCIA:" valor={formatearPesos(c.ganancia)} />
         <Fila etiqueta="RDO NETO:" valor={formatearConSigno(c.rdoNeto)} fuerte />
-        <Fila etiqueta="suma a la caja" valor={formatearConSigno(t.resultado)} sangria />
+        <Fila etiqueta="SUMA A LA CAJA:" valor={formatearConSigno(t.resultado)} />
+        <Fila etiqueta="en efectivo" valor={formatearConSigno(c.efectivoNeto)} sangria />
+        <Fila etiqueta="por transferencia" valor={formatearConSigno(c.transferenciaNeto)} sangria />
         {t.nota ? <p className={clases.nota}>NOTA: {t.nota}</p> : null}
       </section>
 
@@ -153,6 +155,7 @@ function Movimientos({ t }: { t: Datos }) {
                 <th scope="col">Pedido</th>
                 <th scope="col">Jugador</th>
                 <th scope="col">Canal</th>
+                <th scope="col">Medio</th>
                 <th scope="col" className={reportes.numero}>Dinero</th>
                 <th scope="col" className={reportes.numero}>Fichas</th>
                 <th scope="col" className={reportes.numero}>Impuesto</th>
@@ -169,6 +172,7 @@ function Movimientos({ t }: { t: Datos }) {
                     <td>{texto}</td>
                     <td>{p.jugador ?? '—'}</td>
                     <td>{p.canal === 'manual' ? 'WhatsApp' : 'Web'}</td>
+                    <td>{p.medioPago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</td>
                     <td className={reportes.numero}>{formatearConSigno(transferido(p))}</td>
                     <td className={reportes.numero}>{formatearConSigno(fichas(p))}</td>
                     <td className={reportes.numero}>{p.impuesto ? formatearPesos(p.impuesto) : '—'}</td>
@@ -182,7 +186,7 @@ function Movimientos({ t }: { t: Datos }) {
                 );
               })}
               <tr>
-                <td colSpan={4}>
+                <td colSpan={5}>
                   <strong>Total</strong>
                 </td>
                 <td className={reportes.numero}>

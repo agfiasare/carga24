@@ -31,6 +31,9 @@ export interface Turno {
   impuesto: number;
   /** ingresos − premios. */
   resultado: number;
+  /** Lo que se cobró en efectivo por cargas y lo que se pagó en efectivo por retiros; el resto fue por transferencia. */
+  efectivoCobrado: number;
+  efectivoPagado: number;
 }
 
 export interface TurnoActual {
@@ -52,7 +55,7 @@ export interface ResumenTurno extends Turno {
 
 /** Comprobante del turno (estilo ticket): el resumen y cada pedido acreditado o pagado. */
 export interface ComprobanteTurno extends ResumenTurno {
-  pedidos: { id: number; tipo: 'carga' | 'retiro'; canal: 'web' | 'manual'; monto: number; montoPagado: number | null; ganancia: number; impuesto: number; ejecutadoEn: string; jugador: string | null }[];
+  pedidos: { id: number; tipo: 'carga' | 'retiro'; canal: 'web' | 'manual'; medioPago: 'cuenta_registrada' | 'otra_cuenta' | 'efectivo' | null; monto: number; montoPagado: number | null; ganancia: number; impuesto: number; ejecutadoEn: string; jugador: string | null }[];
 }
 
 export interface MovimientoCaja {
@@ -134,6 +137,8 @@ export interface Arqueo {
   plataforma: { ticket: number; extracciones: number; rdoNeto: number; ganancia: number; ticketInformado: number | null; extraccionesInformadas: number | null };
   /** Sobra/falta que anotaron al cerrar los turnos del período (null si nadie anotó). */
   diferenciaTurnos: number | null;
+  /** Lo movido en efectivo en el período (cargas cobradas y retiros pagados en mano). */
+  efectivo: { cobrado: number; pagado: number; neto: number };
   turnos: Turno[];
   turnosAbiertos: { id: string; usuario: string | null; abiertoEn: string }[];
   movimientos: MovimientoCaja[];

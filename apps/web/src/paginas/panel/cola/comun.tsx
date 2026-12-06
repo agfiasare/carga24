@@ -15,7 +15,7 @@ export function textoCuenta(cuenta: Pedido['cuenta']): string {
   return `${cuenta.alias ?? ''}${cuenta.alias ? ' · ' : ''}CBU/CVU ${cuenta.cbuCvu}${estado}`;
 }
 
-const MEDIOS = { cuenta_registrada: 'Cuenta registrada', otra_cuenta: 'Otra cuenta', efectivo: 'Efectivo' } as const;
+const MEDIOS = { cuenta_registrada: 'Transferencia (cuenta registrada)', otra_cuenta: 'Transferencia (otra cuenta)', efectivo: 'Efectivo' } as const;
 
 /** Un dato que la operadora copia para pegar en el banco o en la plataforma. */
 export function Copiable({ texto, etiqueta }: { texto: string; etiqueta: string }) {

@@ -5,7 +5,7 @@ import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { balance, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
+import { balance, efectivo, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
 import { bloquearCaja, turnoAbiertoDe } from './candado.js';
 import type { DatosAjuste, DatosArqueo, DatosCierre, DatosLiquidacion, DatosPeriodo, DatosRendicion } from './esquemas.js';
 import { inicioDeFecha } from '../reportes/fechas.js';
@@ -45,7 +45,7 @@ export class CajaService {
     private readonly eventos: EventosPedidos,
   ) {}
 
-  private presentarTurno(t: TurnoConPersonas, b: Balance) {
+  private presentarTurno(t: TurnoConPersonas, b: Balance & { efectivoCobrado: number; efectivoPagado: number }) {
     return {
       id: t.id,
       usuario: { id: t.usuario.id, nombre: nombreDe(t.usuario) },
@@ -67,7 +67,7 @@ export class CajaService {
     const b: Balance = t.cerradoEn
       ? { cantidadCargas: t.cantidadCargas, cantidadRetiros: t.cantidadRetiros, ingresos: t.ingresos, comision: t.comision, cargasNetas: t.cargasNetas, premios: t.premios, retirosFichas: t.retirosFichas, impuesto: t.impuesto, resultado: t.resultado }
       : await balance(this.prisma, { turnoId: t.id });
-    return this.presentarTurno(t, b);
+    return this.presentarTurno(t, { ...b, ...(await efectivo(this.prisma, { turnoId: t.id })) });
   }
 
   // ---------- Turnos ----------
@@ -135,7 +135,7 @@ export class CajaService {
       where: { turnoId: id, estado: { in: ['acreditado', 'pagado'] } },
       orderBy: { ejecutadoEn: 'asc' },
       select: {
-        id: true, tipo: true, canal: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, ejecutadoEn: true,
+        id: true, tipo: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, ejecutadoEn: true,
         jugador: { select: { nombreUsuario: true, telefono: true } },
         telefono: true,
       },
@@ -250,13 +250,15 @@ export class CajaService {
     const desde = inicioDeFecha(periodo.desde);
     const hasta = new Date(inicioDeFecha(periodo.hasta).getTime() + 24 * 3600_000);
     const enPeriodo = { gte: desde, lt: hasta };
-    const [inicial, porTipo, movimientos, turnos, sinTurno, abiertos] = await Promise.all([
+    const [inicial, porTipo, movimientos, turnos, sinTurno, abiertos, enEfectivo] = await Promise.all([
       tx.movimientoCaja.aggregate({ where: { creadoEn: { lt: desde } }, _sum: { monto: true } }),
       tx.movimientoCaja.groupBy({ by: ['tipo'], where: { creadoEn: enPeriodo }, _sum: { monto: true }, _count: { _all: true } }),
       tx.movimientoCaja.findMany({ where: { creadoEn: enPeriodo }, include: { creadoPor: PERSONA, turno: { include: { usuario: PERSONA } } }, orderBy: { creadoEn: 'desc' }, take: 1000 }),
       tx.turno.findMany({ where: { cerradoEn: enPeriodo }, include: { usuario: PERSONA, cerradoPor: PERSONA }, orderBy: { cerradoEn: 'asc' } }),
       balance(tx, { turnoId: null, ejecutadoEn: enPeriodo }),
       tx.turno.findMany({ where: { cerradoEn: null, abiertoEn: { lt: hasta } }, include: { usuario: PERSONA } }),
+      // Lo mismo que cuenta en la caja: los pedidos de los turnos cerrados en el período y los operados sin turno.
+      efectivo(tx, { OR: [{ turno: { cerradoEn: enPeriodo } }, { turnoId: null, ejecutadoEn: enPeriodo }] }),
     ]);
     const suma = (tipo: string) => porTipo.find((g) => g.tipo === tipo)?._sum.monto ?? 0;
     const cantidad = (tipo: string) => porTipo.find((g) => g.tipo === tipo)?._count._all ?? 0;
@@ -288,6 +290,7 @@ export class CajaService {
         ticketInformado: turnos.some((t) => t.ticketPlataforma !== null) ? deTurnos((t) => t.ticketPlataforma ?? 0) : null,
         extraccionesInformadas: turnos.some((t) => t.extraccionesPlataforma !== null) ? deTurnos((t) => t.extraccionesPlataforma ?? 0) : null,
       },
+      efectivo: { cobrado: enEfectivo.efectivoCobrado, pagado: enEfectivo.efectivoPagado, neto: enEfectivo.efectivoCobrado - enEfectivo.efectivoPagado },
       // Sobra/falta que anotaron al cerrar cada turno.
       diferenciaTurnos: informados.length ? informados.reduce((n, t) => n + (t.saldoInformado! - (t.cajaAlCerrar ?? 0)), 0) : null,
       turnos: await Promise.all(turnos.map((t) => this.conBalance(t))),

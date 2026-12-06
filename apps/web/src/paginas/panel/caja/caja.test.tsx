@@ -50,6 +50,8 @@ const turno: ResumenTurno = {
   retirosFichas: 210_000_000,
   impuesto: 0,
   resultado: 135_000_000,
+  efectivoCobrado: 45_000_000,
+  efectivoPagado: 10_000_000,
   cajaAntes: -40_000_000,
   tomados: [{ id: 1291, tipo: 'carga', monto: 2_500_000 }],
   pedidosAbiertos: 2,
@@ -72,6 +74,10 @@ describe('Cerrar turno', () => {
     expect(within(dl).getByText('Saldo Cte').nextSibling).toHaveTextContent('$ 3.050.000');
     expect(within(dl).getByText('Extracciones (12 retiros)').nextSibling).toHaveTextContent('$ 2.100.000');
     expect(within(dl).getByText('Saldo cierre').nextSibling).toHaveTextContent('$ 950.000');
+    // Cómo se movió: en efectivo (en mano) y por transferencia (en las cuentas).
+    const medio = screen.getByLabelText('Efectivo y transferencia');
+    expect(within(medio).getByText('En efectivo').nextSibling).toHaveTextContent('+$ 350.000');
+    expect(within(medio).getByText('Por transferencia').nextSibling).toHaveTextContent('+$ 1.000.000');
     expect(screen.getByText('Queda 1 pedido tomado')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText(/lo que hay realmente/), '940.000');
@@ -264,6 +270,7 @@ describe('Arqueo', () => {
     esperado: 59_000_000,
     plataforma: { ticket: 110_556_200, extracciones: 89_400_000, rdoNeto: 21_156_200, ganancia: 3_316_686, ticketInformado: null, extraccionesInformadas: null },
     diferenciaTurnos: null,
+    efectivo: { cobrado: 5_000_000, pagado: 2_000_000, neto: 3_000_000 },
     turnos: [],
     turnosAbiertos: [],
     movimientos: [],

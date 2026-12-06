@@ -48,6 +48,21 @@ export async function balance(tx: Pick<Tx, 'pedido'>, donde: Prisma.PedidoWhereI
   };
 }
 
+/**
+ * Lo que se movió en efectivo (en persona): cargas cobradas en efectivo (lo que pagó el jugador) y retiros
+ * pagados en efectivo (lo que se le dio). El resto se movió por transferencia.
+ */
+export async function efectivo(tx: Pick<Tx, 'pedido'>, donde: Prisma.PedidoWhereInput): Promise<{ efectivoCobrado: number; efectivoPagado: number }> {
+  const grupos = await tx.pedido.groupBy({
+    by: ['tipo'],
+    where: { ...donde, medioPago: 'efectivo', estado: { in: ['acreditado', 'pagado'] } },
+    _sum: { monto: true, montoPagado: true },
+  });
+  const carga = grupos.find((g) => g.tipo === 'carga');
+  const retiro = grupos.find((g) => g.tipo === 'retiro');
+  return { efectivoCobrado: carga?._sum.montoPagado ?? carga?._sum.monto ?? 0, efectivoPagado: retiro?._sum.monto ?? 0 };
+}
+
 export async function saldoCaja(tx: Pick<Tx, 'movimientoCaja'>): Promise<number> {
   const { _sum } = await tx.movimientoCaja.aggregate({ _sum: { monto: true } });
   return _sum.monto ?? 0;

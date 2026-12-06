@@ -19,6 +19,7 @@ const esquemaFiltros = esquemaPeriodo.and(
     estado: z.enum(['pendiente', 'en_proceso', 'espera_aprobacion', 'verificado', 'acreditado', 'pagado', 'rechazado']).optional(),
     tipo: z.enum(['carga', 'retiro']).optional(),
     canal: z.enum(['web', 'manual']).optional(),
+    medio: z.enum(['transferencia', 'efectivo']).optional(),
     operadorId: z.uuid().optional(),
     jugadorId: z.uuid().optional(),
     buscar: z.string().trim().max(60).optional(),
@@ -45,7 +46,7 @@ export class ReportesService {
     const pedidos = await this.prisma.pedido.findMany({
       where: { creadoEn: rangoDeFechas(desde, hasta)! },
       select: {
-        id: true, tipo: true, estado: true, canal: true, monto: true, montoPagado: true, ganancia: true, creadoEn: true,
+        id: true, tipo: true, estado: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, creadoEn: true,
         tomadoPor: PERSONA,
         jugador: { select: { id: true, nombreUsuario: true, telefono: true } },
         telefono: true,
@@ -61,6 +62,7 @@ export class ReportesService {
       enCurso: 0,
     };
     const porCanal = new Map<string, { canal: string; cargas: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
+    const porMedio = new Map<string, { medio: 'transferencia' | 'efectivo'; cargas: number; transferido: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
     const porOperador = new Map<string, { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number; rechazados: number }>();
     const porJugador = new Map<string, { id: string | null; telefono: string | null; jugador: string; pedidos: number; cargado: number; retirado: number; rechazados: number }>();
     const porDia = new Map<string, { fecha: string; pedidos: number; cargas: number; retiros: number; ganancia: number; rechazados: number }>();
@@ -69,13 +71,15 @@ export class ReportesService {
       const claveOperador = p.tomadoPor?.id ?? 'sin';
       const claveJugador = p.jugador?.id ?? `tel:${p.telefono}`;
       const dia = fechaArgentina(p.creadoEn);
+      const medio = p.medioPago === 'efectivo' ? 'efectivo' : 'transferencia';
+      if (!porMedio.has(medio)) porMedio.set(medio, { medio, cargas: 0, transferido: 0, retiros: 0, ganancia: 0, pedidos: 0, rechazados: 0 });
       if (!porCanal.has(p.canal)) porCanal.set(p.canal, { canal: p.canal, cargas: 0, retiros: 0, ganancia: 0, pedidos: 0, rechazados: 0 });
       if (!porOperador.has(claveOperador)) porOperador.set(claveOperador, { id: p.tomadoPor?.id ?? null, nombre: nombre(p.tomadoPor) ?? 'Sin asignar', pedidos: 0, acreditado: 0, pagado: 0, ganancia: 0, rechazados: 0 });
       if (!porJugador.has(claveJugador)) {
         porJugador.set(claveJugador, { id: p.jugador?.id ?? null, telefono: p.jugador ? null : p.telefono, jugador: p.jugador?.nombreUsuario ?? p.jugador?.telefono ?? p.telefono ?? '—', pedidos: 0, cargado: 0, retirado: 0, rechazados: 0 });
       }
       if (!porDia.has(dia)) porDia.set(dia, { fecha: dia, pedidos: 0, cargas: 0, retiros: 0, ganancia: 0, rechazados: 0 });
-      return { canal: porCanal.get(p.canal)!, operador: porOperador.get(claveOperador)!, jugador: porJugador.get(claveJugador)!, dia: porDia.get(dia)! };
+      return { medio: porMedio.get(medio)!, canal: porCanal.get(p.canal)!, operador: porOperador.get(claveOperador)!, jugador: porJugador.get(claveJugador)!, dia: porDia.get(dia)! };
     };
 
     for (const p of pedidos) {
@@ -102,7 +106,9 @@ export class ReportesService {
       }
       totales.ganancia += p.ganancia;
 
-      const { canal, operador, jugador, dia } = grupos(p);
+      const { medio, canal, operador, jugador, dia } = grupos(p);
+      // En el desglose por medio, "transferido" es la plata que entró por cargas (Ticket + Porcentaje).
+      Object.assign(medio, { cargas: medio.cargas + carga, transferido: medio.transferido + (p.tipo === 'carga' ? (p.montoPagado ?? p.monto) : 0), retiros: medio.retiros + retiro, ganancia: medio.ganancia + p.ganancia, pedidos: medio.pedidos + 1 });
       Object.assign(canal, { cargas: canal.cargas + carga, retiros: canal.retiros + retiro, ganancia: canal.ganancia + p.ganancia, pedidos: canal.pedidos + 1 });
       Object.assign(operador, { pedidos: operador.pedidos + 1, acreditado: operador.acreditado + carga, pagado: operador.pagado + retiro, ganancia: operador.ganancia + p.ganancia });
       Object.assign(jugador, { pedidos: jugador.pedidos + 1, cargado: jugador.cargado + carga, retirado: jugador.retirado + retiro });
@@ -114,6 +120,7 @@ export class ReportesService {
       hasta,
       totales,
       porCanal: [...porCanal.values()].sort((a, b) => b.ganancia - a.ganancia),
+      porMedio: [...porMedio.values()].sort((a, b) => a.medio.localeCompare(b.medio)),
       porOperador: [...porOperador.values()].sort((a, b) => b.ganancia - a.ganancia),
       porJugador: [...porJugador.values()].sort((a, b) => b.cargado - a.cargado).slice(0, 20),
       porDia: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)),
@@ -127,6 +134,8 @@ export class ReportesService {
       ...(f.estado ? { estado: f.estado } : {}),
       ...(f.tipo ? { tipo: f.tipo } : {}),
       ...(f.canal ? { canal: f.canal } : {}),
+      // Transferencia = todo lo que no es efectivo (incluye pedidos sin medio).
+      ...(f.medio ? { AND: [f.medio === 'efectivo' ? { medioPago: 'efectivo' as const } : { OR: [{ medioPago: { not: 'efectivo' as const } }, { medioPago: null }] }] } : {}),
       ...(f.operadorId ? { tomadoPorId: f.operadorId } : {}),
       ...(f.jugadorId ? { jugadorId: f.jugadorId } : {}),
       ...(buscar
@@ -185,12 +194,13 @@ export class ReportesService {
       { header: 'Tipo', key: 'tipo', width: 9 },
       { header: 'Estado', key: 'estado', width: 16 },
       { header: 'Canal', key: 'canal', width: 11 },
+      { header: 'Medio', key: 'medio', width: 14 },
       { header: 'Jugador', key: 'jugador', width: 18 },
       { header: 'Teléfono', key: 'telefono', width: 16 },
       { header: 'Usuario en plataforma', key: 'usuarioPlataforma', width: 20 },
       { header: 'Plataforma', key: 'plataforma', width: 18 },
       { header: 'Transfiere el jugador', key: 'pagado', width: 18, style: { numFmt: pesos } },
-      { header: 'Acreditado / transferido', key: 'monto', width: 20, style: { numFmt: pesos } },
+      { header: 'Ticket (carga) / transferido (retiro)', key: 'monto', width: 20, style: { numFmt: pesos } },
       { header: 'Comisión %', key: 'comisionPct', width: 11, style: { numFmt: '0.00"%"' } },
       { header: 'Ganancia', key: 'ganancia', width: 14, style: { numFmt: pesos } },
       { header: 'Tomó', key: 'tomo', width: 14 },
@@ -208,6 +218,7 @@ export class ReportesService {
         tipo: p.tipo,
         estado: p.estado.replace('_', ' '),
         canal: p.canal === 'manual' ? 'WhatsApp' : 'Web',
+        medio: p.medioPago === 'efectivo' ? 'Efectivo' : 'Transferencia',
         jugador: p.jugador?.nombreUsuario ?? '',
         telefono: p.telefono ?? '',
         usuarioPlataforma: p.jugador?.usuarioPlataforma ?? '',

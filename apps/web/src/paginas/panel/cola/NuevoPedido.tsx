@@ -14,11 +14,11 @@ const MEDIOS: Record<TipoPedido, { valor: MedioPago; texto: string }[]> = {
   carga: [
     { valor: 'otra_cuenta', texto: 'Transferencia desde otra cuenta' },
     { valor: 'cuenta_registrada', texto: 'Transferencia desde una cuenta del jugador' },
-    { valor: 'efectivo', texto: 'Efectivo' },
+    { valor: 'efectivo', texto: 'Efectivo (paga en persona)' },
   ],
   retiro: [
     { valor: 'cuenta_registrada', texto: 'Transferencia a una cuenta verificada' },
-    { valor: 'efectivo', texto: 'Efectivo' },
+    { valor: 'efectivo', texto: 'Efectivo (se le da en persona)' },
   ],
 };
 

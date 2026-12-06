@@ -31,7 +31,7 @@ export function Reportes() {
   const [periodo, setPeriodo] = useState('hoy');
   const [desde, setDesde] = useState(fechaRelativa());
   const [hasta, setHasta] = useState(fechaRelativa());
-  const [filtros, setFiltros] = useState<Omit<FiltrosPedidos, 'desde' | 'hasta'>>({ estado: '', tipo: '', canal: '', buscar: '', pagina: 1 });
+  const [filtros, setFiltros] = useState<Omit<FiltrosPedidos, 'desde' | 'hasta'>>({ estado: '', tipo: '', canal: '', medio: '', buscar: '', pagina: 1 });
   const [buscar, setBuscar] = useState('');
   const valido = Boolean(desde && hasta && desde <= hasta);
   const resumen = useConsulta(() => (valido ? administracion.resumen(desde, hasta) : Promise.resolve(undefined)), [desde, hasta, valido]);
@@ -84,6 +84,13 @@ export function Reportes() {
           </div>
 
           <Desglose
+            titulo="Por medio de pago"
+            desde={desde}
+            hasta={hasta}
+            columnas={['Medio', 'Pedidos', 'Entró por cargas', 'Cargas (ticket)', 'Retiros', 'Ganancia', 'Rechazados']}
+            filas={r.porMedio.map((m) => ({ clave: m.medio, celdas: [m.medio === 'efectivo' ? 'Efectivo' : 'Transferencia', m.pedidos, formatearPesos(m.transferido), formatearPesos(m.cargas), formatearPesos(m.retiros), formatearPesos(m.ganancia), m.rechazados], filtros: { medio: m.medio } }))}
+          />
+          <Desglose
             titulo="Por canal"
             desde={desde}
             hasta={hasta}
@@ -115,7 +122,7 @@ export function Reportes() {
               filtros: j.id ? { jugadorId: j.id } : j.telefono ? { buscar: j.telefono } : null,
             }))}
           />
-          <p className={clases.total}>Cuentan los pedidos creados en el período. Los montos suman solo cargas acreditadas y retiros pagados; los rechazados se cuentan aparte. Tocá una fila para ver sus pedidos.</p>
+          <p className={clases.total}>Cuentan los pedidos creados en el período. Los montos suman solo cargas acreditadas y retiros pagados; los rechazados se cuentan aparte. Tocá el ojito de una fila para ver sus pedidos.</p>
         </>
       ) : null}
 
@@ -133,6 +140,7 @@ export function Reportes() {
           <Selector aria-label="Estado" vacio="Todos los estados" opciones={ESTADOS} value={filtros.estado} onChange={cambiarFiltro('estado')} />
           <Selector aria-label="Tipo" vacio="Cargas y retiros" opciones={[{ valor: 'carga', texto: 'Cargas' }, { valor: 'retiro', texto: 'Retiros' }]} value={filtros.tipo} onChange={cambiarFiltro('tipo')} />
           <Selector aria-label="Canal" vacio="Web y WhatsApp" opciones={[{ valor: 'web', texto: 'Web' }, { valor: 'manual', texto: 'WhatsApp' }]} value={filtros.canal} onChange={cambiarFiltro('canal')} />
+          <Selector aria-label="Medio" vacio="Transferencia y efectivo" opciones={[{ valor: 'transferencia', texto: 'Transferencia' }, { valor: 'efectivo', texto: 'Efectivo' }]} value={filtros.medio} onChange={cambiarFiltro('medio')} />
         </div>
         {pedidos.error ? <Aviso tipo="error">{pedidos.error.message}</Aviso> : null}
         <div className={clases.envoltorioTabla}>

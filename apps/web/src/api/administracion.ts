@@ -42,8 +42,12 @@ export interface Resumen {
   porCanal: { canal: 'web' | 'manual'; cargas: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }[];
   porOperador: { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number; rechazados: number }[];
   porJugador: { id: string | null; telefono: string | null; jugador: string; pedidos: number; cargado: number; retirado: number; rechazados: number }[];
+  /** Transferencia = todo lo que no es efectivo. `transferido` = lo que entró por cargas (Ticket + Porcentaje). */
+  porMedio: { medio: MedioReporte; cargas: number; transferido: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }[];
   porDia: { fecha: string; pedidos: number; cargas: number; retiros: number; ganancia: number; rechazados: number }[];
 }
+
+export type MedioReporte = 'transferencia' | 'efectivo';
 
 export interface FiltrosPedidos {
   desde: string;
@@ -51,6 +55,7 @@ export interface FiltrosPedidos {
   estado?: EstadoPedido | '';
   tipo?: TipoPedido | '';
   canal?: 'web' | 'manual' | '';
+  medio?: MedioReporte | '';
   operadorId?: string;
   jugadorId?: string;
   buscar?: string;

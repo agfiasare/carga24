@@ -7,7 +7,7 @@ import { useConsulta } from '../../../api/useConsulta';
 import { formatearConSigno, formatearDuracion, formatearFecha, formatearHora, leerPesos } from '../../../comun/formato';
 import { Aviso, Boton, CampoFormulario, ModalConfirmacion } from '../../../componentes';
 import { useSesionStaff } from '../../../sesion/sesion';
-import { ControlPlataforma, cuentasDelTurno, PlanillaTurno, textoSobraFalta } from './planilla';
+import { ControlPlataforma, cuentasDelTurno, MedioTurno, PlanillaTurno, textoSobraFalta } from './planilla';
 import { useTurno } from './turno';
 import { PaginaPanel, usePermisos } from '../PaginaPanel';
 import panel from '../panel.module.css';
@@ -83,6 +83,8 @@ export function CerrarTurno() {
                 <dt>RDO neto (Ticket − Extracciones)</dt>
                 <dd className={signo(cuentasDelTurno(turno).rdoNeto)}>{formatearConSigno(cuentasDelTurno(turno).rdoNeto)}</dd>
               </dl>
+              <h3 className={clases.subtitulo}>Efectivo y transferencia</h3>
+              <MedioTurno turno={turno} />
               <p className={panel.explicacion}>
                 Inicio es la caja sin liquidar antes de este turno. El Saldo cierre queda para el turno siguiente; la liquidación la registra quien administra la caja. El
                 RDO neto es el mismo cálculo que el ticket de la plataforma.
