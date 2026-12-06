@@ -16,8 +16,11 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - **Ojo con las políticas:** Google y Apple tratan como "juego con dinero real" todo lo relacionado con casinos. Piden licencia del regulador, restringen a países habilitados y revisan mucho. Antes de invertir, confirmar si el cliente tiene licencia y si la app entra en esas reglas.
 
 ### 3. Seguridad
-- Correr una revisión de seguridad del código (hay una herramienta de revisión automática disponible) y buscar herramientas o skills específicas.
-- Revisar: límites de intentos, encabezados de seguridad, permisos de cada ruta, subida de archivos, dependencias con vulnerabilidades y backups cifrados.
+- **Revisión hecha (diciembre 2026).** Arreglado: escalada de permisos en staff y perfiles (nadie da ni toca permisos que no tiene), límites por IP en registro e ingreso, Content-Security-Policy en la web.
+- Revisado y bien: permisos de cada ruta, que el jugador solo vea lo suyo (pedidos, comprobantes, cuentas, notificaciones, eventos en vivo), subida de archivos (tipo real por contenido y 10 MB), cookies (httpOnly, Secure, SameSite=Strict), defensa CSRF por origen, contraseñas con Argon2 y tiempo parejo si el usuario no existe, 2FA cifrado con AES-256-GCM, errores sin detalles internos, Excel sin fórmulas, usuarios de la demo sin contraseña válida.
+- `npm audit`: quedan avisos que no aplican al servidor (cross-spawn solo afecta a Windows y viene con las herramientas de Prisma; glob dentro de exceljs no recibe datos de usuarios). Arreglarlos cambiaba medio lockfile: revisar cuando exceljs saque versión nueva.
+- **Para decidir:** al registrarse, un jugador se queda con los pedidos que el staff cargó con su teléfono (y con los que se carguen después). Como el teléfono no se verifica, alguien podría registrarse con el número de otro y ver ese historial. Opciones: verificar el teléfono por SMS/WhatsApp, o que el staff confirme la vinculación.
+- Falta: backups cifrados fuera del servidor (ver "Ya anotados antes").
 
 ### 4. Sesiones
 - Hoy: la sesión del jugador dura 7 días y la del staff 12 horas, desde que se inicia.

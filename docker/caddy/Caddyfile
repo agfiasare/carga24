@@ -41,6 +41,10 @@
 		}
 	}
 	handle {
+		# Qué puede cargar la página: solo lo nuestro, más las fuentes de Google. Si alguien
+		# lograra meter HTML en la app, el navegador no ejecuta scripts ajenos ni en línea.
+		# Va solo en la web (no en /api), así los comprobantes en PDF se abren normal.
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		root * /srv/web
 		# Los archivos con hash en el nombre no cambian nunca: caché larga.
 		@estaticos path /assets/*

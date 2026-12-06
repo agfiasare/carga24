@@ -24,6 +24,10 @@ export function dosFactoresActivo(): boolean {
 }
 
 const CREDENCIALES_INVALIDAS = 'Usuario o contraseña incorrectos';
+/** Altas de jugadores desde una misma IP cada 15 minutos. */
+const MAXIMO_REGISTROS_POR_IP = 10;
+/** Ingresos fallidos desde una misma IP cada 15 minutos (sumando todos los usuarios). */
+const MAXIMO_FALLOS_POR_IP = 30;
 
 @Injectable()
 export class AuthService {
@@ -37,6 +41,12 @@ export class AuthService {
   // ---------- Jugadores ----------
 
   async registrarJugador(datos: DatosRegistro, ip?: string) {
+    // Freno a las altas masivas: cuenta todos los intentos de una misma IP.
+    if (ip) {
+      const claveIp = `registro:${ip}`;
+      this.limitador.verificar(claveIp, undefined, MAXIMO_REGISTROS_POR_IP);
+      this.limitador.registrarFallo(claveIp);
+    }
     const jugador = await this.prisma
       .$transaction(async (tx) => {
         const creado = await tx.usuario.create({
@@ -76,7 +86,10 @@ export class AuthService {
   async validarIngreso(tipo: 'jugador' | 'staff', datos: DatosIngreso, ip?: string): Promise<Usuario> {
     const identificador = datos.identificador.toLowerCase();
     const claveLimite = `ingreso:${tipo}:${identificador}:${ip ?? ''}`;
+    // Además, una sola IP probando muchos usuarios distintos. No se limpia al acertar.
+    const claveIp = `ingreso:${tipo}:ip:${ip ?? ''}`;
     this.limitador.verificar(claveLimite);
+    this.limitador.verificar(claveIp, undefined, MAXIMO_FALLOS_POR_IP);
 
     const telefono = pareceTelefono(identificador) ? normalizarTelefono(identificador) : null;
     const usuario = await this.prisma.usuario.findFirst({
@@ -85,6 +98,7 @@ export class AuthService {
     const correcta = await verificarContrasena(usuario?.contrasenaHash, datos.contrasena);
     if (!usuario || !correcta) {
       this.limitador.registrarFallo(claveLimite);
+      this.limitador.registrarFallo(claveIp);
       await this.auditoria.registrar({ actorId: usuario?.id ?? null, accion: `${tipo}.ingreso_fallido`, entidad: 'usuario', entidadId: usuario?.id, datos: { identificador }, ip });
       throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
     }

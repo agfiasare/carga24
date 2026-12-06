@@ -77,4 +77,13 @@ describe('LimitadorIntentos', () => {
     expect(() => limitador.verificar('clave', 1000)).toThrow(HttpException);
     expect(() => limitador.verificar('clave', LimitadorIntentos.VENTANA_MS + 1)).not.toThrow();
   });
+
+  it('acepta otro máximo y borra las claves vencidas cuando hay demasiadas', () => {
+    const limitador = new LimitadorIntentos();
+    for (let i = 0; i < 8; i++) limitador.registrarFallo('ip', 0);
+    expect(() => limitador.verificar('ip', 1000, 30)).not.toThrow();
+    for (let i = 0; i <= LimitadorIntentos.CLAVES_PARA_LIMPIAR; i++) limitador.registrarFallo(`vieja-${i}`, 0);
+    limitador.registrarFallo('nueva', LimitadorIntentos.VENTANA_MS + 1);
+    expect((limitador as unknown as { fallos: Map<string, number[]> }).fallos.size).toBe(1);
+  });
 });
