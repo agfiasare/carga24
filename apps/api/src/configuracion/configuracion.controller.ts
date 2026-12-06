@@ -24,7 +24,14 @@ const esquemaConfiguracion = z
       .partial(),
     montos: z.object({ cargaMinima: centavos, cargaMaxima: centavos, retiroMinimo: centavos, retiroConAprobacionDesde: centavos }).partial(),
     cuentasPendientesMaximas: z.number().int().min(1).max(10),
-    seguridad: z.object({ sesionesStaff: z.number().int().min(1, 'Al menos 1').max(3, 'Hasta 3 sesiones por persona') }).partial(),
+    seguridad: z
+      .object({
+        sesionesStaff: z.number().int().min(1, 'Al menos 1').max(3, 'Hasta 3 sesiones por persona'),
+        // Minutos sin uso antes de cerrar la sesión; 0 = sin límite.
+        inactividadStaff: z.number().int().min(0).max(1440, 'Hasta 24 horas'),
+        inactividadJugador: z.number().int().min(0).max(10080, 'Hasta 7 días'),
+      })
+      .partial(),
     retiro: z
       .object({
         comisionPb: z.number().int().min(0).max(5_000, 'La comisión no puede superar el 50 %'),
@@ -55,6 +62,8 @@ const CLAVES = {
   'montos.retiro_con_aprobacion_desde': ['montos', 'retiroConAprobacionDesde'],
   'cuentas.pendientes_maximas': ['cuentasPendientesMaximas'],
   'seguridad.sesiones_staff': ['seguridad', 'sesionesStaff'],
+  'seguridad.inactividad_staff': ['seguridad', 'inactividadStaff'],
+  'seguridad.inactividad_jugador': ['seguridad', 'inactividadJugador'],
   'retiro.comision_pb': ['retiro', 'comisionPb'],
   'retiro.dias_sin_carga': ['retiro', 'diasSinCarga'],
   'pago.alias': ['pago', 'alias'],

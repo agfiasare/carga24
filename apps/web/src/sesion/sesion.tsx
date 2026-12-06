@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { authJugador, authStaff, type Jugador, type StaffYo } from '../api/auth';
 import { ErrorApi, EVENTO_SESION_CERRADA } from '../api/cliente';
 import { LogoCargando } from '../componentes';
+import { VigilanciaInactividad } from './inactividad';
 import clases from './sesion.module.css';
 
 interface EstadoSesion<T> {
@@ -136,7 +137,12 @@ export function RutaJugador() {
   if (usuario === undefined) return <Cargando />;
   if (usuario === null) return <Navigate to="/ingresar" replace state={{ desde: pathname }} />;
   if (usuario.debeCambiarContrasena && pathname !== '/cambiar-contrasena') return <Navigate to="/cambiar-contrasena" replace />;
-  return <Outlet />;
+  return (
+    <>
+      <VigilanciaInactividad avisar={authJugador.actividad} verificar={authJugador.yo} />
+      <Outlet />
+    </>
+  );
 }
 
 /** Rutas del panel: hace falta la sesión completa (contraseña + 2FA). */
@@ -144,5 +150,10 @@ export function RutaStaff() {
   const { usuario } = useSesionStaff();
   if (usuario === undefined) return <Cargando />;
   if (usuario === null) return <Navigate to="/panel/ingresar" replace />;
-  return <Outlet />;
+  return (
+    <>
+      <VigilanciaInactividad avisar={authStaff.actividad} verificar={authStaff.yo} />
+      <Outlet />
+    </>
+  );
 }

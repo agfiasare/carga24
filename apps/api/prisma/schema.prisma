@@ -181,9 +181,12 @@ model Sesion {
   ip          String?
   dispositivo String?
   creadoEn    DateTime @default(now()) @map("creado_en")
+  /// Última vez que la persona usó la pantalla (la avisa la web al tocar, escribir o scrollear).
+  /// Con un límite de inactividad configurado, pasado ese tiempo la sesión se cierra.
+  ultimaActividadEn DateTime @default(now()) @map("ultima_actividad_en")
   /// Cerrada desde otro lado: se guarda un rato para decirle a esa pantalla por qué quedó afuera.
   cerradaEn    DateTime? @map("cerrada_en")
-  /// "otro_dispositivo" (ingresó en otro lado) o "administrador" (la cerró un admin).
+  /// Ver MotivoCierre en sesiones.service.ts (otro_dispositivo, administrador, inactividad…).
   motivoCierre String?   @map("motivo_cierre")
   usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 

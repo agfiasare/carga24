@@ -116,6 +116,14 @@ export class AuthStaffController {
     return this.auth.perfilStaff(usuario.id);
   }
 
+  /** La persona está usando el panel: corre el reloj de inactividad (ver SesionesService). */
+  @SoloStaff()
+  @Post('auth/staff/actividad')
+  @HttpCode(200)
+  actividad(@Usuario() usuario: UsuarioAutenticado) {
+    return this.sesiones.registrarActividad(usuario.sesionId, 'staff');
+  }
+
   @SoloStaff()
   @Post('auth/staff/contrasena')
   @HttpCode(204)

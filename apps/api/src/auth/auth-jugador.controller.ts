@@ -93,4 +93,13 @@ export class AuthJugadorController {
   cerrarUna(@Usuario() usuario: UsuarioAutenticado, @Param('sesionId', ParseUUIDPipe) sesionId: string, @Req() peticion: Peticion) {
     return this.auth.cerrarSesionesPropias(usuario, sesionId, peticion.ip);
   }
+
+  /** La persona está usando la pantalla: corre el reloj de inactividad (ver SesionesService). */
+  @SoloJugador()
+  @PermiteContrasenaVencida()
+  @Post('yo/actividad')
+  @HttpCode(200)
+  actividad(@Usuario() usuario: UsuarioAutenticado) {
+    return this.sesiones.registrarActividad(usuario.sesionId, 'jugador');
+  }
 }

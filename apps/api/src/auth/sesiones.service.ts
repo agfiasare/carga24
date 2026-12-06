@@ -9,7 +9,7 @@ import { INCLUIR_PERMISOS, permisosDe } from './permisos-usuario.js';
 import type { Peticion, UsuarioAutenticado } from './usuario-autenticado.js';
 
 /** Por qué una sesión dejó de valer sin que la persona saliera. */
-export type MotivoCierre = 'otro_dispositivo' | 'administrador' | 'desde_otro_dispositivo' | 'cambio_contrasena' | 'soporte';
+export type MotivoCierre = 'otro_dispositivo' | 'administrador' | 'desde_otro_dispositivo' | 'cambio_contrasena' | 'soporte' | 'inactividad';
 
 export const MENSAJE_CIERRE: Record<MotivoCierre, string> = {
   /** Staff: ingresó en un dispositivo más de los permitidos. */
@@ -21,7 +21,14 @@ export const MENSAJE_CIERRE: Record<MotivoCierre, string> = {
   cambio_contrasena: 'Tu sesión se cerró porque cambiaste la contraseña.',
   /** Jugador: lo bloquearon o le resetearon la contraseña desde el panel. */
   soporte: 'Cerramos tu sesión por seguridad. Si tenés dudas, escribinos por WhatsApp.',
+  /** Pasó el tiempo configurado sin que la persona use la pantalla. */
+  inactividad: 'Tu sesión se cerró por inactividad.',
 };
+
+/** Minutos sin uso antes de cerrar la sesión, por ámbito (0 o ausente = sin límite). */
+const CLAVE_INACTIVIDAD: Record<AmbitoSesion, string> = { jugador: 'seguridad.inactividad_jugador', staff: 'seguridad.inactividad_staff' };
+/** Si no está configurado: el staff, 30 minutos; los jugadores, sin límite (su sesión ya dura 7 días). */
+export const INACTIVIDAD_POR_DEFECTO: Record<AmbitoSesion, number> = { jugador: 0, staff: 30 };
 
 /** Cada cuánto el canal en vivo manda un latido (y revisa que la sesión siga abierta). */
 const LATIDO_MS = 25_000;
@@ -86,6 +93,10 @@ export class SesionesService {
       include: { usuario: { include: INCLUIR_PERMISOS } },
     });
     if (!sesion || sesion.ambito !== ambito || sesion.venceEn <= new Date()) return null;
+    if (!sesion.cerradaEn && (await this.vencidaPorInactividad(sesion))) {
+      sesion.cerradaEn = new Date();
+      sesion.motivoCierre = 'inactividad';
+    }
     if (sesion.cerradaEn) {
       // La guarda el AutenticacionGuard para explicar el 401.
       peticion.motivoCierre = (sesion.motivoCierre as MotivoCierre | null) ?? 'administrador';
@@ -149,9 +160,39 @@ export class SesionesService {
     });
   }
 
-  /** ¿La sesión sigue valiendo? (la usa la cola en vivo para cortar a quien quedó afuera). */
+  /** ¿La sesión sigue valiendo? (la usan los canales en vivo para cortar a quien quedó afuera). */
   async vigente(sesionId: string): Promise<boolean> {
-    return (await this.prisma.sesion.count({ where: { id: sesionId, cerradaEn: null, venceEn: { gt: new Date() } } })) === 1;
+    const sesion = await this.prisma.sesion.findFirst({
+      where: { id: sesionId, cerradaEn: null, venceEn: { gt: new Date() } },
+      select: { id: true, ambito: true, nivel: true, ultimaActividadEn: true },
+    });
+    return !!sesion && !(await this.vencidaPorInactividad(sesion));
+  }
+
+  /** Minutos sin uso antes de cerrar la sesión de ese ámbito, o null si no hay límite. */
+  async limiteInactividad(ambito: AmbitoSesion): Promise<number | null> {
+    const guardado = (await this.prisma.configuracion.findUnique({ where: { clave: CLAVE_INACTIVIDAD[ambito] } }))?.valor;
+    const valor = typeof guardado === 'number' && Number.isInteger(guardado) && guardado >= 0 ? guardado : INACTIVIDAD_POR_DEFECTO[ambito];
+    return valor > 0 ? valor : null;
+  }
+
+  /**
+   * La persona está usando la pantalla (la web lo avisa al tocar, escribir o scrollear, como mucho
+   * una vez por minuto). Las actualizaciones automáticas (cola en vivo, avisos) no cuentan.
+   */
+  async registrarActividad(sesionId: string, ambito: AmbitoSesion): Promise<{ limiteMinutos: number | null }> {
+    await this.prisma.sesion.update({ where: { id: sesionId }, data: { ultimaActividadEn: new Date() } });
+    return { limiteMinutos: await this.limiteInactividad(ambito) };
+  }
+
+  /** Si pasó el límite de inactividad, la cierra (con motivo) y devuelve true. */
+  private async vencidaPorInactividad(sesion: { id: string; ambito: AmbitoSesion; nivel: NivelSesion; ultimaActividadEn: Date }): Promise<boolean> {
+    // A mitad del ingreso del staff ya tiene su propio vencimiento corto.
+    if (sesion.nivel !== 'completa') return false;
+    const limite = await this.limiteInactividad(sesion.ambito);
+    if (!limite || Date.now() - sesion.ultimaActividadEn.getTime() <= limite * MINUTO) return false;
+    await this.marcarCerradas([sesion.id], 'inactividad');
+    return true;
   }
 
   /**

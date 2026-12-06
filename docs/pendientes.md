@@ -23,7 +23,7 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - Hoy: la sesión del jugador dura 7 días y la del staff 12 horas, desde que se inicia.
 - **Staff — hecho:** 1 sesión por persona (configurable de 1 a 3 en Configuración → Seguridad). Si ingresa en otro dispositivo se cierra la más vieja y esa pantalla avisa por qué. El admin ve y cierra las sesiones desde la ficha de cada persona (queda en la auditoría como `staff.cerrar_sesiones`). Bloquear o resetear contraseña/2FA también las cierra con aviso. La cola en vivo se corta sola cuando la sesión se cierra.
 - **Jugadores — hecho:** se permiten varias sesiones (celular y compu). En el menú de la cuenta, "Dispositivos conectados" muestra dónde está abierta y deja cerrar una o "Cerrar las demás"; esa pantalla avisa "Cerraste esta sesión desde otro de tus dispositivos". Cambiar la contraseña cierra las demás con aviso; si el panel lo bloquea o le resetea la contraseña, ve "Cerramos tu sesión por seguridad…".
-- **Pendiente:** cierre por inactividad (por ejemplo, 30 minutos sin usar el panel), configurable desde el panel.
+- **Cierre por inactividad — hecho:** staff 30 minutos y jugadores sin límite por defecto, configurable en Configuración → Seguridad. Cuenta como uso tocar, escribir o scrollear (no los pedidos que entran solos a la cola). Un minuto antes aparece "¿Seguís ahí?".
 
 ## Ya anotados antes
 - Volver a `DOS_FACTORES=si`.

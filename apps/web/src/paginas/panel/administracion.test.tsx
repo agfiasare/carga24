@@ -85,7 +85,7 @@ const config: Config = {
   pago: { alias: '', titular: '', banco: '' },
   horario: '',
   whatsapp: '',
-  seguridad: { sesionesStaff: 1 },
+  seguridad: { sesionesStaff: 1, inactividadStaff: 30, inactividadJugador: 0 },
   actualizadoEn: null,
 };
 
@@ -120,7 +120,7 @@ describe('Configuración', () => {
     });
   });
 
-  it('en Seguridad elige cuántas sesiones simultáneas tiene cada persona del staff', async () => {
+  it('en Seguridad elige las sesiones simultáneas del staff y el cierre por inactividad', async () => {
     const api = apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo(['configuracion.editar'])),
       'GET /configuracion': respuesta(200, config),
@@ -132,7 +132,10 @@ describe('Configuración', () => {
     await userEvent.selectOptions(selector, '2');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
     expect(await screen.findByText(/Configuración guardada/)).toBeInTheDocument();
-    expect(api.enviado('PUT /configuracion')[0]).toMatchObject({ seguridad: { sesionesStaff: 2 } });
+    await userEvent.selectOptions(screen.getByLabelText('Staff'), '60');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    expect(api.enviado('PUT /configuracion')[1]).toMatchObject({ seguridad: { sesionesStaff: 2, inactividadStaff: 60, inactividadJugador: 0 } });
+    expect(screen.getByLabelText('Jugadores')).toHaveDisplayValue('Sin límite');
   });
 
   it('no deja guardar un porcentaje inválido', async () => {

@@ -68,6 +68,9 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const [horario, setHorario] = useState(config.horario);
   const [whatsapp, setWhatsapp] = useState(config.whatsapp ?? '');
   const [sesionesStaff, setSesionesStaff] = useState(String(config.seguridad?.sesionesStaff ?? 1));
+  // Por defecto (igual que la API): staff 30 minutos, jugadores sin límite.
+  const [inactividadStaff, setInactividadStaff] = useState(String(config.seguridad?.inactividadStaff ?? 30));
+  const [inactividadJugador, setInactividadJugador] = useState(String(config.seguridad?.inactividadJugador ?? 0));
   const [confirmar, setConfirmar] = useState(false);
   const [guardado, setGuardado] = useState(false);
   const guardar = useAccion(administracion.guardarConfiguracion);
@@ -93,7 +96,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
       pago,
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
-      seguridad: { sesionesStaff: Number(sesionesStaff) },
+      seguridad: { sesionesStaff: Number(sesionesStaff), inactividadStaff: Number(inactividadStaff), inactividadJugador: Number(inactividadJugador) },
     });
     setConfirmar(false);
     if (resultado) {
@@ -246,6 +249,28 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
               ayuda="Rige desde el próximo ingreso de cada persona. Las sesiones de cada uno se ven y se cierran desde su ficha en Staff."
             />
           </div>
+          <h2 id="t-inactividad">Cierre por inactividad</h2>
+          <p className={clases.explicacion}>
+            Si nadie usa la pantalla (tocar, escribir o scrollear) durante ese tiempo, la sesión se cierra y hay que volver a ingresar. Un minuto
+            antes aparece el aviso “¿Seguís ahí?”. Los pedidos que entran solos a la cola no cuentan como uso: una cola abierta sin nadie
+            mirándola también se cierra.
+          </p>
+          <div className={clases.dosCampos}>
+            <SelectorFormulario
+              etiqueta="Staff"
+              value={inactividadStaff}
+              onChange={(e) => setInactividadStaff(e.target.value)}
+              opciones={opcionesInactividad(inactividadStaff, [15, 30, 60, 120, 240])}
+              ayuda="Recomendado: 30 minutos."
+            />
+            <SelectorFormulario
+              etiqueta="Jugadores"
+              value={inactividadJugador}
+              onChange={(e) => setInactividadJugador(e.target.value)}
+              opciones={opcionesInactividad(inactividadJugador, [30, 60, 240, 1440])}
+              ayuda="Su sesión dura 7 días como máximo. Sin límite es lo más cómodo para ellos."
+            />
+          </div>
         </section>
       ) : null}
 
@@ -328,4 +353,11 @@ function Plataformas() {
       ) : null}
     </section>
   );
+}
+
+/** Opciones de minutos sin uso ("Sin límite" = 0). Si lo guardado no está en la lista, se agrega. */
+function opcionesInactividad(actual: string, minutos: number[]) {
+  const valores = [...new Set([0, ...minutos, Number(actual)])].sort((a, b) => a - b);
+  const texto = (m: number) => (m === 0 ? 'Sin límite' : m < 60 ? `${m} minutos` : m % 60 === 0 ? (m === 60 ? '1 hora' : m === 1440 ? '1 día' : `${m / 60} horas`) : `${m} minutos`);
+  return valores.map((m) => ({ valor: String(m), texto: texto(m) }));
 }

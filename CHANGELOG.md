@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Cierre por inactividad** configurable en Configuración → Seguridad (staff: 30 minutos por defecto; jugadores: sin límite). Un minuto antes aparece "¿Seguís ahí?" y, si nadie responde, la pantalla vuelve al ingreso con el aviso "Tu sesión se cerró por inactividad".
 - Jugadores: **Dispositivos conectados** (en el menú de la cuenta). Muestra dónde está abierta la cuenta y permite cerrar una sesión o todas las demás. Al quedar afuera (la cerró desde otro dispositivo, cambió la contraseña o el panel lo bloqueó) la pantalla de ingreso explica por qué.
 - Staff: **una sesión por persona** (configurable de 1 a 3 en Configuración → Seguridad). Si ingresa en otro dispositivo, el anterior vuelve al ingreso con el aviso "Tu sesión se cerró porque ingresaste desde otro dispositivo". En la ficha de cada persona del staff se ven sus sesiones abiertas (dispositivo, IP, desde cuándo) y se pueden cerrar una o todas; queda en la auditoría.
 - Cola: cada columna tiene su propio buscador (alias, monto, usuario, teléfono, número…) y un botón para ordenar por llegada o alfabéticamente por jugador (se recuerda en el navegador).
