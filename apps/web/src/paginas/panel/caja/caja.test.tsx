@@ -3,7 +3,8 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { EstadoCaja, EstadoRendiciones, ResumenTurno } from '../../../api/caja';
+import type { Arqueo as DatosArqueo, EstadoCaja, EstadoRendiciones, ResumenTurno } from '../../../api/caja';
+import { Arqueo } from './Arqueo';
 import { ProveedorSesionStaff } from '../../../sesion/sesion';
 import { apiFalsa, respuesta } from '../../../test/apiFalsa';
 import { Caja } from './Caja';
@@ -249,3 +250,80 @@ describe('Comprobante de turno', () => {
   });
 });
 
+
+describe('Arqueo', () => {
+  const arqueo: DatosArqueo = {
+    desde: '2026-11-30T03:00:00.000Z',
+    hasta: '2026-12-07T03:00:00.000Z',
+    saldoInicial: 50_000_000,
+    cierres: 30_000_000,
+    sinTurno: 0,
+    ajustes: -1_000_000,
+    liquidaciones: -20_000_000,
+    cantidades: { cierres: 2, sinTurno: 0, ajustes: 1, liquidaciones: 1 },
+    esperado: 59_000_000,
+    plataforma: { ticket: 110_556_200, extracciones: 89_400_000, rdoNeto: 21_156_200, ganancia: 3_316_686, ticketInformado: null, extraccionesInformadas: null },
+    diferenciaTurnos: null,
+    turnos: [],
+    turnosAbiertos: [],
+    movimientos: [],
+    guardados: [],
+  };
+  afterEach(() => vi.useRealTimers());
+
+  it('arranca en la semana pasada (lunes a domingo), calcula lo que tiene que haber y guarda lo contado', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T15:00:00-03:00')); // jueves
+    const guardado = { ...arqueo, guardados: [{ id: 'a1', desde: arqueo.desde, hasta: arqueo.hasta, saldoInicial: 50_000_000, cierres: 30_000_000, sinTurno: 0, ajustes: -1_000_000, liquidaciones: -20_000_000, esperado: 59_000_000, contado: 58_900_000, cuentas: [{ nombre: 'Banco', monto: 50_000_000 }, { nombre: 'Efectivo', monto: 8_900_000 }], diferencia: -100_000, nota: 'Falta un vuelto', creadoEn: new Date().toISOString(), creadoPor: 'Admin' }] };
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /caja/arqueo?desde=2026-11-30&hasta=2026-12-06': respuesta(200, arqueo),
+      'GET /caja/arqueo?desde=2026-12-10&hasta=2026-12-10': respuesta(200, { ...arqueo, saldoInicial: 59_000_000, cierres: 0, ajustes: 0, liquidaciones: 0, esperado: 59_000_000 }),
+      'POST /caja/arqueos': respuesta(201, guardado),
+    });
+    montar('/panel/arqueo', '/panel/arqueo', <Arqueo />);
+
+    const cuenta = await screen.findByLabelText('Cuenta del período');
+    expect(screen.getByRole('button', { name: 'Semana pasada' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(cuenta).getByText('Saldo al empezar').nextSibling).toHaveTextContent('$ 500.000');
+    expect(within(cuenta).getByText('Cierres de turno (2 turnos)').nextSibling).toHaveTextContent('+$ 300.000');
+    expect(within(cuenta).getByText('Liquidaciones (1 liquidación)').nextSibling).toHaveTextContent('−$ 200.000');
+    expect(within(cuenta).getByText('Tiene que haber').nextSibling).toHaveTextContent('$ 590.000');
+    expect(screen.getByText('RDO neto (Ticket − Extracciones)').nextSibling).toHaveTextContent('+$ 211.562');
+
+    await userEvent.type(screen.getByLabelText('Monto en Banco'), '500.000');
+    await userEvent.type(screen.getByLabelText('Monto en Efectivo'), '89.000');
+    expect(screen.getByText(/Falta \$ 1.000/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Nota'), 'Falta un vuelto');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar arqueo' }));
+    expect(await screen.findByText('Arqueo guardado.')).toBeInTheDocument();
+    expect(api.enviado('POST /caja/arqueos')).toEqual([
+      { desde: '2026-11-30', hasta: '2026-12-06', cuentas: [{ nombre: 'Banco', monto: 50_000_000 }, { nombre: 'Efectivo', monto: 8_900_000 }], nota: 'Falta un vuelto' },
+    ]);
+
+    // El guardado se ve con el ojito.
+    await userEvent.click(screen.getByRole('button', { name: /Ver detalle de el arqueo/ }));
+    const modal = screen.getByRole('dialog');
+    expect(within(modal).getByText('Efectivo').nextSibling).toHaveTextContent('$ 89.000');
+    expect(within(modal).getByText('Falta $ 1.000')).toBeInTheDocument();
+    await userEvent.click(within(modal).getByRole('button', { name: /Cerrar/ }));
+
+    // Un día suelto.
+    await userEvent.click(screen.getByRole('button', { name: 'Hoy' }));
+    expect(await screen.findByText(/jue 10\/12/)).toBeInTheDocument();
+  });
+
+  it('sin el permiso de arqueo se ve la cuenta pero no se guarda', async () => {
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo(['caja.ver'])),
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => Promise.resolve(url.includes('/caja/arqueo') ? respuesta(200, arqueo) : respuesta(200, yo(['caja.ver'])))),
+    );
+    montar('/panel/arqueo', '/panel/arqueo', <Arqueo />);
+    expect(await screen.findByLabelText('Cuenta del período')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Guardar arqueo' })).not.toBeInTheDocument();
+    expect(screen.getByText(/hace falta el permiso/)).toBeInTheDocument();
+  });
+});

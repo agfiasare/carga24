@@ -257,3 +257,46 @@ dd.total {
   font-family: var(--fuente-titulos);
   font-size: 16px;
 }
+
+/* Quitar una cuenta del arqueo. */
+.quitar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-texto-secundario);
+  cursor: pointer;
+}
+
+.quitar:hover:not(:disabled) {
+  color: var(--color-error);
+  border-color: var(--color-borde);
+}
+
+.quitar:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Cuentas del arqueo: nombre, monto y quitar. */
+.cuentas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cuenta {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.cuenta input {
+  min-width: 0;
+  width: 100%;
+}

@@ -7,12 +7,33 @@ import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { balance, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
 import { bloquearCaja, turnoAbiertoDe } from './candado.js';
-import type { DatosAjuste, DatosCierre, DatosLiquidacion, DatosRendicion } from './esquemas.js';
+import type { DatosAjuste, DatosArqueo, DatosCierre, DatosLiquidacion, DatosPeriodo, DatosRendicion } from './esquemas.js';
+import { inicioDeFecha } from '../reportes/fechas.js';
 
 type Tx = Prisma.TransactionClient;
 
 const nombreDe = (u: { nombreVisible: string | null; nombreUsuario: string | null } | null) => (u ? (u.nombreVisible ?? u.nombreUsuario ?? '') : null);
 const PERSONA = { select: { id: true, nombreVisible: true, nombreUsuario: true } } as const;
+
+type MovimientoConDatos = Prisma.MovimientoCajaGetPayload<{ include: { creadoPor: typeof PERSONA; turno: { include: { usuario: typeof PERSONA } } } }>;
+
+function presentarMovimiento(m: MovimientoConDatos) {
+  return {
+    id: m.id,
+    tipo: m.tipo,
+    monto: m.monto,
+    saldoPosterior: m.saldoPosterior,
+    nota: m.nota,
+    creadoEn: m.creadoEn,
+    creadoPor: nombreDe(m.creadoPor),
+    pedidoId: m.pedidoId,
+    turno: m.turno ? { id: m.turno.id, usuario: nombreDe(m.turno.usuario), abiertoEn: m.turno.abiertoEn, cerradoEn: m.turno.cerradoEn } : null,
+  };
+}
+
+function presentarArqueo({ creadoPor, creadoPorId: _c, ...a }: Prisma.ArqueoGetPayload<{ include: { creadoPor: typeof PERSONA } }>) {
+  return { ...a, cuentas: a.cuentas as { nombre: string; monto: number }[], creadoPor: nombreDe(creadoPor) };
+}
 
 type TurnoConPersonas = Prisma.TurnoGetPayload<{ include: { usuario: typeof PERSONA; cerradoPor: typeof PERSONA } }>;
 
@@ -213,18 +234,108 @@ export class CajaService {
       gananciaSemana: semana._sum.ganancia ?? 0,
       turnosAbiertos: await Promise.all(abiertos.map((t) => this.conBalance(t))),
       turnosSinLiquidar: await Promise.all(sinLiquidar.map((t) => this.conBalance(t))),
-      movimientos: movimientos.map((m) => ({
-        id: m.id,
-        tipo: m.tipo,
-        monto: m.monto,
-        saldoPosterior: m.saldoPosterior,
-        nota: m.nota,
-        creadoEn: m.creadoEn,
-        creadoPor: nombreDe(m.creadoPor),
-        pedidoId: m.pedidoId,
-        turno: m.turno ? { id: m.turno.id, usuario: nombreDe(m.turno.usuario), abiertoEn: m.turno.abiertoEn, cerradoEn: m.turno.cerradoEn } : null,
-      })),
+      movimientos: movimientos.map(presentarMovimiento),
     };
+  }
+
+  // ---------- Arqueo ----------
+
+  /**
+   * Lo que tendría que haber en la caja al final del período, como la planilla:
+   *   Saldo inicial + cierres de turno + pedidos sin turno ± ajustes − liquidaciones = Tenés que tener.
+   * Cuenta cada movimiento por su fecha (un turno cuenta el día que se cierra). Al lado, lo de la plataforma
+   * (Ticket, Extracciones, RDO neto) de esos mismos turnos y pedidos, para compararlo con su ticket.
+   */
+  private async calcularArqueo(tx: Pick<Tx, 'movimientoCaja' | 'turno' | 'pedido'>, periodo: DatosPeriodo) {
+    const desde = inicioDeFecha(periodo.desde);
+    const hasta = new Date(inicioDeFecha(periodo.hasta).getTime() + 24 * 3600_000);
+    const enPeriodo = { gte: desde, lt: hasta };
+    const [inicial, porTipo, movimientos, turnos, sinTurno, abiertos] = await Promise.all([
+      tx.movimientoCaja.aggregate({ where: { creadoEn: { lt: desde } }, _sum: { monto: true } }),
+      tx.movimientoCaja.groupBy({ by: ['tipo'], where: { creadoEn: enPeriodo }, _sum: { monto: true }, _count: { _all: true } }),
+      tx.movimientoCaja.findMany({ where: { creadoEn: enPeriodo }, include: { creadoPor: PERSONA, turno: { include: { usuario: PERSONA } } }, orderBy: { creadoEn: 'desc' }, take: 1000 }),
+      tx.turno.findMany({ where: { cerradoEn: enPeriodo }, include: { usuario: PERSONA, cerradoPor: PERSONA }, orderBy: { cerradoEn: 'asc' } }),
+      balance(tx, { turnoId: null, ejecutadoEn: enPeriodo }),
+      tx.turno.findMany({ where: { cerradoEn: null, abiertoEn: { lt: hasta } }, include: { usuario: PERSONA } }),
+    ]);
+    const suma = (tipo: string) => porTipo.find((g) => g.tipo === tipo)?._sum.monto ?? 0;
+    const cantidad = (tipo: string) => porTipo.find((g) => g.tipo === tipo)?._count._all ?? 0;
+    const saldoInicial = inicial._sum.monto ?? 0;
+    const caja = {
+      saldoInicial,
+      cierres: suma('cierre_turno'),
+      sinTurno: suma('pedido_sin_turno'),
+      ajustes: suma('ajuste'),
+      liquidaciones: suma('liquidacion'),
+      cantidades: { cierres: cantidad('cierre_turno'), sinTurno: cantidad('pedido_sin_turno'), ajustes: cantidad('ajuste'), liquidaciones: cantidad('liquidacion') },
+    };
+    const esperado = saldoInicial + caja.cierres + caja.sinTurno + caja.ajustes + caja.liquidaciones;
+    const deTurnos = (f: (t: (typeof turnos)[number]) => number) => turnos.reduce((n, t) => n + f(t), 0);
+    const ticket = deTurnos((t) => t.cargasNetas) + sinTurno.cargasNetas;
+    const extracciones = deTurnos((t) => t.retirosFichas) + sinTurno.retirosFichas;
+    const informados = turnos.filter((t) => t.saldoInformado !== null);
+    return {
+      desde,
+      hasta,
+      ...caja,
+      esperado,
+      plataforma: {
+        ticket,
+        extracciones,
+        rdoNeto: ticket - extracciones,
+        ganancia: deTurnos((t) => t.comision) + sinTurno.comision,
+        // Lo que copiaron del ticket de la plataforma al cerrar cada turno (solo de los turnos que lo cargaron).
+        ticketInformado: turnos.some((t) => t.ticketPlataforma !== null) ? deTurnos((t) => t.ticketPlataforma ?? 0) : null,
+        extraccionesInformadas: turnos.some((t) => t.extraccionesPlataforma !== null) ? deTurnos((t) => t.extraccionesPlataforma ?? 0) : null,
+      },
+      // Sobra/falta que anotaron al cerrar cada turno.
+      diferenciaTurnos: informados.length ? informados.reduce((n, t) => n + (t.saldoInformado! - (t.cajaAlCerrar ?? 0)), 0) : null,
+      turnos: await Promise.all(turnos.map((t) => this.conBalance(t))),
+      pedidosSinTurno: sinTurno,
+      // Turnos que siguen abiertos: su plata ya está en la cuenta pero todavía no en la caja.
+      turnosAbiertos: abiertos.map((t) => ({ id: t.id, usuario: nombreDe(t.usuario), abiertoEn: t.abiertoEn })),
+      movimientos: movimientos.map(presentarMovimiento),
+    };
+  }
+
+  async arqueo(periodo: DatosPeriodo) {
+    const [calculo, guardados] = await Promise.all([
+      this.calcularArqueo(this.prisma, periodo),
+      this.prisma.arqueo.findMany({ include: { creadoPor: PERSONA }, orderBy: { creadoEn: 'desc' }, take: 30 }),
+    ]);
+    return { ...calculo, guardados: guardados.map(presentarArqueo) };
+  }
+
+  /** Guarda lo contado contra lo que tendría que haber, congelando los números del período. */
+  async guardarArqueo(datos: DatosArqueo, actor: UsuarioAutenticado, ip?: string) {
+    const periodo = { desde: datos.desde, hasta: datos.hasta };
+    await this.prisma.$transaction(async (tx) => {
+      await bloquearCaja(tx);
+      const c = await this.calcularArqueo(tx, periodo);
+      const contado = datos.cuentas.reduce((n, cuenta) => n + cuenta.monto, 0);
+      const arqueo = await tx.arqueo.create({
+        data: {
+          desde: c.desde,
+          hasta: c.hasta,
+          saldoInicial: c.saldoInicial,
+          cierres: c.cierres,
+          sinTurno: c.sinTurno,
+          ajustes: c.ajustes,
+          liquidaciones: c.liquidaciones,
+          esperado: c.esperado,
+          contado,
+          cuentas: datos.cuentas,
+          diferencia: contado - c.esperado,
+          nota: datos.nota || null,
+          creadoPorId: actor.id,
+        },
+      });
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: 'caja.arqueo', entidad: 'arqueo', entidadId: arqueo.id, datos: { desde: datos.desde, hasta: datos.hasta, esperado: c.esperado, contado, diferencia: contado - c.esperado }, ip },
+        tx,
+      );
+    });
+    return this.arqueo(periodo);
   }
 
   /** Registra lo que se sacó de la caja (todo el saldo o una parte). */

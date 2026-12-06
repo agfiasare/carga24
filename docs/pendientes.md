@@ -32,6 +32,7 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - Unir los PR a `main`.
 - Textos legales: términos, privacidad y juego responsable.
 - ~~Control contra el ticket de Palpitos al cerrar el turno~~ (hecho: ventas de saldo y extracciones, con la diferencia).
+- Arqueo por período: hecho (Caja → Arqueo). A futuro: exportarlo a Excel.
 - Confirmar con la agencia: qué es exactamente "Dev. extracción" en la planilla, si el 3 % va siempre sobre el ticket con impuesto, si "Inicio" es el cierre anterior y si lo contado incluye efectivo y bancos.
 - Guardar el monto del bono de las promociones.
 - Avisar comprobantes repetidos.

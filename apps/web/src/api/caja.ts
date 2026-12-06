@@ -95,6 +95,51 @@ export interface EstadoRendiciones {
   historial: Rendicion[];
 }
 
+export interface CuentaContada {
+  nombre: string;
+  monto: number;
+}
+
+export interface ArqueoGuardado {
+  id: string;
+  desde: string;
+  /** Fin exclusivo: 00:00 del día siguiente al último. */
+  hasta: string;
+  saldoInicial: number;
+  cierres: number;
+  sinTurno: number;
+  ajustes: number;
+  liquidaciones: number;
+  esperado: number;
+  contado: number;
+  cuentas: CuentaContada[];
+  /** contado − esperado: + sobra, − falta. */
+  diferencia: number;
+  nota: string | null;
+  creadoEn: string;
+  creadoPor: string | null;
+}
+
+/** Lo que tendría que haber en la caja al final de un período, con su detalle (como la planilla). */
+export interface Arqueo {
+  desde: string;
+  hasta: string;
+  saldoInicial: number;
+  cierres: number;
+  sinTurno: number;
+  ajustes: number;
+  liquidaciones: number;
+  cantidades: { cierres: number; sinTurno: number; ajustes: number; liquidaciones: number };
+  esperado: number;
+  plataforma: { ticket: number; extracciones: number; rdoNeto: number; ganancia: number; ticketInformado: number | null; extraccionesInformadas: number | null };
+  /** Sobra/falta que anotaron al cerrar los turnos del período (null si nadie anotó). */
+  diferenciaTurnos: number | null;
+  turnos: Turno[];
+  turnosAbiertos: { id: string; usuario: string | null; abiertoEn: string }[];
+  movimientos: MovimientoCaja[];
+  guardados: ArqueoGuardado[];
+}
+
 export const caja = {
   turnoActual: () => api<TurnoActual>('GET', '/turnos/actual'),
   abrirTurno: () => api<TurnoActual>('POST', '/turnos'),
@@ -104,6 +149,8 @@ export const caja = {
   estado: () => api<EstadoCaja>('GET', '/caja'),
   liquidar: (datos: { monto: number; nota?: string }) => api<EstadoCaja>('POST', '/caja/liquidaciones', datos),
   ajustar: (datos: { monto: number; nota: string }) => api<EstadoCaja>('POST', '/caja/ajustes', datos),
+  arqueo: (desde: string, hasta: string) => api<Arqueo>('GET', `/caja/arqueo?desde=${desde}&hasta=${hasta}`),
+  guardarArqueo: (datos: { desde: string; hasta: string; cuentas: CuentaContada[]; nota?: string }) => api<Arqueo>('POST', '/caja/arqueos', datos),
   rendiciones: () => api<EstadoRendiciones>('GET', '/rendiciones'),
   rendir: (datos: { monto: number; nota?: string }) => api<EstadoRendiciones>('POST', '/rendiciones', datos),
 };

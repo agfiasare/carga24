@@ -188,7 +188,7 @@ Para probar cierres de turno (positivo, negativo, en cero, sin movimientos), liq
 | Borrarla (la caja vuelve a como estaba) | `./deploy/carga24.sh demo-caja borrar` |
 
 - Crea personas (`demo_carla`, `demo_martin`, `demo_sofia`, `demo_admin`) y jugadores (`demo_juan`, `demo_maria`, `demo_lucas`, `demo_nuevo`) que **no pueden ingresar**, y recorre los escenarios con los mismos servicios que el panel: los números salen de la configuración actual (comisión, impuesto, montos).
-- Se mira desde el panel con tu usuario: **Caja**, **Rendiciones**, **Reportes** y el comprobante de cada turno.
+- Se mira desde el panel con tu usuario: **Caja**, **Arqueo**, **Rendiciones**, **Reportes** y el comprobante de cada turno.
 - Es para el entorno de prueba: mientras esté cargada, la caja incluye la demo. Borrala antes de operar de verdad. La auditoría guarda el registro de la demo (no se puede borrar).
 
 ### Versiones

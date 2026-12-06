@@ -1,5 +1,6 @@
 import { formatearPesos } from '@carga24/shared';
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { caja, type EstadoCaja, type MovimientoCaja, type Turno } from '../../../api/caja';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
@@ -78,42 +79,10 @@ export function Caja() {
 
           <section className={panel.tarjeta} aria-labelledby="titulo-movimientos">
             <h2 id="titulo-movimientos">Movimientos de la caja</h2>
-            {datos.movimientos.length === 0 ? (
-              <p className={panel.vacio}>Todavía no hay movimientos.</p>
-            ) : (
-              <div className={panel.envoltorioTabla}>
-                <table className={panel.tabla}>
-                  <thead>
-                    <tr>
-                      <th scope="col">Fecha</th>
-                      <th scope="col">Tipo</th>
-                      <th scope="col">Detalle</th>
-                      <th scope="col">Quién</th>
-                      <th scope="col" className={reportes.numero}>Monto</th>
-                      <th scope="col" className={reportes.numero}>Saldo</th>
-                      <ColumnaVer />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {datos.movimientos.map((m) => (
-                      <tr key={m.id}>
-                        <td>{momento(m.creadoEn)}</td>
-                        <td>
-                          <span className={`${clases.insignia} ${clases[m.tipo] ?? ''}`}>{TIPOS[m.tipo]}</span>
-                        </td>
-                        <td>{detalleMovimiento(m)}</td>
-                        <td>{m.creadoPor ?? '—'}</td>
-                        <td className={`${reportes.numero} ${signo(m.monto) ?? ''}`}>{formatearConSigno(m.monto)}</td>
-                        <td className={reportes.numero}>
-                          <strong>{formatearPesos(m.saldoPosterior)}</strong>
-                        </td>
-                        <td>{m.tipo === 'cierre_turno' && m.turno ? <BotonVer que={detalleMovimiento(m)} a={`/panel/turnos/${m.turno.id}`} /> : null}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <p className={panel.explicacion}>
+              Los últimos 50. Para ver un período (un día, una semana) y controlarlo contra lo que hay en las cuentas, usá el <Link to="/panel/arqueo">Arqueo</Link>.
+            </p>
+            <TablaMovimientos movimientos={datos.movimientos} vacio="Todavía no hay movimientos." />
           </section>
         </>
       ) : null}
@@ -124,8 +93,47 @@ export function Caja() {
   );
 }
 
-export function TablaTurnos({ turnos }: { turnos: Turno[] }) {
-  if (turnos.length === 0) return <p className={panel.vacio}>No hay turnos cerrados sin liquidar.</p>;
+/** Movimientos de la caja con el saldo después de cada uno; el ojito abre el turno de un cierre. */
+export function TablaMovimientos({ movimientos, vacio }: { movimientos: MovimientoCaja[]; vacio: string }) {
+  if (movimientos.length === 0) return <p className={panel.vacio}>{vacio}</p>;
+  return (
+    <div className={panel.envoltorioTabla}>
+      <table className={panel.tabla}>
+        <thead>
+          <tr>
+            <th scope="col">Fecha</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Detalle</th>
+            <th scope="col">Quién</th>
+            <th scope="col" className={reportes.numero}>Monto</th>
+            <th scope="col" className={reportes.numero}>Saldo</th>
+            <ColumnaVer />
+          </tr>
+        </thead>
+        <tbody>
+          {movimientos.map((m) => (
+            <tr key={m.id}>
+              <td>{momento(m.creadoEn)}</td>
+              <td>
+                <span className={`${clases.insignia} ${clases[m.tipo] ?? ''}`}>{TIPOS[m.tipo]}</span>
+              </td>
+              <td>{detalleMovimiento(m)}</td>
+              <td>{m.creadoPor ?? '—'}</td>
+              <td className={`${reportes.numero} ${signo(m.monto) ?? ''}`}>{formatearConSigno(m.monto)}</td>
+              <td className={reportes.numero}>
+                <strong>{formatearPesos(m.saldoPosterior)}</strong>
+              </td>
+              <td>{m.tipo === 'cierre_turno' && m.turno ? <BotonVer que={detalleMovimiento(m)} a={`/panel/turnos/${m.turno.id}`} /> : null}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function TablaTurnos({ turnos, vacio = 'No hay turnos cerrados sin liquidar.' }: { turnos: Turno[]; vacio?: string }) {
+  if (turnos.length === 0) return <p className={panel.vacio}>{vacio}</p>;
   const total = turnos.reduce((suma, t) => suma + t.resultado, 0);
   return (
     <div className={panel.envoltorioTabla}>

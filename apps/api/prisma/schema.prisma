@@ -127,6 +127,7 @@ model Usuario {
   turnosCerrados   Turno[]          @relation("TurnosCerradosPor")
   movimientosCaja  MovimientoCaja[]
   rendiciones      Rendicion[]
+  arqueos          Arqueo[]
   usuariosEnPlataformas UsuarioEnPlataforma[]
 
   @@index([tipo])
@@ -514,6 +515,38 @@ model Rendicion {
 
   @@index([creadoEn])
   @@map("rendiciones")
+}
+
+/// Arqueo: lo que tendría que haber en la caja al final de un período contra lo que se contó (bancos + efectivo).
+/// Los montos quedan congelados al guardarlo.
+model Arqueo {
+  id            String   @id @default(uuid())
+  /// Inicio del período (00:00 de Argentina del primer día).
+  desde         DateTime
+  /// Fin del período, exclusivo (00:00 del día siguiente al último).
+  hasta         DateTime
+  /// Saldo de la caja al empezar el período.
+  saldoInicial  Int      @map("saldo_inicial")
+  /// Suma de los movimientos del período, por tipo (con signo).
+  cierres       Int
+  sinTurno      Int      @map("sin_turno")
+  ajustes       Int
+  liquidaciones Int
+  /// saldoInicial + cierres + sinTurno + ajustes + liquidaciones.
+  esperado      Int
+  /// Lo contado, en total y por cuenta: [{ nombre, monto }].
+  contado       Int
+  cuentas       Json
+  /// contado − esperado: + sobra, − falta.
+  diferencia    Int
+  nota          String?
+  creadoPorId   String   @map("creado_por_id")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+
+  creadoPor Usuario @relation(fields: [creadoPorId], references: [id])
+
+  @@index([creadoEn])
+  @@map("arqueos")
 }
 
 /// Usuario del jugador en cada plataforma (opcional): lo usa la operadora para cargar o retirar.

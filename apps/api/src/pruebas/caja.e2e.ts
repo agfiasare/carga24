@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
+import { fechaArgentina } from '../reportes/fechas.js';
 import { abrirTurno, agente, CONTRASENA_ADMIN, crearAppDePrueba, primerIngresoStaff, type Agente } from './app-de-prueba.js';
 
 const API = '/api/v1';
@@ -178,6 +179,49 @@ describe('Turnos, caja y rendiciones', () => {
       expect(body.movimientos[0]).toMatchObject({ tipo: 'pedido_sin_turno', monto: 1_050_000, pedidoId: id, nota: `Carga #${id} sin turno`, creadoPor: 'Admin' });
       const pedido = await prisma.pedido.findUniqueOrThrow({ where: { id } });
       expect(pedido.turnoId).toBeNull();
+    });
+  });
+
+  describe('arqueo', () => {
+    it('calcula lo que tendría que haber en el período y guarda lo contado con la sobra o la falta', async () => {
+      const hoy = fechaArgentina(new Date());
+      const ayer = fechaArgentina(new Date(Date.now() - 24 * 3600_000));
+      await sofi.get(`${API}/caja/arqueo?desde=${hoy}&hasta=${hoy}`).expect(403);
+      await admin.get(`${API}/caja/arqueo?desde=${hoy}&hasta=${ayer}`).expect(400);
+      await admin.get(`${API}/caja/arqueo?desde=hoy&hasta=${hoy}`).expect(400);
+
+      // Saldo inicial + cierres de turno + sin turno ± ajustes − liquidaciones = lo que tendría que haber (= el saldo de la caja).
+      const { body } = await laura.get(`${API}/caja/arqueo?desde=${hoy}&hasta=${hoy}`).expect(200);
+      const saldo = (await admin.get(`${API}/caja`).expect(200)).body.saldo;
+      expect(body).toMatchObject({
+        saldoInicial: 0,
+        cierres: 3_270_000,
+        sinTurno: 1_050_000,
+        ajustes: -50_000,
+        liquidaciones: -2_000_000,
+        esperado: saldo,
+        cantidades: { cierres: 3, sinTurno: 1, ajustes: 1, liquidaciones: 1 },
+        // Lo de la plataforma: Ticket y Extracciones de los turnos cerrados y de lo operado sin turno.
+        plataforma: { ticket: 4_400_000, extracciones: 300_000, rdoNeto: 4_100_000, ticketInformado: 3_000_000, extraccionesInformadas: 300_000 },
+        diferenciaTurnos: 0,
+        guardados: [],
+      });
+      expect(saldo).toBe(2_270_000);
+      expect(body.turnos).toHaveLength(3);
+      expect(body.movimientos).toHaveLength(6);
+
+      // Un período anterior no tiene movimientos.
+      const vacio = (await admin.get(`${API}/caja/arqueo?desde=${ayer}&hasta=${ayer}`).expect(200)).body;
+      expect(vacio).toMatchObject({ saldoInicial: 0, esperado: 0, turnos: [], movimientos: [] });
+
+      // Guardar pide caja.arqueo; queda congelado con lo contado por cuenta.
+      const datos = { desde: hoy, hasta: hoy, cuentas: [{ nombre: 'Banco Nación', monto: 2_000_000 }, { nombre: 'Efectivo', monto: 260_000 }], nota: 'Falta un retiro sin anotar' };
+      await laura.post(`${API}/caja/arqueos`).send(datos).expect(403);
+      await admin.post(`${API}/caja/arqueos`).send({ ...datos, cuentas: [] }).expect(400);
+      const guardado = (await admin.post(`${API}/caja/arqueos`).send(datos).expect(201)).body;
+      expect(guardado.guardados[0]).toMatchObject({ esperado: 2_270_000, contado: 2_260_000, diferencia: -10_000, cuentas: datos.cuentas, nota: datos.nota, creadoPor: 'Admin' });
+      const auditoria = await prisma.auditoria.findFirstOrThrow({ where: { accion: 'caja.arqueo' } });
+      expect(auditoria.datos).toMatchObject({ esperado: 2_270_000, contado: 2_260_000, diferencia: -10_000 });
     });
   });
 

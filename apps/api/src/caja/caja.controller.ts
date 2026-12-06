@@ -1,11 +1,24 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { SoloStaff } from '../auth/acceso.decorator.js';
 import { RequiereAlgunPermiso, RequierePermisos } from '../auth/permisos.decorator.js';
 import { Usuario } from '../auth/usuario.decorator.js';
 import type { Peticion, UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import { Validar } from '../comun/validacion.js';
 import { CajaService } from './caja.service.js';
-import { esquemaAjuste, esquemaCierre, esquemaLiquidacion, esquemaRendicion, type DatosAjuste, type DatosCierre, type DatosLiquidacion, type DatosRendicion } from './esquemas.js';
+import {
+  esquemaAjuste,
+  esquemaArqueo,
+  esquemaCierre,
+  esquemaLiquidacion,
+  esquemaPeriodo,
+  esquemaRendicion,
+  type DatosAjuste,
+  type DatosArqueo,
+  type DatosCierre,
+  type DatosLiquidacion,
+  type DatosPeriodo,
+  type DatosRendicion,
+} from './esquemas.js';
 
 /** Turnos (cualquiera del staff), caja y rendiciones (según permisos). */
 @SoloStaff()
@@ -61,6 +74,19 @@ export class CajaController {
   @RequierePermisos('caja.ajustar')
   ajustar(@Body(new Validar(esquemaAjuste)) datos: DatosAjuste, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
     return this.caja.ajustar(datos, actor, peticion.ip);
+  }
+
+  /** Lo que tendría que haber en la caja al final de un período (días de Argentina, inclusive), con su detalle. */
+  @Get('caja/arqueo')
+  @RequierePermisos('caja.ver')
+  arqueo(@Query(new Validar(esquemaPeriodo)) periodo: DatosPeriodo) {
+    return this.caja.arqueo(periodo);
+  }
+
+  @Post('caja/arqueos')
+  @RequierePermisos('caja.arqueo')
+  guardarArqueo(@Body(new Validar(esquemaArqueo)) datos: DatosArqueo, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
+    return this.caja.guardarArqueo(datos, actor, peticion.ip);
   }
 
   @Get('rendiciones')

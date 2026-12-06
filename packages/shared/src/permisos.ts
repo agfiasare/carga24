@@ -35,6 +35,7 @@ export const PERMISOS = {
   'caja.ver': { grupo: 'Caja y turnos', descripcion: 'Ver la caja, los turnos y las rendiciones' },
   'caja.liquidar': { grupo: 'Caja y turnos', descripcion: 'Registrar liquidaciones de la caja' },
   'caja.ajustar': { grupo: 'Caja y turnos', descripcion: 'Cargar ajustes en la caja' },
+  'caja.arqueo': { grupo: 'Caja y turnos', descripcion: 'Guardar arqueos (lo contado en bancos y efectivo contra lo que tendría que haber)' },
   'rendiciones.registrar': { grupo: 'Caja y turnos', descripcion: 'Registrar rendiciones' },
   // Contenido y promociones
   'novedades.publicar': { grupo: 'Contenido y promociones', descripcion: 'Publicar novedades' },
