@@ -1,5 +1,6 @@
 {
   "name": "carga24",
+  "version": "0.8.0",
   "private": true,
   "description": "Carga24: pedidos de carga y retiro de saldo, portal del jugador y panel del staff.",
   "workspaces": [
@@ -21,7 +22,10 @@
     "test": "npm run test --workspaces --if-present",
     "test:e2e": "npm run test:e2e -w @carga24/api",
     "db:generate": "npm run prisma:generate -w @carga24/api",
-    "db:migrate": "npm run prisma:migrate -w @carga24/api"
+    "db:migrate": "npm run prisma:migrate -w @carga24/api",
+    "version:parche": "node scripts/version.mjs parche",
+    "version:menor": "node scripts/version.mjs menor",
+    "version:mayor": "node scripts/version.mjs mayor"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

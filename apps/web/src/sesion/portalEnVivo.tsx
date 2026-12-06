@@ -28,6 +28,11 @@ export function ProveedorPortalEnVivo({ children }: { children: ReactNode }) {
       setVersion((v) => v + 1);
       actualizarAvisos();
     });
+    // La sesión se cerró desde otro lado: se corta el canal y la próxima consulta lleva al ingreso con el motivo.
+    fuente.addEventListener('sesion_cerrada', () => {
+      fuente.close();
+      void portal.avisos().catch(() => undefined);
+    });
     return () => fuente.close();
   }, [actualizarAvisos]);
 

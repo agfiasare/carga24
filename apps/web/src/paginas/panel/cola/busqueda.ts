@@ -29,6 +29,7 @@ export function textoBuscable(p: Pedido): string {
     p.canal === 'manual' ? 'whatsapp manual' : 'web',
     p.jugador?.nombreUsuario,
     p.jugador?.usuarioPlataforma,
+    p.usuarioEnPlataforma,
     p.telefono,
     p.jugador?.telefono,
     formatearTelefono(p.jugador?.telefono ?? p.telefono),

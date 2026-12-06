@@ -1,0 +1,39 @@
+# Pendientes antes de producción
+
+Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medida que surgen.
+
+## Ideas anotadas
+
+### 1. Versiones de la app — hecho en 0.8.0
+- ~~Numerar versiones, etiquetas en git, CHANGELOG y mostrar la versión~~ (ver `deploy/README.md`, "Versiones").
+- Falta: publicar en producción solo desde `main` y desde versiones etiquetadas; las ramas de trabajo, solo en prueba (cuando separemos los entornos).
+- Opcional: aviso de "Novedades" para el staff después de una actualización.
+
+### 2. Apps para Android e iOS
+- **Primer paso (barato):** que el portal se pueda instalar como app (PWA): ícono en la pantalla de inicio, pantalla completa y avisos.
+- **Play Store:** la PWA se puede publicar como app de Android (Trusted Web Activity) sin rehacer nada.
+- **App Store:** hace falta envolverla como app nativa (Capacitor).
+- **Ojo con las políticas:** Google y Apple tratan como "juego con dinero real" todo lo relacionado con casinos. Piden licencia del regulador, restringen a países habilitados y revisan mucho. Antes de invertir, confirmar si el cliente tiene licencia y si la app entra en esas reglas.
+
+### 3. Seguridad
+- Correr una revisión de seguridad del código (hay una herramienta de revisión automática disponible) y buscar herramientas o skills específicas.
+- Revisar: límites de intentos, encabezados de seguridad, permisos de cada ruta, subida de archivos, dependencias con vulnerabilidades y backups cifrados.
+
+### 4. Sesiones
+- Hoy: la sesión del jugador dura 7 días y la del staff 12 horas, desde que se inicia.
+- **Staff — hecho:** 1 sesión por persona (configurable de 1 a 3 en Configuración → Seguridad). Si ingresa en otro dispositivo se cierra la más vieja y esa pantalla avisa por qué. El admin ve y cierra las sesiones desde la ficha de cada persona (queda en la auditoría como `staff.cerrar_sesiones`). Bloquear o resetear contraseña/2FA también las cierra con aviso. La cola en vivo se corta sola cuando la sesión se cierra.
+- **Jugadores — hecho:** se permiten varias sesiones (celular y compu). En el menú de la cuenta, "Dispositivos conectados" muestra dónde está abierta y deja cerrar una o "Cerrar las demás"; esa pantalla avisa "Cerraste esta sesión desde otro de tus dispositivos". Cambiar la contraseña cierra las demás con aviso; si el panel lo bloquea o le resetea la contraseña, ve "Cerramos tu sesión por seguridad…".
+- **Cierre por inactividad — hecho:** staff 30 minutos y jugadores sin límite por defecto, configurable en Configuración → Seguridad. Cuenta como uso tocar, escribir o scrollear (no los pedidos que entran solos a la cola). Un minuto antes aparece "¿Seguís ahí?".
+
+## Ya anotados antes
+- Volver a `DOS_FACTORES=si`.
+- Backups fuera del servidor (Cloudflare R2), monitoreo (UptimeRobot) y cerrar el SSH.
+- Separar el entorno de prueba del de producción.
+- Unir los PR a `main`.
+- Textos legales: términos, privacidad y juego responsable.
+- ~~Control contra el ticket de Palpitos al cerrar el turno~~ (hecho: ventas de saldo y extracciones, con la diferencia).
+- Confirmar con la agencia: qué es exactamente "Dev. extracción" en la planilla, si el 3 % va siempre sobre el ticket con impuesto, si "Inicio" es el cierre anterior y si lo contado incluye efectivo y bancos.
+- Guardar el monto del bono de las promociones.
+- Avisar comprobantes repetidos.
+- Liquidación de comisiones a operadoras (definir reglas con el cliente).
+- Avisos por WhatsApp (API oficial).

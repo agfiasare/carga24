@@ -17,3 +17,4 @@ export * from './organismos/TarjetaPedido/TarjetaPedido';
 export * from './plantillas/PlantillaJugador/PlantillaJugador';
 export * from './moleculas/CuponPromo/CuponPromo';
 export * from './atomos/LogoCargando/LogoCargando';
+export * from './atomos/BotonVer/BotonVer';

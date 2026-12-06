@@ -1,10 +1,11 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router';
 import { CambiarContrasena } from './paginas/jugador/CambiarContrasena';
-import { Landing } from './paginas/Landing';
+import { Landing } from './paginas/landing/Landing';
 import { Ingresar } from './paginas/jugador/Ingresar';
 import { Avisos } from './paginas/jugador/portal/Avisos';
 import { Cargar } from './paginas/jugador/portal/Cargar';
 import { Cuentas } from './paginas/jugador/portal/Cuentas';
+import { Dispositivos } from './paginas/jugador/portal/Dispositivos';
 import { Historial } from './paginas/jugador/portal/Historial';
 import { Inicio } from './paginas/jugador/portal/Inicio';
 import { Novedades } from './paginas/jugador/portal/Novedades';
@@ -12,6 +13,11 @@ import { PedidoDetalle } from './paginas/jugador/portal/PedidoDetalle';
 import { Retirar } from './paginas/jugador/portal/Retirar';
 import { Registro } from './paginas/jugador/Registro';
 import { IngresoPanel } from './paginas/panel/IngresoPanel';
+import { Caja } from './paginas/panel/caja/Caja';
+import { CerrarTurno } from './paginas/panel/caja/CerrarTurno';
+import { ComprobanteTurno } from './paginas/panel/caja/ComprobanteTurno';
+import { Rendiciones } from './paginas/panel/caja/Rendiciones';
+import { ProveedorTurno } from './paginas/panel/caja/turno';
 import { Cola } from './paginas/panel/cola/Cola';
 import { InicioPanel } from './paginas/panel/InicioPanel';
 import { JugadorDetalle } from './paginas/panel/JugadorDetalle';
@@ -27,6 +33,7 @@ import { Perfiles } from './paginas/panel/Perfiles';
 import { Staff } from './paginas/panel/Staff';
 import { StaffDetalle } from './paginas/panel/StaffDetalle';
 import { IndicadorPeticiones } from './sesion/IndicadorPeticiones';
+import { AvisoVersionNueva } from './pwa/AvisoVersionNueva';
 import { ProveedorPortalEnVivo } from './sesion/portalEnVivo';
 import { ProveedorSesionJugador, ProveedorSesionStaff, RutaJugador, RutaStaff } from './sesion/sesion';
 
@@ -64,6 +71,7 @@ function RutasJugador() {
             <Route path="/cuentas" element={<Cuentas />} />
             <Route path="/novedades" element={<Novedades />} />
             <Route path="/avisos" element={<Avisos />} />
+            <Route path="/dispositivos" element={<Dispositivos />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -78,21 +86,33 @@ function RutasPanel() {
       <Routes>
         <Route path="/panel/ingresar" element={<IngresoPanel />} />
         <Route element={<RutaStaff />}>
-          <Route path="/panel" element={<InicioPanel />} />
-          <Route path="/panel/cola" element={<Cola />} />
-          <Route path="/panel/jugadores" element={<Jugadores />} />
-          <Route path="/panel/jugadores/:id" element={<JugadorDetalle />} />
-          <Route path="/panel/staff" element={<Staff />} />
-          <Route path="/panel/staff/:id" element={<StaffDetalle />} />
-          <Route path="/panel/perfiles" element={<Perfiles />} />
-          <Route path="/panel/perfiles/nuevo" element={<PerfilEditor />} />
-          <Route path="/panel/perfiles/:id" element={<PerfilEditor />} />
-          <Route path="/panel/novedades" element={<NovedadesPanel />} />
-          <Route path="/panel/reportes" element={<Reportes />} />
-          <Route path="/panel/promociones" element={<Promociones />} />
-          <Route path="/panel/configuracion" element={<Configuracion />} />
-          <Route path="/panel/auditoria" element={<Auditoria />} />
-          <Route path="/panel/mi-cuenta" element={<MiCuenta />} />
+          <Route
+            element={
+              <ProveedorTurno>
+                <Outlet />
+              </ProveedorTurno>
+            }
+          >
+            <Route path="/panel" element={<InicioPanel />} />
+            <Route path="/panel/cola" element={<Cola />} />
+            <Route path="/panel/turnos/:id" element={<CerrarTurno />} />
+            <Route path="/panel/turnos/:id/comprobante" element={<ComprobanteTurno />} />
+            <Route path="/panel/caja" element={<Caja />} />
+            <Route path="/panel/rendiciones" element={<Rendiciones />} />
+            <Route path="/panel/jugadores" element={<Jugadores />} />
+            <Route path="/panel/jugadores/:id" element={<JugadorDetalle />} />
+            <Route path="/panel/staff" element={<Staff />} />
+            <Route path="/panel/staff/:id" element={<StaffDetalle />} />
+            <Route path="/panel/perfiles" element={<Perfiles />} />
+            <Route path="/panel/perfiles/nuevo" element={<PerfilEditor />} />
+            <Route path="/panel/perfiles/:id" element={<PerfilEditor />} />
+            <Route path="/panel/novedades" element={<NovedadesPanel />} />
+            <Route path="/panel/reportes" element={<Reportes />} />
+            <Route path="/panel/promociones" element={<Promociones />} />
+            <Route path="/panel/configuracion" element={<Configuracion />} />
+            <Route path="/panel/auditoria" element={<Auditoria />} />
+            <Route path="/panel/mi-cuenta" element={<MiCuenta />} />
+          </Route>
         </Route>
         <Route path="*" element={<Navigate to="/panel" replace />} />
       </Routes>
@@ -105,6 +125,7 @@ export function App() {
     <BrowserRouter>
       {usarPanel() ? <RutasPanel /> : <RutasJugador />}
       <IndicadorPeticiones />
+      <AvisoVersionNueva />
     </BrowserRouter>
   );
 }

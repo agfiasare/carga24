@@ -1,0 +1,253 @@
+/**
+ * Datos de demostración para probar cierres de turno, caja y rendiciones.
+ *
+ *   node dist/demo-caja.js cargar   Crea personas y jugadores "demo_" y recorre los escenarios.
+ *   node dist/demo-caja.js borrar   Borra todo lo que creó la demo (la caja vuelve a como estaba).
+ *                                   La auditoría se conserva: la base no permite borrarla.
+ *
+ * En el servidor: ./deploy/carga24.sh demo-caja cargar (o borrar).
+ *
+ * No escribe en la base "a mano": usa los mismos servicios que el panel (abrir turno, tomar,
+ * verificar, acreditar o pagar, cerrar, liquidar, ajustar, rendir), así que los números que se
+ * ven son los del cálculo real con la configuración actual (comisión, impuesto, montos).
+ * Pensado para un entorno de prueba: si se usa la caja de verdad entre "cargar" y "borrar",
+ * los saldos posteriores de esos movimientos quedan corridos.
+ */
+import 'dotenv/config';
+import { randomBytes } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+import { NestFactory } from '@nestjs/core';
+import { formatearPesos, type Permiso } from '@carga24/shared';
+import { AppModule } from './app.module.js';
+import type { UsuarioAutenticado } from './auth/usuario-autenticado.js';
+import { saldoCaja } from './caja/balance.js';
+import { CajaService } from './caja/caja.service.js';
+import { ConfiguracionService } from './configuracion/configuracion.service.js';
+import { PedidosService } from './pedidos/pedidos.service.js';
+import { PrismaService } from './prisma/prisma.service.js';
+
+const PREFIJO = 'demo_';
+const pesos = (p: number) => p * 100;
+
+const STAFF = [
+  { usuario: 'demo_carla', nombre: 'Carla (demo)', perfil: 'Operador' },
+  { usuario: 'demo_martin', nombre: 'Martín (demo)', perfil: 'Operador' },
+  { usuario: 'demo_sofia', nombre: 'Sofía (demo)', perfil: 'Operador' },
+  { usuario: 'demo_admin', nombre: 'Admin (demo)', perfil: 'Admin' },
+] as const;
+const JUGADORES = [
+  { usuario: 'demo_juan', telefono: '5491100000101' },
+  { usuario: 'demo_maria', telefono: '5491100000102' },
+  { usuario: 'demo_lucas', telefono: '5491100000103' },
+  // Nunca cargó: sus retiros pagan la comisión de retiro (si está configurada).
+  { usuario: 'demo_nuevo', telefono: '5491100000104' },
+] as const;
+
+type NombreStaff = (typeof STAFF)[number]['usuario'];
+type NombreJugador = (typeof JUGADORES)[number]['usuario'];
+
+async function main(): Promise<void> {
+  const orden = process.argv[2];
+  if (orden !== 'cargar' && orden !== 'borrar') {
+    console.error('Uso: node dist/demo-caja.js cargar | borrar');
+    process.exit(1);
+  }
+  const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error', 'warn'] });
+  try {
+    const prisma = app.get(PrismaService);
+    if (orden === 'borrar') await borrar(prisma);
+    else await cargar(prisma, app.get(PedidosService), app.get(CajaService), app.get(ConfiguracionService));
+  } finally {
+    await app.close();
+  }
+}
+
+// ---------- Borrar ----------
+
+export async function borrar(prisma: PrismaService): Promise<void> {
+  const usuarios = await prisma.usuario.findMany({ where: { nombreUsuario: { startsWith: PREFIJO } }, select: { id: true } });
+  if (usuarios.length === 0) {
+    console.log('No hay datos de demo para borrar.');
+    return;
+  }
+  const ids = usuarios.map((u) => u.id);
+  const antes = await saldoCaja(prisma);
+  await prisma.$transaction(async (tx) => {
+    const pedidos = (await tx.pedido.findMany({ where: { jugadorId: { in: ids } }, select: { id: true } })).map((p) => p.id);
+    const turnos = (await tx.turno.findMany({ where: { usuarioId: { in: ids } }, select: { id: true } })).map((t) => t.id);
+    await tx.movimientoCaja.deleteMany({ where: { OR: [{ creadoPorId: { in: ids } }, { turnoId: { in: turnos } }, { pedidoId: { in: pedidos } }] } });
+    await tx.rendicion.deleteMany({ where: { creadoPorId: { in: ids } } });
+    // Pedidos de jugadores reales que una persona demo haya tocado: no hay, la demo solo opera los suyos.
+    await tx.pedido.deleteMany({ where: { id: { in: pedidos } } });
+    await tx.turno.deleteMany({ where: { id: { in: turnos } } });
+    // La auditoría no se toca (la base no deja borrarla): queda el registro de que se corrió la demo.
+    await tx.sesion.deleteMany({ where: { usuarioId: { in: ids } } });
+    await tx.ajustePermiso.deleteMany({ where: { usuarioId: { in: ids } } });
+    await tx.cuentaBancaria.deleteMany({ where: { usuarioId: { in: ids } } });
+    await tx.usuario.deleteMany({ where: { id: { in: ids } } });
+  });
+  console.log(`Datos de demo borrados. Caja: ${formatearPesos(antes)} → ${formatearPesos(await saldoCaja(prisma))}`);
+}
+
+// ---------- Cargar ----------
+
+export interface PasoDemo {
+  paso: string;
+  /** Resultado del turno, si el paso es un cierre. */
+  resultado?: number;
+  /** Saldo de la caja después del paso. */
+  caja: number;
+}
+
+export async function cargar(prisma: PrismaService, pedidos: PedidosService, caja: CajaService, configuracion: ConfiguracionService): Promise<PasoDemo[]> {
+  if (await prisma.usuario.count({ where: { nombreUsuario: { startsWith: PREFIJO } } })) {
+    throw new Error('Ya hay datos de demo. Borralos primero: node dist/demo-caja.js borrar');
+  }
+  const plataforma = await prisma.plataforma.findFirst({ where: { activa: true }, orderBy: { nombre: 'asc' } });
+  if (!plataforma) throw new Error('No hay ninguna plataforma activa');
+  const { montos } = await configuracion.parametrosPedidos();
+  // Los montos de los escenarios se ajustan a los límites configurados.
+  const carga = (p: number) => Math.min(Math.max(pesos(p), montos.cargaMinima), montos.cargaMaxima);
+  const retiro = (p: number) => Math.max(pesos(p), montos.retiroMinimo);
+
+  // Personas y jugadores. No pueden ingresar: contraseña al azar, sin hash válido.
+  const staff = {} as Record<NombreStaff, UsuarioAutenticado>;
+  for (const s of STAFF) {
+    const perfil = await prisma.perfil.findUniqueOrThrow({ where: { nombre: s.perfil }, include: { permisos: true } });
+    const u = await prisma.usuario.create({
+      data: { tipo: 'staff', nombreUsuario: s.usuario, nombreVisible: s.nombre, perfilId: perfil.id, contrasenaHash: `demo-sin-ingreso-${randomBytes(8).toString('hex')}` },
+    });
+    staff[s.usuario] = { id: u.id, tipo: 'staff', permisos: new Set(perfil.permisos.map((p) => p.permiso as Permiso)), sesionId: 'demo', nivel: 'completa', debeCambiarContrasena: false };
+  }
+  const jugador = {} as Record<NombreJugador, string>;
+  for (const j of JUGADORES) {
+    const u = await prisma.usuario.create({
+      data: { tipo: 'jugador', nombreUsuario: j.usuario, telefono: j.telefono, usuarioPlataforma: `${j.usuario}_casino`, contrasenaHash: `demo-sin-ingreso-${randomBytes(8).toString('hex')}` },
+    });
+    jugador[j.usuario] = u.id;
+  }
+  const { demo_carla: carla, demo_martin: martin, demo_sofia: sofia, demo_admin: admin } = staff;
+
+  // ---- Ayudas ----
+  const pasos: PasoDemo[] = [];
+  const anotar = async (paso: string, detalle: string, resultado?: number) => {
+    const saldo = await saldoCaja(prisma);
+    pasos.push({ paso, caja: saldo, ...(resultado !== undefined ? { resultado } : {}) });
+    console.log(`• ${paso}: ${detalle}  →  caja ${formatearPesos(saldo)}`);
+  };
+
+  async function nuevo(quien: UsuarioAutenticado, tipo: 'carga' | 'retiro', a: NombreJugador, monto: number) {
+    const p = await pedidos.crear({ tipo, jugadorId: jugador[a], plataformaId: plataforma!.id, monto, medioPago: 'efectivo' }, quien);
+    return p.id;
+  }
+  /** Tomar, verificar (y aprobar si hace falta) y acreditar o pagar. Devuelve el pedido. */
+  async function completar(quien: UsuarioAutenticado, tipo: 'carga' | 'retiro', a: NombreJugador, monto: number) {
+    const id = await nuevo(quien, tipo, a, monto);
+    await pedidos.accionar(id, 'tomar', quien);
+    const verificado = await pedidos.accionar(id, 'verificar', quien);
+    if (verificado.estado === 'espera_aprobacion') await pedidos.accionar(id, 'aprobar', admin);
+    await pedidos.accionar(id, tipo === 'carga' ? 'acreditar' : 'pagar', quien);
+    return prisma.pedido.findUniqueOrThrow({ where: { id } });
+  }
+  async function turnoDe(quien: UsuarioAutenticado) {
+    const { turno } = await caja.abrir(quien);
+    return turno!.id;
+  }
+  async function cerrar(id: string, quien: UsuarioAutenticado, diferencia: number | null, nota: string) {
+    const previo = await caja.resumen(id, quien);
+    const informado = diferencia === null ? undefined : (previo.cajaAlCerrar ?? 0) + diferencia;
+    return caja.cerrar(id, { ...(informado !== undefined ? { saldoInformado: informado } : {}), nota }, quien);
+  }
+
+  console.log(`Plataforma: ${plataforma.nombre}. Caja al empezar: ${formatearPesos(await saldoCaja(prisma))}\n`);
+
+  // 1. Turno POSITIVO: entra más de lo que sale. El saldo informado coincide.
+  let t = await turnoDe(carla);
+  await completar(carla, 'carga', 'demo_juan', carga(50_000));
+  await completar(carla, 'carga', 'demo_maria', carga(120_000));
+  await completar(carla, 'carga', 'demo_lucas', carga(30_000));
+  await completar(carla, 'retiro', 'demo_juan', retiro(40_000));
+  const rechazada = await nuevo(carla, 'carga', 'demo_maria', carga(15_000));
+  await pedidos.accionar(rechazada, 'tomar', carla);
+  await pedidos.accionar(rechazada, 'rechazar', carla, { motivo: 'monto_no_coincide' });
+  let r = await cerrar(t, carla, 0, 'Turno de la mañana. Todo en orden.');
+  await anotar('1. Carla cierra con resultado POSITIVO', `resultado ${formatearPesos(r.resultado)}, informado coincide; 1 carga rechazada (no cuenta)`, r.resultado);
+
+  // 2. Liquidación de todo lo que hay: la caja queda en CERO.
+  const saldo = await saldoCaja(prisma);
+  if (saldo > 0) {
+    await caja.liquidar({ monto: saldo, nota: 'Transferencia al dueño (demo)' }, admin);
+    await anotar('2. El admin liquida toda la caja', `se retiran ${formatearPesos(saldo)}: la caja queda en cero`);
+  }
+
+  // 3. Turno NEGATIVO: se pagan más premios de lo que entra. Faltan $5.000 al contar.
+  t = await turnoDe(martin);
+  await completar(martin, 'carga', 'demo_lucas', carga(20_000));
+  await completar(martin, 'retiro', 'demo_maria', retiro(150_000));
+  await completar(martin, 'retiro', 'demo_juan', retiro(60_000));
+  const conComision = await completar(martin, 'retiro', 'demo_nuevo', retiro(30_000));
+  r = await cerrar(t, martin, -pesos(5_000), 'Faltan $5.000 en la cuenta: lo reviso mañana.');
+  await anotar(
+    '3. Martín cierra con resultado NEGATIVO',
+    `resultado ${formatearPesos(r.resultado)}, informado con −$5.000 de diferencia; retiro de demo_nuevo con comisión ${formatearPesos(conComision.ganancia)}`,
+    r.resultado,
+  );
+
+  // 4. Aporte para cubrir la caja negativa: vuelve a cero.
+  const negativo = await saldoCaja(prisma);
+  if (negativo < 0) {
+    await caja.ajustar({ monto: -negativo, nota: 'Aporte del dueño para cubrir premios (demo)' }, admin);
+    await anotar('4. El admin hace un ajuste (aporte)', `entran ${formatearPesos(-negativo)}: la caja vuelve a cero`);
+  }
+
+  // 5. Turno en CERO: el premio pagado es exactamente lo que entró.
+  t = await turnoDe(sofia);
+  const entra = await completar(sofia, 'carga', 'demo_juan', carga(70_000));
+  await completar(sofia, 'retiro', 'demo_maria', entra.montoPagado ?? entra.monto);
+  r = await cerrar(t, sofia, null, 'Entró lo mismo que salió.');
+  await anotar('5. Sofía cierra con resultado CERO', `resultado ${formatearPesos(r.resultado)}: entró ${formatearPesos(entra.montoPagado ?? entra.monto)} y se pagó lo mismo; sin saldo informado`, r.resultado);
+
+  // 6. Turno SIN MOVIMIENTOS.
+  t = await turnoDe(carla);
+  r = await cerrar(t, carla, 0, 'No entró ningún pedido.');
+  await anotar('6. Carla cierra un turno SIN MOVIMIENTOS', `resultado ${formatearPesos(r.resultado)}`, r.resultado);
+
+  // 7. El admin acredita sin turno (permiso de turno opcional): va directo a la caja.
+  const sinTurno = await completar(admin, 'carga', 'demo_lucas', carga(25_000));
+  await anotar('7. El admin acredita una carga SIN TURNO', `pedido #${sinTurno.id}: movimiento "pedido sin turno" de ${formatearPesos(sinTurno.montoPagado ?? sinTurno.monto)}`);
+
+  // 8. Turno positivo que deja un pedido tomado sin terminar: al cerrar, vuelve a pendientes.
+  t = await turnoDe(martin);
+  await completar(martin, 'carga', 'demo_maria', carga(80_000));
+  const colgado = await nuevo(martin, 'carga', 'demo_lucas', carga(15_000));
+  await pedidos.accionar(colgado, 'tomar', martin);
+  r = await cerrar(t, martin, pesos(2_000), 'Sobran $2.000: un jugador transfirió de más.');
+  await anotar('8. Martín cierra POSITIVO y deja un pedido tomado', `resultado ${formatearPesos(r.resultado)}, sobran $2.000; el pedido #${colgado} vuelve a pendientes`, r.resultado);
+
+  // 9. Rendición a la plataforma por menos de lo que correspondía: la diferencia pasa a la siguiente.
+  const { pendiente } = await caja.rendiciones();
+  if (pendiente.correspondia > 0) {
+    const rendido = Math.max(pendiente.correspondia - pesos(10_000), 0);
+    await caja.rendir({ monto: rendido, nota: 'Rendición parcial (demo)' }, admin);
+    await anotar('9. El admin rinde a la plataforma', `correspondía ${formatearPesos(pendiente.correspondia)}, rinde ${formatearPesos(rendido)}: ${formatearPesos(pendiente.correspondia - rendido)} pasan a la siguiente`);
+  }
+
+  // 10. Un turno que queda ABIERTO, para ver el balance en vivo.
+  await turnoDe(sofia);
+  await completar(sofia, 'carga', 'demo_juan', carga(10_000));
+  await completar(sofia, 'retiro', 'demo_lucas', retiro(35_000));
+  await nuevo(sofia, 'carga', 'demo_maria', carga(12_000));
+  await anotar('10. Sofía deja su turno ABIERTO', 'una carga y un retiro hechos (va en negativo) y una carga pendiente en la cola');
+
+  console.log('\nListo. Miralo en el panel: Caja (turnos, movimientos), Rendiciones, Reportes y la ficha de cada demo_.');
+  console.log('Para borrar todo: node dist/demo-caja.js borrar');
+  return pasos;
+}
+
+// Solo corre al ejecutarlo como script (las pruebas importan cargar y borrar).
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

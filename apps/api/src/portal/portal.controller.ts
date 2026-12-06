@@ -10,6 +10,7 @@ import {
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -20,14 +21,21 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { COMPROBANTE_TAMANO_MAXIMO } from '@carga24/shared';
 import type { Response } from 'express';
-import { filter, interval, map, merge, type Observable } from 'rxjs';
+import { filter, map, merge, takeWhile, type Observable } from 'rxjs';
 import { z } from 'zod';
 import { SoloJugador } from '../auth/acceso.decorator.js';
+import { SesionesService } from '../auth/sesiones.service.js';
 import { Usuario } from '../auth/usuario.decorator.js';
 import type { Peticion, UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import { Validar } from '../comun/validacion.js';
 import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PortalService, type DatosCuenta, type DatosPedidoWeb } from './portal.service.js';
+
+const esquemaUsuariosPlataformas = z.object({
+  usuarios: z
+    .array(z.object({ plataformaId: z.uuid('Plataforma inválida'), usuario: z.string().trim().max(60, 'El usuario es muy largo') }))
+    .max(50),
+});
 
 const esquemaCuenta = z.object({
   cbuCvu: z
@@ -70,11 +78,23 @@ export class PortalController {
   constructor(
     private readonly portal: PortalService,
     private readonly eventos: EventosPedidos,
+    private readonly sesiones: SesionesService,
   ) {}
 
   @Get('parametros')
-  parametros() {
-    return this.portal.parametros();
+  parametros(@Usuario() usuario: UsuarioAutenticado) {
+    return this.portal.parametros(usuario.id);
+  }
+
+  /** Usuario del jugador en cada plataforma activa (opcional: lo usa la operadora). */
+  @Get('plataformas')
+  plataformas(@Usuario() jugador: UsuarioAutenticado) {
+    return this.portal.usuariosEnPlataformas(jugador.id);
+  }
+
+  @Put('plataformas')
+  guardarPlataformas(@Usuario() jugador: UsuarioAutenticado, @Body(new Validar(esquemaUsuariosPlataformas)) datos: z.infer<typeof esquemaUsuariosPlataformas>, @Req() peticion: Peticion) {
+    return this.portal.guardarUsuariosEnPlataformas(jugador, datos.usuarios, peticion.ip);
   }
 
   @Get('cuentas')
@@ -117,7 +137,8 @@ export class PortalController {
       filter((e) => e.jugadorId === jugador.id),
       map((e): MessageEvent => ({ type: 'pedido.actualizado', data: { pedidoId: e.pedidoId, estado: e.estado } })),
     );
-    return merge(propios, interval(25_000).pipe(map((): MessageEvent => ({ type: 'latido', data: {} }))));
+    // Si la sesión se cierra desde otro lado (otro dispositivo, cambio de contraseña), se avisa y se corta el canal.
+    return merge(propios, this.sesiones.latido(jugador.sesionId)).pipe(takeWhile((e) => e.type !== 'sesion_cerrada', true));
   }
 
   @Get('pedidos/:id')

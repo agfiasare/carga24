@@ -44,7 +44,7 @@ export function PedidoDetalle() {
                   <dd>{formatearPesos(pedido.montoPagado)}</dd>
                   <dt>Comisión</dt>
                   <dd>{formatearPesos(pedido.comision)}</dd>
-                  <dt>Se acredita</dt>
+                  <dt>Se carga en tu usuario</dt>
                   <dd>{formatearPesos(pedido.monto)}</dd>
                 </>
               ) : (

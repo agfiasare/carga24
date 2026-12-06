@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { agente, CONTRASENA_ADMIN, crearAppDePrueba, primerIngresoStaff, type Agente } from './app-de-prueba.js';
+import { abrirTurno, agente, CONTRASENA_ADMIN, crearAppDePrueba, primerIngresoStaff, type Agente } from './app-de-prueba.js';
 
 const API = '/api/v1';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32, 2)]);
@@ -25,11 +25,13 @@ describe('Portal del jugador', () => {
     ({ app, prisma } = await crearAppDePrueba());
     const admin = agente(app);
     await primerIngresoStaff(admin, 'admin', CONTRASENA_ADMIN, 'admin-nueva-segura');
+    await abrirTurno(admin);
     const perfiles = Object.fromEntries((await prisma.perfil.findMany()).map((p) => [p.nombre, p.id]));
     const alta = async (usuario: string, perfil: string) => {
       const { body } = await admin.post(`${API}/staff`).send({ nombreUsuario: usuario, nombreVisible: usuario, perfilId: perfiles[perfil] }).expect(201);
       const cliente = agente(app);
       await primerIngresoStaff(cliente, usuario, body.contrasenaTemporal, `${usuario}-clave-propia`);
+      await abrirTurno(cliente);
       return cliente;
     };
     operador = await alta('laura', 'Operador');
@@ -128,6 +130,22 @@ describe('Portal del jugador', () => {
       const inactiva = await ana.post(`${API}/yo/pedidos`).field('tipo', 'carga').field('monto', '500000').field('cuentaId', cuentaId).field('plataformaId', otra.id).expect(400);
       expect(inactiva.body.mensaje).toBe('Esa plataforma no está disponible');
     });
+
+    it('guarda su usuario en cada plataforma y la operadora lo ve en el pedido', async () => {
+      const otra = await prisma.plataforma.create({ data: { nombre: 'Casino Tres' } });
+      const antes = (await ana.get(`${API}/yo/plataformas`).expect(200)).body;
+      expect(antes).toContainEqual({ plataformaId: otra.id, plataforma: 'Casino Tres', usuario: null });
+      const { body } = await ana.put(`${API}/yo/plataformas`).send({ usuarios: [{ plataformaId: otra.id, usuario: 'ana_tres' }] }).expect(200);
+      expect(body).toContainEqual({ plataformaId: otra.id, plataforma: 'Casino Tres', usuario: 'ana_tres' });
+      const pedido = (await ana.post(`${API}/yo/pedidos`).field('tipo', 'carga').field('monto', '500000').field('cuentaId', cuentaId).field('plataformaId', otra.id).expect(201)).body;
+      const visto = (await operador.get(`${API}/pedidos/${pedido.id}`).expect(200)).body;
+      expect(visto.usuarioEnPlataforma).toBe('ana_tres');
+      await operador.post(`${API}/pedidos/${pedido.id}/rechazar`).send({ motivo: 'otro' }).expect(200);
+      // Vacío lo borra.
+      const borrado = (await ana.put(`${API}/yo/plataformas`).send({ usuarios: [{ plataformaId: otra.id, usuario: '' }] }).expect(200)).body;
+      expect(borrado).toContainEqual({ plataformaId: otra.id, plataforma: 'Casino Tres', usuario: null });
+      await prisma.plataforma.update({ where: { id: otra.id }, data: { activa: false } });
+    });
   });
 
   describe('carga desde una cuenta ya verificada', () => {
@@ -151,9 +169,9 @@ describe('Portal del jugador', () => {
 
     it('filtra el historial', async () => {
       const todos = (await ana.get(`${API}/yo/pedidos`).expect(200)).body;
-      expect(todos.total).toBe(4);
+      expect(todos.total).toBe(5);
       expect((await ana.get(`${API}/yo/pedidos?tipo=retiro`)).body.pedidos.map((p: { tipo: string }) => p.tipo)).toEqual(['retiro']);
-      expect((await ana.get(`${API}/yo/pedidos?estado=cerrados`)).body.total).toBe(4);
+      expect((await ana.get(`${API}/yo/pedidos?estado=cerrados`)).body.total).toBe(5);
       expect((await ana.get(`${API}/yo/pedidos?estado=en_curso`)).body.total).toBe(0);
       expect((await otro.get(`${API}/yo/pedidos`)).body.total).toBe(0);
     });

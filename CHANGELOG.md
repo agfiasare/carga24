@@ -1,0 +1,73 @@
+# Registro de cambios
+
+Qué trae cada versión de Carga24. Una sola versión para toda la app (web, API y paquete compartido), con el formato **mayor.menor.parche**:
+
+- **parche** (0.8.1): arreglos, sin funciones nuevas.
+- **menor** (0.9.0): funciones nuevas.
+- **mayor** (1.0.0): cambios que rompen algo o un hito (la salida a producción será la 1.0.0).
+
+Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los cambios en "Sin publicar" y correr `npm run version:parche` (o `version:menor`, `version:mayor`). Ver `deploy/README.md`, sección "Versiones".
+
+## Sin publicar
+
+- **Cálculo como la planilla de la agencia**: el monto de una carga es el **Ticket** (lo que se carga en la plataforma, con el impuesto ley 27.346 incluido) y el porcentaje se calcula sobre el ticket. Ejemplo con 3 %: ticket $ 1.000.000 → el jugador transfiere $ 1.030.000 y la ganancia es $ 30.000. En modo descuento, de lo que transfiere se descuenta el porcentaje y el resto es el ticket.
+- **Cierre de turno con los renglones de la planilla**: Inicio, Ticket, Porcentaje, Saldo Cte, Extracciones, Dev. extracción y Saldo cierre; lo contado muestra **Sobra** o **Falta**; RDO neto (Ticket − Extracciones). El comprobante imprimible usa los mismos renglones.
+- **Control contra el ticket de la plataforma** al cerrar: se copian las ventas de saldo virtual y las extracciones del ticket de Palpitos y se ve la diferencia renglón por renglón. Queda guardado en el turno y en el comprobante.
+- **Ojito para ver el detalle** en cada fila (jugadores, staff, perfiles, pedidos, turnos, movimientos de la caja, reportes): el nombre o el número dejan de ser enlaces. En el celular el ojito queda siempre a la vista.
+- Los montos con centavos se muestran con dos decimales ($ 9.756,10).
+- Reportes en el celular: los filtros ya no se salen de la pantalla.
+
+- **Cierre por inactividad** configurable en Configuración → Seguridad (staff: 30 minutos por defecto; jugadores: sin límite). Un minuto antes aparece "¿Seguís ahí?" y, si nadie responde, la pantalla vuelve al ingreso con el aviso "Tu sesión se cerró por inactividad".
+- Jugadores: **Dispositivos conectados** (en el menú de la cuenta). Muestra dónde está abierta la cuenta y permite cerrar una sesión o todas las demás. Al quedar afuera (la cerró desde otro dispositivo, cambió la contraseña o el panel lo bloqueó) la pantalla de ingreso explica por qué.
+- Staff: **una sesión por persona** (configurable de 1 a 3 en Configuración → Seguridad). Si ingresa en otro dispositivo, el anterior vuelve al ingreso con el aviso "Tu sesión se cerró porque ingresaste desde otro dispositivo". En la ficha de cada persona del staff se ven sus sesiones abiertas (dispositivo, IP, desde cuándo) y se pueden cerrar una o todas; queda en la auditoría.
+- Cola: cada columna tiene su propio buscador (alias, monto, usuario, teléfono, número…) y un botón para ordenar por llegada o alfabéticamente por jugador (se recuerda en el navegador).
+- Datos de prueba de la caja: `./deploy/carga24.sh demo-caja cargar` (y `borrar`) recorre cierres positivo, negativo, en cero y sin movimientos, liquidación, ajuste, pedido sin turno, rendición parcial y un turno abierto.
+
+## [0.8.0] - 2026-12-05
+
+- La web es una **app instalable** (PWA): ícono en la pantalla de inicio, pantalla completa y aviso "Hay una versión nueva" para actualizar.
+- Landing: franja "Instalá la app" al final y barra flotante que acompaña el scroll.
+- Al cargar, el comprobante se ve destacado (obligatorio u opcional) y se puede agregar otra cuenta en la misma pantalla.
+- Usuarios del jugador en cada plataforma: paso opcional en el registro y sección en Cuentas; el operador los ve en el pedido.
+- Detalle del pedido para el operador más claro, con botones para copiar.
+- **Versiones**: número de versión y commit al pie de la landing, en el menú del panel y en el menú de cuenta del jugador; `GET /api/v1/version`.
+
+## [0.7.0] - 2026-11-28
+
+- **Turnos**: iniciar y cerrar turno desde la barra superior del panel (con reloj). Sin turno no se operan pedidos, salvo quien tenga el permiso de turno opcional.
+- **Cierre de turno** con comprobante tipo ticket, imprimible, y la tabla de movimientos al lado.
+- **Caja**: saldo, liquidaciones y ajustes. **Rendiciones** en fichas con arrastre.
+- Impuesto de la plataforma en el cálculo de la ganancia y comisión de retiro para quienes nunca cargaron.
+- Pedidos en la ficha del jugador; rechazados en los reportes; desgloses plegables.
+- Panel con estilo consola y menú lateral que se encoge a solo íconos.
+- Configuración en pestañas, con los botones de guardar a la derecha.
+- `DOS_FACTORES=no` para ingresar al panel sin código (solo pruebas).
+
+## [0.6.0] - 2026-11-25
+
+- Despliegue en el VPS: Docker Compose, Caddy con HTTPS, backups diarios, scripts del servidor y prueba de la infraestructura en CI.
+- Vista de escritorio del jugador, menú de cuenta y elección de plataforma.
+- Búsqueda instantánea en la cola.
+- Logo como animación de carga y logo dorado metálico.
+- Dominio nuevo `carga24.bet`, con el anterior redirigiendo.
+
+## [0.5.0] - 2026-11-20
+
+- Promociones con cupón, vigencia y lugares donde se muestran.
+- Landing en React. Comprobante opcional desde cuentas ya verificadas.
+
+## [0.4.0] - 2026-11-20
+
+- Reportes con exportación a Excel, configuración del negocio y auditoría.
+
+## [0.3.0] - 2026-11-20
+
+- Portal del jugador: cuentas bancarias, avisos y novedades.
+
+## [0.2.0] - 2026-11-20
+
+- Pedidos de carga y retiro, cola del panel en vivo y comprobantes.
+
+## [0.1.0] - 2026-11-20
+
+- Base del proyecto: registro e ingreso de jugadores, ingreso del staff con 2FA, usuarios, perfiles y permisos.

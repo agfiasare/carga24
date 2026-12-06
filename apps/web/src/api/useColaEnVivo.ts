@@ -30,6 +30,11 @@ export function useColaEnVivo(alAvisar: (aviso: AvisoCola) => void, alReconectar
     };
     fuente.addEventListener('pedido.creado', escuchar);
     fuente.addEventListener('pedido.actualizado', escuchar);
+    // La sesión se cerró desde otro lado: se corta y se recarga, y esa recarga lleva al ingreso con el motivo.
+    fuente.addEventListener('sesion_cerrada', () => {
+      fuente.close();
+      reconectar.current?.();
+    });
     // Si se cortó y volvió, puede haberse perdido algo: se recarga todo.
     fuente.addEventListener('error', () => {
       caida = true;

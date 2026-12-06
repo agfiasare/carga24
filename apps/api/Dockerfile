@@ -21,6 +21,9 @@ RUN npm run build -w @carga24/shared \
 FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production
+# Commit que informa GET /api/v1/version (lo pasa deploy/carga24.sh).
+ARG COMMIT=
+ENV COMMIT=$COMMIT
 COPY --from=build /app /app
 WORKDIR /app/apps/api
 # Carpeta de comprobantes (volumen): el volumen hereda este dueño al crearse.

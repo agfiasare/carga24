@@ -8,6 +8,7 @@ import { usePortalEnVivo } from '../../../sesion/portalEnVivo';
 import { useSesionJugador } from '../../../sesion/sesion';
 import { explicarEstado, FilaPedido, PaginaJugador, PasosPedido } from './comun';
 import clases from './portal.module.css';
+import { InstalarApp } from '../../../pwa/InstalarApp';
 
 export function Inicio() {
   const { usuario } = useSesionJugador();
@@ -22,6 +23,7 @@ export function Inicio() {
     <PaginaJugador titulo={`Hola${usuario?.nombreUsuario ? `, ${usuario.nombreUsuario}` : ''}`}>
       <div className={clases.inicio}>
         <div className={clases.principal}>
+          <InstalarApp />
           {enCurso ? (
             <Link to={`/pedidos/${enCurso.id}`} className={`${clases.tarjeta} ${clases.destacada}`} style={{ textDecoration: 'none', color: 'inherit' }}>
               <span className={clases.secundario}>

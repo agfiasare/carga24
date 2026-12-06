@@ -65,4 +65,10 @@ describe('Ingresar (jugador)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }));
     expect(await screen.findByText('Cambiar contraseña')).toBeInTheDocument();
   });
+
+  it('si cerró la sesión desde otro dispositivo, lo explica', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(respuesta(401, { mensaje: 'Cerraste esta sesión desde otro de tus dispositivos.', codigo: 'sesion_cerrada' })));
+    montar();
+    expect(await screen.findByText('Cerraste esta sesión desde otro de tus dispositivos.')).toBeInTheDocument();
+  });
 });

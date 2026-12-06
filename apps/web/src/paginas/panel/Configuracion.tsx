@@ -1,6 +1,7 @@
 import { calcularCarga, formatearPesos } from '@carga24/shared';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { administracion, type Configuracion as Config, type Plataforma } from '../../api/administracion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
@@ -16,21 +17,44 @@ const leerPorcentaje = (texto: string): number | null => {
   return texto.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) : null;
 };
 
+type Seccion = 'comisiones' | 'montos' | 'atencion' | 'seguridad' | 'plataformas';
+
+const SECCIONES: { clave: Seccion; texto: string; permiso: 'configuracion.editar' | 'plataformas.gestionar' }[] = [
+  { clave: 'comisiones', texto: 'Comisiones', permiso: 'configuracion.editar' },
+  { clave: 'montos', texto: 'Montos y cuentas', permiso: 'configuracion.editar' },
+  { clave: 'atencion', texto: 'Pagos y atención', permiso: 'configuracion.editar' },
+  { clave: 'seguridad', texto: 'Seguridad', permiso: 'configuracion.editar' },
+  { clave: 'plataformas', texto: 'Plataformas', permiso: 'plataformas.gestionar' },
+];
+
+/** Configuración en submenús; la sección elegida queda en la dirección (?seccion=…). */
 export function Configuracion() {
   const { tiene } = usePermisos();
   const { datos, error, setDatos } = useConsulta(administracion.configuracion, []);
+  const [parametros, setParametros] = useSearchParams();
+  const visibles = SECCIONES.filter((s) => tiene(s.permiso));
+  const seccion = (visibles.find((s) => s.clave === parametros.get('seccion')) ?? visibles[0])?.clave;
   return (
     <PaginaPanel titulo="Configuración" requiere={['configuracion.editar', 'plataformas.gestionar']}>
+      <nav className={clases.pestanas} aria-label="Secciones de la configuración">
+        {visibles.map((s) => (
+          <button key={s.clave} type="button" className={clases.pestana} aria-current={s.clave === seccion ? 'page' : undefined} onClick={() => setParametros({ seccion: s.clave }, { replace: true })}>
+            {s.texto}
+          </button>
+        ))}
+      </nav>
       {error ? <Aviso tipo="error">{error.message}</Aviso> : null}
-      {datos && tiene('configuracion.editar') ? <Formulario config={datos} alGuardar={setDatos} /> : null}
-      {tiene('plataformas.gestionar') ? <Plataformas /> : null}
+      {/* El formulario queda montado entre pestañas: lo escrito no se pierde al cambiar. */}
+      {datos && tiene('configuracion.editar') ? <Formulario config={datos} alGuardar={setDatos} seccion={seccion} /> : null}
+      {seccion === 'plataformas' ? <Plataformas /> : null}
     </PaginaPanel>
   );
 }
 
-function Formulario({ config, alGuardar }: { config: Config; alGuardar: (c: Config) => void }) {
+function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar: (c: Config) => void; seccion: Seccion | undefined }) {
   const [modo, setModo] = useState(config.comision.modo);
   const [pct, setPct] = useState(porcentaje(config.comision.porcentajePb));
+  const [impuesto, setImpuesto] = useState(porcentaje(config.comision.impuestoPb ?? 0));
   const [montos, setMontos] = useState({
     cargaMinima: pesos(config.montos.cargaMinima),
     cargaMaxima: pesos(config.montos.cargaMaxima),
@@ -38,29 +62,41 @@ function Formulario({ config, alGuardar }: { config: Config; alGuardar: (c: Conf
     retiroConAprobacionDesde: pesos(config.montos.retiroConAprobacionDesde),
   });
   const [pendientes, setPendientes] = useState(String(config.cuentasPendientesMaximas));
+  const [retiroPct, setRetiroPct] = useState(porcentaje(config.retiro?.comisionPb ?? 0));
+  const [retiroDias, setRetiroDias] = useState(String(config.retiro?.diasSinCarga ?? 0));
   const [pago, setPago] = useState(config.pago);
   const [horario, setHorario] = useState(config.horario);
   const [whatsapp, setWhatsapp] = useState(config.whatsapp ?? '');
+  const [sesionesStaff, setSesionesStaff] = useState(String(config.seguridad?.sesionesStaff ?? 1));
+  // Por defecto (igual que la API): staff 30 minutos, jugadores sin límite.
+  const [inactividadStaff, setInactividadStaff] = useState(String(config.seguridad?.inactividadStaff ?? 30));
+  const [inactividadJugador, setInactividadJugador] = useState(String(config.seguridad?.inactividadJugador ?? 0));
   const [confirmar, setConfirmar] = useState(false);
   const [guardado, setGuardado] = useState(false);
   const guardar = useAccion(administracion.guardarConfiguracion);
 
   const pb = leerPorcentaje(pct);
+  const impuestoPb = leerPorcentaje(impuesto);
+  const retiroPb = leerPorcentaje(retiroPct);
+  const diasSinCarga = Number(retiroDias);
+  const diasInvalidos = !Number.isInteger(diasSinCarga) || diasSinCarga < 0 || diasSinCarga > 365;
   const montosLeidos = Object.fromEntries(Object.entries(montos).map(([k, v]) => [k, leerPesos(v)])) as Record<keyof typeof montos, number | null>;
   const cantidadPendientes = Number(pendientes);
-  const invalido = pb === null || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
-  const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo;
-  const ejemplo = pb !== null ? calcularCarga(1_000_000, pb, modo) : null;
+  const invalido = pb === null || impuestoPb === null || retiroPb === null || diasInvalidos || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
+  const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo || impuestoPb !== (config.comision.impuestoPb ?? 0);
+  const ejemplo = pb !== null && impuestoPb !== null ? calcularCarga(1_000_000, pb, modo, impuestoPb) : null;
 
   async function enviar() {
     if (invalido) return;
     const resultado = await guardar.ejecutar({
-      comision: { modo, porcentajePb: pb! },
+      comision: { modo, porcentajePb: pb!, impuestoPb: impuestoPb! },
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
+      retiro: { comisionPb: retiroPb!, diasSinCarga },
       pago,
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
+      seguridad: { sesionesStaff: Number(sesionesStaff), inactividadStaff: Number(inactividadStaff), inactividadJugador: Number(inactividadJugador) },
     });
     setConfirmar(false);
     if (resultado) {
@@ -88,10 +124,12 @@ function Formulario({ config, alGuardar }: { config: Config; alGuardar: (c: Conf
   );
 
   return (
-    <form className={clases.pila} onSubmit={alEnviar} noValidate>
+    <form className={clases.pila} onSubmit={alEnviar} noValidate hidden={seccion === 'plataformas'}>
       {guardar.error ? <Aviso tipo="error">{guardar.error.message}</Aviso> : null}
       {guardado ? <Aviso tipo="ok">Configuración guardada. Los pedidos nuevos ya usan estos valores.</Aviso> : null}
 
+      {seccion === 'comisiones' ? (
+        <>
       <section className={clases.tarjeta} aria-labelledby="t-comision">
         <h2 id="t-comision">Comisión a jugadores</h2>
         <p className={clases.explicacion}>Cambiarla no modifica los pedidos ya creados: cada uno guarda la comisión con la que se calculó.</p>
@@ -99,22 +137,56 @@ function Formulario({ config, alGuardar }: { config: Config; alGuardar: (c: Conf
           <SelectorFormulario
             etiqueta="Modo"
             opciones={[
-              { valor: 'recargo', texto: 'Recargo: el jugador paga el monto + la comisión' },
-              { valor: 'descuento', texto: 'Descuento: se le acredita el monto − la comisión' },
+              { valor: 'recargo', texto: 'Recargo: el jugador paga el ticket + el porcentaje' },
+              { valor: 'descuento', texto: 'Descuento: el porcentaje sale de lo que transfiere' },
             ]}
             value={modo}
             onChange={(e) => setModo(e.target.value as Config['comision']['modo'])}
           />
           <CampoFormulario etiqueta="Porcentaje" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} error={pb === null ? 'Entre 0 y 50' : undefined} />
+          <CampoFormulario
+            etiqueta="Impuesto de la plataforma (%)"
+            ayuda="El que retiene la plataforma (ley 27.346: 2,5). Ya está incluido en el ticket: no cambia la ganancia, solo cuántas fichas le quedan al jugador."
+            inputMode="decimal"
+            value={impuesto}
+            onChange={(e) => setImpuesto(e.target.value)}
+            error={impuestoPb === null ? 'Entre 0 y 50' : undefined}
+          />
         </div>
         {ejemplo ? (
           <p className={clases.explicacion}>
-            Ejemplo con {formatearPesos(1_000_000)}: transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, se acreditan <strong>{formatearPesos(ejemplo.acreditado)}</strong>, ganancia{' '}
-            {formatearPesos(ejemplo.ganancia)}.
+            Ejemplo con {formatearPesos(1_000_000)}: ticket <strong>{formatearPesos(ejemplo.ticket)}</strong>, transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, porcentaje
+            (ganancia) <strong>{formatearPesos(ejemplo.ganancia)}</strong>
+            {ejemplo.impuesto > 0 ? `; se acreditan ${formatearPesos(ejemplo.acreditado)} en fichas + ${formatearPesos(ejemplo.impuesto)} de impuesto` : ''}. Como la planilla de caja: el porcentaje va sobre el ticket.
           </p>
         ) : null}
       </section>
 
+      <section className={clases.tarjeta} aria-labelledby="t-retiro">
+        <h2 id="t-retiro">Comisión de retiro</h2>
+        <p className={clases.explicacion}>Se cobra a quien pide un retiro sin haber cargado con ustedes y se descuenta de lo que se le transfiere. Con 0 % no se cobra.</p>
+        <div className={clases.dosCampos}>
+          <CampoFormulario etiqueta="Porcentaje de retiro" inputMode="decimal" value={retiroPct} onChange={(e) => setRetiroPct(e.target.value)} error={retiroPb === null ? 'Entre 0 y 50' : undefined} />
+          <CampoFormulario
+            etiqueta="Sin cargas en los últimos (días)"
+            ayuda="0 = solo si nunca cargó con ustedes."
+            inputMode="numeric"
+            value={retiroDias}
+            onChange={(e) => setRetiroDias(e.target.value)}
+            error={diasInvalidos ? 'Entre 0 y 365' : undefined}
+          />
+        </div>
+        {retiroPb ? (
+          <p className={clases.explicacion}>
+            Ejemplo: pide {formatearPesos(1_000_000)}, se le transfieren <strong>{formatearPesos(1_000_000 - Math.round((1_000_000 * retiroPb) / 10_000))}</strong>.
+          </p>
+        ) : null}
+      </section>
+
+        </>
+      ) : null}
+
+      {seccion === 'montos' ? (
       <section className={clases.tarjeta} aria-labelledby="t-montos">
         <h2 id="t-montos">Montos (en pesos)</h2>
         <div className={clases.dosCampos}>
@@ -132,6 +204,9 @@ function Formulario({ config, alGuardar }: { config: Config; alGuardar: (c: Conf
         </div>
       </section>
 
+      ) : null}
+
+      {seccion === 'atencion' ? (
       <section className={clases.tarjeta} aria-labelledby="t-pago">
         <h2 id="t-pago">Datos para transferir y atención</h2>
         <p className={clases.explicacion}>Los ve el jugador al pedir una carga y en la landing.</p>
@@ -152,20 +227,72 @@ function Formulario({ config, alGuardar }: { config: Config; alGuardar: (c: Conf
         </div>
       </section>
 
-      <div className={clases.barra}>
-        <Boton type="submit" tamano="lg" cargando={guardar.cargando} disabled={invalido}>
-          Guardar configuración
-        </Boton>
+      ) : null}
+
+      {seccion === 'seguridad' ? (
+        <section className={clases.tarjeta} aria-labelledby="t-seguridad">
+          <h2 id="t-seguridad">Sesiones del staff</h2>
+          <p className={clases.explicacion}>
+            Cuántos dispositivos puede tener abiertos a la vez cada persona del staff. Si ingresa en uno más, se cierra el más viejo y esa pantalla
+            avisa por qué. Con 1, una cuenta no se puede compartir sin que se note: el turno, la caja y la auditoría quedan a nombre de quien
+            realmente opera.
+          </p>
+          <div className={clases.dosCampos}>
+            <SelectorFormulario
+              etiqueta="Sesiones simultáneas por persona"
+              value={sesionesStaff}
+              onChange={(e) => setSesionesStaff(e.target.value)}
+              opciones={[
+                { valor: '1', texto: '1 (recomendado)' },
+                { valor: '2', texto: '2 (por ejemplo, compu y celular)' },
+                { valor: '3', texto: '3' },
+              ]}
+              ayuda="Rige desde el próximo ingreso de cada persona. Las sesiones de cada uno se ven y se cierran desde su ficha en Staff."
+            />
+          </div>
+          <h2 id="t-inactividad">Cierre por inactividad</h2>
+          <p className={clases.explicacion}>
+            Si nadie usa la pantalla (tocar, escribir o scrollear) durante ese tiempo, la sesión se cierra y hay que volver a ingresar. Un minuto
+            antes aparece el aviso “¿Seguís ahí?”. Los pedidos que entran solos a la cola no cuentan como uso: una cola abierta sin nadie
+            mirándola también se cierra.
+          </p>
+          <div className={clases.dosCampos}>
+            <SelectorFormulario
+              etiqueta="Staff"
+              value={inactividadStaff}
+              onChange={(e) => setInactividadStaff(e.target.value)}
+              opciones={opcionesInactividad(inactividadStaff, [15, 30, 60, 120, 240])}
+              ayuda="Recomendado: 30 minutos."
+            />
+            <SelectorFormulario
+              etiqueta="Jugadores"
+              value={inactividadJugador}
+              onChange={(e) => setInactividadJugador(e.target.value)}
+              opciones={opcionesInactividad(inactividadJugador, [30, 60, 240, 1440])}
+              ayuda="Su sesión dura 7 días como máximo. Sin límite es lo más cómodo para ellos."
+            />
+          </div>
+        </section>
+      ) : null}
+
+      <div className={clases.acciones}>
         {config.actualizadoEn ? (
           <span className={clases.total}>
             Último cambio: {formatearFecha(config.actualizadoEn)} {formatearHora(config.actualizadoEn)}
           </span>
         ) : null}
+        <Boton type="submit" tamano="lg" cargando={guardar.cargando} disabled={invalido}>
+          Guardar configuración
+        </Boton>
       </div>
       {confirmar ? (
         <ModalConfirmacion titulo="¿Cambiás la comisión?" textoConfirmar="Sí, cambiar" cargando={guardar.cargando} alConfirmar={() => void enviar()} alCerrar={() => setConfirmar(false)}>
           <p>
-            Pasa de {porcentaje(config.comision.porcentajePb)} % ({config.comision.modo}) a <strong>{pct} % ({modo})</strong>. Aplica a los pedidos nuevos desde ahora; los anteriores no cambian.
+            Pasa de {porcentaje(config.comision.porcentajePb)} % ({config.comision.modo}, impuesto {porcentaje(config.comision.impuestoPb ?? 0)} %) a{' '}
+            <strong>
+              {pct} % ({modo}, impuesto {impuesto} %)
+            </strong>
+            . Aplica a los pedidos nuevos desde ahora; los anteriores no cambian.
           </p>
         </ModalConfirmacion>
       ) : null}
@@ -227,4 +354,11 @@ function Plataformas() {
       ) : null}
     </section>
   );
+}
+
+/** Opciones de minutos sin uso ("Sin límite" = 0). Si lo guardado no está en la lista, se agrega. */
+function opcionesInactividad(actual: string, minutos: number[]) {
+  const valores = [...new Set([0, ...minutos, Number(actual)])].sort((a, b) => a - b);
+  const texto = (m: number) => (m === 0 ? 'Sin límite' : m < 60 ? `${m} minutos` : m % 60 === 0 ? (m === 60 ? '1 hora' : m === 1440 ? '1 día' : `${m / 60} horas`) : `${m} minutos`);
+  return valores.map((m) => ({ valor: String(m), texto: texto(m) }));
 }

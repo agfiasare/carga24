@@ -16,6 +16,8 @@ services:
     build:
       context: .
       dockerfile: docker/caddy/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-}
     restart: unless-stopped
     environment:
       DOMINIO: ${DOMINIO:?Falta DOMINIO en .env}
@@ -46,6 +48,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-}
     restart: unless-stopped
     environment:
       PORT: 3000
@@ -55,6 +59,8 @@ services:
       # Cifra los secretos de 2FA del staff. Si se pierde, todo el staff tiene que volver a configurar el 2FA.
       CLAVE_CIFRADO: ${CLAVE_CIFRADO:?Falta CLAVE_CIFRADO en .env}
       DIRECTORIO_ARCHIVOS: /datos/archivos
+      # "no" desactiva el código de verificación del staff (solo para pruebas).
+      DOS_FACTORES: ${DOS_FACTORES:-si}
     volumes:
       # Comprobantes (fotos y PDF). Entran en el backup diario.
       - archivos:/datos/archivos

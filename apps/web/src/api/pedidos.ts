@@ -30,6 +30,8 @@ export interface Pedido {
   motivoRechazo: string | null;
   telefono: string | null;
   jugador: { id: string; nombreUsuario: string | null; telefono: string | null; usuarioPlataforma: string | null } | null;
+  /** Usuario del jugador en la plataforma de este pedido (el que cargó, o el de registro). */
+  usuarioEnPlataforma?: string | null;
   plataforma: { id: string; nombre: string };
   cuenta: { id: string; cbuCvu: string; alias: string | null; banco: string | null; titular: string | null; estado: 'pendiente' | 'verificada' | 'rechazada' } | null;
   tomadoPor: PersonaBreve | null;
@@ -55,8 +57,9 @@ export interface EventoPedido {
 export type PedidoDetalle = Pedido & { eventos: EventoPedido[] };
 
 export interface ParametrosPedidos {
-  comision: { modo: ModoComision; porcentajePb: number };
+  comision: { modo: ModoComision; porcentajePb: number; impuestoPb: number };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
+  retiro?: { comisionPb: number; diasSinCarga: number };
   plataformas: { id: string; nombre: string }[];
 }
 

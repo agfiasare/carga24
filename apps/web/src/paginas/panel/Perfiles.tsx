@@ -1,8 +1,8 @@
 import { Plus } from 'lucide-react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { perfiles } from '../../api/gestion';
 import { useConsulta } from '../../api/useConsulta';
-import { Aviso, Boton, Etiqueta } from '../../componentes';
+import { Aviso, Boton, Etiqueta, BotonVer, ColumnaVer } from '../../componentes';
 import { useSesionStaff } from '../../sesion/sesion';
 import { PaginaPanel } from './PaginaPanel';
 import clases from './panel.module.css';
@@ -30,17 +30,21 @@ export function Perfiles() {
               <th scope="col">Perfil</th>
               <th scope="col">Permisos</th>
               <th scope="col">Personas</th>
+              <ColumnaVer />
             </tr>
           </thead>
           <tbody>
             {datos?.map((p) => (
               <tr key={p.id}>
                 <td>
-                  <Link to={`/panel/perfiles/${p.id}`}>{p.nombre}</Link> {p.id === usuario?.perfil?.id ? <Etiqueta>El tuyo</Etiqueta> : null}
+                  <strong>{p.nombre}</strong> {p.id === usuario?.perfil?.id ? <Etiqueta>El tuyo</Etiqueta> : null}
                   {p.descripcion ? <span className={clases.secundario}>{p.descripcion}</span> : null}
                 </td>
                 <td>{p.permisos.length}</td>
                 <td>{p.cantidadUsuarios}</td>
+                <td>
+                  <BotonVer que={`el perfil ${p.nombre}`} a={`/panel/perfiles/${p.id}`} />
+                </td>
               </tr>
             ))}
           </tbody>
