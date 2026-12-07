@@ -447,6 +447,10 @@ enum TipoMovimientoCaja {
   ajuste
   /// Pedido acreditado o pagado por alguien que opera sin turno (permiso turnos.opcional).
   pedido_sin_turno
+  /// Lo que se le pagó a Palpitos (sale del banco).
+  rendicion
+  /// Impuestos que descuenta el banco.
+  impuestos
 }
 
 /// Turno de trabajo de una persona del staff. Sin turno abierto no se operan pedidos.
@@ -551,8 +555,13 @@ model Arqueo {
   sinTurno      Int      @map("sin_turno")
   ajustes       Int
   liquidaciones Int
-  /// saldoInicial + cierres + sinTurno + ajustes + liquidaciones.
+  rendiciones   Int      @default(0)
+  impuestos     Int      @default(0)
+  /// saldoInicial + cierres + sinTurno + ajustes + liquidaciones + rendiciones + impuestos.
   esperado      Int
+  /// Fondo fijo de Mercado Pago para extracciones (configuración) y lo que había al contar.
+  fondo         Int?
+  fondoContado  Int?     @map("fondo_contado")
   /// Lo contado, en total y por cuenta: [{ nombre, monto }].
   contado       Int
   cuentas       Json

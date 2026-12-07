@@ -60,7 +60,7 @@ export interface ComprobanteTurno extends ResumenTurno {
 
 export interface MovimientoCaja {
   id: string;
-  tipo: 'cierre_turno' | 'liquidacion' | 'ajuste' | 'pedido_sin_turno';
+  tipo: 'cierre_turno' | 'liquidacion' | 'ajuste' | 'pedido_sin_turno' | 'rendicion' | 'impuestos';
   monto: number;
   saldoPosterior: number;
   nota: string | null;
@@ -94,7 +94,11 @@ export interface Rendicion {
 }
 
 export interface EstadoRendiciones {
-  pendiente: { desde: string | null; hasta: string; cargasNetas: number; premios: number; comision: number; cantidadPedidos: number; arrastre: number; correspondia: number };
+  /**
+   * Lo que falta rendir hasta el último corte (martes y viernes 00:00: se rinde hasta el lunes o el jueves 23:59).
+   * disponible = false si ya se rindió hasta ese corte; la próxima se habilita en `siguiente`.
+   */
+  pendiente: { desde: string | null; hasta: string; siguiente: string; disponible: boolean; cargasNetas: number; premios: number; comision: number; cantidadPedidos: number; arrastre: number; correspondia: number };
   historial: Rendicion[];
 }
 
@@ -113,8 +117,13 @@ export interface ArqueoGuardado {
   sinTurno: number;
   ajustes: number;
   liquidaciones: number;
+  rendiciones: number;
+  impuestos: number;
   esperado: number;
   contado: number;
+  /** Lo que tenía que haber en el Mercado Pago de extracciones y lo que se contó (null si no se usa). */
+  fondo: number | null;
+  fondoContado: number | null;
   cuentas: CuentaContada[];
   /** contado − esperado: + sobra, − falta. */
   diferencia: number;
@@ -132,13 +141,22 @@ export interface Arqueo {
   sinTurno: number;
   ajustes: number;
   liquidaciones: number;
-  cantidades: { cierres: number; sinTurno: number; ajustes: number; liquidaciones: number };
+  /** Rendiciones a Palpitos (salen del banco). */
+  rendiciones: number;
+  /** Impuestos del banco. */
+  impuestos: number;
+  cantidades: { cierres: number; sinTurno: number; ajustes: number; liquidaciones: number; rendiciones: number; impuestos: number };
   esperado: number;
   plataforma: { ticket: number; extracciones: number; rdoNeto: number; ganancia: number; ticketInformado: number | null; extraccionesInformadas: number | null };
   /** Sobra/falta que anotaron al cerrar los turnos del período (null si nadie anotó). */
   diferenciaTurnos: number | null;
   /** Lo movido en efectivo en el período (cargas cobradas y retiros pagados en mano). */
   efectivo: { cobrado: number; pagado: number; neto: number };
+  /**
+   * Mercado Pago de extracciones: un fondo fijo aparte de la caja, que se repone desde el banco al cerrar cada turno.
+   * sinDevolver: lo pagado por transferencia en turnos todavía abiertos. null si no está configurado.
+   */
+  fondo: { monto: number; sinDevolver: number; tieneQueHaber: number } | null;
   turnos: Turno[];
   turnosAbiertos: { id: string; usuario: string | null; abiertoEn: string }[];
   movimientos: MovimientoCaja[];
@@ -153,9 +171,9 @@ export const caja = {
   cerrarTurno: (id: string, datos: { saldoInformado?: number; ticketPlataforma?: number; extraccionesPlataforma?: number; nota?: string }) => api<ResumenTurno>('POST', `/turnos/${id}/cierre`, datos),
   estado: () => api<EstadoCaja>('GET', '/caja'),
   liquidar: (datos: { monto: number; nota?: string }) => api<EstadoCaja>('POST', '/caja/liquidaciones', datos),
-  ajustar: (datos: { monto: number; nota: string }) => api<EstadoCaja>('POST', '/caja/ajustes', datos),
+  ajustar: (datos: { tipo: 'ajuste' | 'impuestos'; monto: number; nota: string }) => api<EstadoCaja>('POST', '/caja/ajustes', datos),
   arqueo: (desde: string, hasta: string) => api<Arqueo>('GET', `/caja/arqueo?desde=${desde}&hasta=${hasta}`),
-  guardarArqueo: (datos: { desde: string; hasta: string; cuentas: CuentaContada[]; nota?: string }) => api<Arqueo>('POST', '/caja/arqueos', datos),
+  guardarArqueo: (datos: { desde: string; hasta: string; cuentas: CuentaContada[]; fondoContado?: number; nota?: string }) => api<Arqueo>('POST', '/caja/arqueos', datos),
   rendiciones: () => api<EstadoRendiciones>('GET', '/rendiciones'),
   rendir: (datos: { monto: number; nota?: string }) => api<EstadoRendiciones>('POST', '/rendiciones', datos),
 };

@@ -35,7 +35,8 @@ describe('Datos de demo de la caja (deploy/carga24.sh demo-caja)', () => {
     expect(paso('6').resultado).toBe(0);
     expect(paso('8').resultado).toBeGreaterThan(0);
     expect(await prisma.turno.count({ where: { cerradoEn: null } })).toBe(1);
-    expect(await prisma.rendicion.count()).toBe(1);
+    // Lo de la demo es de hoy: entra en la próxima rendición (cortes de lunes y jueves 23:59).
+    expect(await prisma.rendicion.count()).toBe(0);
     await expect(correr()).rejects.toThrow('Ya hay datos de demo');
   });
 

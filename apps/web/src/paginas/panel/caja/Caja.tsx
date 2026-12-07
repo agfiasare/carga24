@@ -14,7 +14,14 @@ import clases from './caja.module.css';
 const signo = (monto: number) => (monto > 0 ? clases.positivo : monto < 0 ? clases.negativo : undefined);
 const momento = (iso: string) => `${formatearFecha(iso)} ${formatearHora(iso)}`;
 
-const TIPOS: Record<MovimientoCaja['tipo'], string> = { cierre_turno: 'Cierre de turno', liquidacion: 'Liquidación', ajuste: 'Ajuste', pedido_sin_turno: 'Sin turno' };
+const TIPOS: Record<MovimientoCaja['tipo'], string> = {
+  cierre_turno: 'Cierre de turno',
+  liquidacion: 'Liquidación',
+  ajuste: 'Ajuste',
+  pedido_sin_turno: 'Sin turno',
+  rendicion: 'Rendición a Palpitos',
+  impuestos: 'Impuestos del banco',
+};
 
 function detalleMovimiento(m: MovimientoCaja): string {
   if (m.tipo === 'cierre_turno' && m.turno) return `Turno de ${m.turno.usuario ?? '—'} (desde las ${formatearHora(m.turno.abiertoEn)})`;
@@ -227,7 +234,8 @@ function ModalLiquidar({ saldo, alCerrar, alTerminar }: ModalCajaProps) {
 }
 
 function ModalAjuste({ saldo, alCerrar, alTerminar }: ModalCajaProps) {
-  const [sentido, setSentido] = useState<'suma' | 'resta'>('resta');
+  // Los impuestos del banco son un ajuste que siempre resta, con su propio renglón en el arqueo.
+  const [sentido, setSentido] = useState<'suma' | 'resta' | 'impuestos'>('resta');
   const [montoTexto, setMontoTexto] = useState('');
   const [nota, setNota] = useState('');
   const ajuste = useAccion(caja.ajustar);
@@ -236,13 +244,13 @@ function ModalAjuste({ saldo, alCerrar, alTerminar }: ModalCajaProps) {
 
   async function confirmar() {
     if (!monto) return;
-    const r = await ajuste.ejecutar({ monto: conSigno, nota: nota.trim() });
+    const r = await ajuste.ejecutar({ tipo: sentido === 'impuestos' ? 'impuestos' : 'ajuste', monto: conSigno, nota: nota.trim() });
     if (r) alTerminar(r.valor);
   }
 
   return (
     <ModalConfirmacion titulo="Ajuste manual" textoConfirmar="Registrar ajuste" cargando={ajuste.cargando} confirmarDeshabilitado={!monto || nota.trim().length < 3} alCerrar={alCerrar} alConfirmar={() => void confirmar()}>
-      <p className={panel.explicacion}>Para corregir la caja: un error en un turno ya cerrado, un gasto o un aporte. Queda en la auditoría.</p>
+      <p className={panel.explicacion}>Para corregir la caja: un error en un turno ya cerrado, un gasto, un aporte o los impuestos que cobra el banco. Queda en la auditoría.</p>
       <fieldset className={clases.segmentos} aria-label="Sentido">
         <Boton variante={sentido === 'resta' ? 'primario' : 'secundario'} aria-pressed={sentido === 'resta'} onClick={() => setSentido('resta')}>
           Resta
@@ -250,9 +258,12 @@ function ModalAjuste({ saldo, alCerrar, alTerminar }: ModalCajaProps) {
         <Boton variante={sentido === 'suma' ? 'primario' : 'secundario'} aria-pressed={sentido === 'suma'} onClick={() => setSentido('suma')}>
           Suma
         </Boton>
+        <Boton variante={sentido === 'impuestos' ? 'primario' : 'secundario'} aria-pressed={sentido === 'impuestos'} onClick={() => setSentido('impuestos')}>
+          Impuestos del banco
+        </Boton>
       </fieldset>
       <CampoFormulario etiqueta="Monto" inputMode="decimal" placeholder="0" value={montoTexto} onChange={(e) => setMontoTexto(e.target.value)} error={montoTexto && !monto ? 'Escribí un monto válido' : undefined} />
-      <CampoFormulario etiqueta="Motivo" placeholder="Ej.: pedido #1180 cargado con monto equivocado" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} error={ajuste.error?.delCampo('nota')} />
+      <CampoFormulario etiqueta="Motivo" placeholder={sentido === 'impuestos' ? 'Ej.: impuesto a los débitos y créditos de la semana' : 'Ej.: pedido #1180 cargado con monto equivocado'} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} error={ajuste.error?.delCampo('nota')} />
       {monto ? (
         <p className={panel.explicacion}>
           La caja pasa de {formatearPesos(saldo)} a <strong>{formatearPesos(saldo + conSigno)}</strong>.

@@ -74,3 +74,22 @@ export function inicioDeSemana(ahora = new Date()): Date {
   const diaSemana = new Date(hoy.getTime() + 3 * 3600_000).getUTCDay(); // 0 = domingo
   return new Date(hoy.getTime() - ((diaSemana + 6) % 7) * 24 * 3600_000);
 }
+
+const DIA_MS = 24 * 3600_000;
+/** Día de la semana (0 = domingo) de una medianoche de Argentina. */
+const diaDeSemana = (medianoche: Date) => new Date(medianoche.getTime() + 3 * 3600_000).getUTCDay();
+const ES_CORTE = (d: Date) => diaDeSemana(d) === 2 || diaDeSemana(d) === 5;
+
+/**
+ * Cortes de la rendición a Palpitos (hora de Argentina): el martes se rinde hasta el lunes 23:59
+ * y el viernes, hasta el jueves 23:59. Devuelve el último corte ya pasado (martes o viernes 00:00,
+ * exclusivo) y el próximo.
+ */
+export function cortesRendicion(ahora = new Date()): { ultimo: Date; siguiente: Date } {
+  const hoy = inicioDeFecha(fechaArgentina(ahora));
+  let ultimo = hoy;
+  while (!ES_CORTE(ultimo)) ultimo = new Date(ultimo.getTime() - DIA_MS);
+  let siguiente = new Date(hoy.getTime() + DIA_MS);
+  while (!ES_CORTE(siguiente)) siguiente = new Date(siguiente.getTime() + DIA_MS);
+  return { ultimo, siguiente };
+}

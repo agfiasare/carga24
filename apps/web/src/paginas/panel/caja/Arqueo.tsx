@@ -6,7 +6,7 @@ import { caja, type Arqueo as DatosArqueo, type ArqueoGuardado } from '../../../
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { formatearConSigno, formatearFecha, formatearHora, leerPesos } from '../../../comun/formato';
-import { Aviso, Boton, BotonVer, Campo, ColumnaVer, Modal } from '../../../componentes';
+import { Aviso, Boton, BotonVer, Campo, CampoFormulario, ColumnaVer, Modal } from '../../../componentes';
 import { PaginaPanel, usePermisos } from '../PaginaPanel';
 import panel from '../panel.module.css';
 import reportes from '../reportes.module.css';
@@ -173,8 +173,12 @@ export function Arqueo() {
   );
 }
 
-/** Saldo inicial + cierres + sin turno ± ajustes − liquidaciones = Tenés que tener. */
-function PlanillaPeriodo({ a }: { a: Pick<DatosArqueo, 'saldoInicial' | 'cierres' | 'sinTurno' | 'ajustes' | 'liquidaciones' | 'esperado'> & { cantidades?: DatosArqueo['cantidades'] } }) {
+/** Saldo inicial + cierres + sin turno ± ajustes − liquidaciones − rendiciones − impuestos = Tiene que haber. */
+function PlanillaPeriodo({
+  a,
+}: {
+  a: Pick<DatosArqueo, 'saldoInicial' | 'cierres' | 'sinTurno' | 'ajustes' | 'liquidaciones' | 'rendiciones' | 'impuestos' | 'esperado'> & { cantidades?: DatosArqueo['cantidades'] };
+}) {
   const n = (cantidad: number | undefined, uno: string, varios: string) => (cantidad === undefined ? '' : ` (${cantidad} ${cantidad === 1 ? uno : varios})`);
   return (
     <dl className={clases.balance} aria-label="Cuenta del período">
@@ -188,6 +192,18 @@ function PlanillaPeriodo({ a }: { a: Pick<DatosArqueo, 'saldoInicial' | 'cierres
       <dd className={signo(a.ajustes)}>{formatearConSigno(a.ajustes)}</dd>
       <dt>Liquidaciones{n(a.cantidades?.liquidaciones, 'liquidación', 'liquidaciones')}</dt>
       <dd className={signo(a.liquidaciones)}>{formatearConSigno(a.liquidaciones)}</dd>
+      {a.rendiciones !== 0 || a.cantidades?.rendiciones ? (
+        <>
+          <dt>Rendiciones a Palpitos{n(a.cantidades?.rendiciones, 'rendición', 'rendiciones')}</dt>
+          <dd className={signo(a.rendiciones)}>{formatearConSigno(a.rendiciones)}</dd>
+        </>
+      ) : null}
+      {a.impuestos !== 0 || a.cantidades?.impuestos ? (
+        <>
+          <dt>Impuestos del banco</dt>
+          <dd className={signo(a.impuestos)}>{formatearConSigno(a.impuestos)}</dd>
+        </>
+      ) : null}
       <dt className={clases.total}>Tiene que haber</dt>
       <dd className={`${clases.total} ${signo(a.esperado) ?? ''}`}>{formatearPesos(a.esperado)}</dd>
     </dl>
@@ -200,9 +216,12 @@ function Contado({ arqueo, desde, hasta, alGuardar }: { arqueo: DatosArqueo; des
   const nombresPrevios = arqueo.guardados[0]?.cuentas.map((c) => c.nombre) ?? ['Banco', 'Efectivo'];
   const [filas, setFilas] = useState<FilaCuenta[]>(() => nombresPrevios.map((nombre) => ({ nombre, monto: '' })));
   const [nota, setNota] = useState('');
+  const [fondoTexto, setFondoTexto] = useState('');
   const [guardado, setGuardado] = useState(false);
   const guardar = useAccion(caja.guardarArqueo);
-  useEffect(() => setGuardado(false), [filas, nota]);
+  useEffect(() => setGuardado(false), [filas, nota, fondoTexto]);
+  const fondoContado = fondoTexto.trim() ? leerPesos(fondoTexto.trim()) : null;
+  const fondoInvalido = Boolean(fondoTexto.trim()) && fondoContado === null;
 
   const montos = filas.map((f) => (f.monto.trim() ? leerPesos(f.monto.trim().replace(/^-/, '')) : null));
   const negativo = filas.map((f) => f.monto.trim().startsWith('-'));
@@ -212,12 +231,18 @@ function Contado({ arqueo, desde, hasta, alGuardar }: { arqueo: DatosArqueo; des
   const total = completas.reduce((n, c) => n + c.monto, 0);
   const diferencia = completas.length ? total - arqueo.esperado : null;
   const sinNombre = cargadas.some((c) => c.conMonto && !c.nombre);
-  const puede = completas.length > 0 && !invalidas.some(Boolean) && !sinNombre;
+  const puede = completas.length > 0 && !invalidas.some(Boolean) && !sinNombre && !fondoInvalido;
 
   const cambiar = (i: number, campo: keyof FilaCuenta, valor: string) => setFilas(filas.map((f, j) => (j === i ? { ...f, [campo]: valor } : f)));
 
   async function enviar() {
-    const resultado = await guardar.ejecutar({ desde, hasta, cuentas: completas.map(({ nombre, monto }) => ({ nombre, monto })), ...(nota.trim() ? { nota: nota.trim() } : {}) });
+    const resultado = await guardar.ejecutar({
+      desde,
+      hasta,
+      cuentas: completas.map(({ nombre, monto }) => ({ nombre, monto })),
+      ...(arqueo.fondo && fondoContado !== null ? { fondoContado } : {}),
+      ...(nota.trim() ? { nota: nota.trim() } : {}),
+    });
     if (resultado) {
       alGuardar(resultado.valor);
       setGuardado(true);
@@ -229,11 +254,12 @@ function Contado({ arqueo, desde, hasta, alGuardar }: { arqueo: DatosArqueo; des
       <h2 id="titulo-contado">Lo que hay</h2>
       <p className={panel.explicacion}>
         Anotá cuánto había en cada cuenta y en efectivo al terminar el período (si lo contás después, usá el saldo del resumen del banco a esa hora).
+        {arqueo.fondo ? ' No sumes acá el Mercado Pago de extracciones: va aparte, más abajo.' : ''}
       </p>
       <div className={clases.cuentas} role="group" aria-label="Cuentas">
         {filas.map((f, i) => (
           <div key={i} className={clases.cuenta}>
-            <Campo aria-label={`Nombre de la cuenta ${i + 1}`} value={f.nombre} maxLength={60} placeholder="Banco, Mercado Pago, Efectivo…" onChange={(e) => cambiar(i, 'nombre', e.target.value)} />
+            <Campo aria-label={`Nombre de la cuenta ${i + 1}`} value={f.nombre} maxLength={60} placeholder="Banco, Efectivo…" onChange={(e) => cambiar(i, 'nombre', e.target.value)} />
             <Campo aria-label={`Monto en ${f.nombre || `la cuenta ${i + 1}`}`} inputMode="decimal" value={f.monto} placeholder="0" aria-invalid={invalidas[i] || undefined} onChange={(e) => cambiar(i, 'monto', e.target.value)} />
             <button type="button" className={clases.quitar} aria-label={`Quitar ${f.nombre || `la cuenta ${i + 1}`}`} onClick={() => setFilas(filas.filter((_, j) => j !== i))} disabled={filas.length === 1}>
               <Trash2 size={16} aria-hidden="true" />
@@ -257,6 +283,7 @@ function Contado({ arqueo, desde, hasta, alGuardar }: { arqueo: DatosArqueo; des
         <dd>{formatearPesos(arqueo.esperado)}</dd>
       </dl>
       {diferencia !== null ? <Aviso tipo={diferencia === 0 ? 'ok' : 'error'}>{textoSobraFalta(diferencia)}.{diferencia !== 0 ? ' Explicalo en la nota.' : ''}</Aviso> : null}
+      {arqueo.fondo ? <FondoExtracciones fondo={arqueo.fondo} texto={fondoTexto} contado={fondoContado} invalido={fondoInvalido} alCambiar={setFondoTexto} /> : null}
       <label className={panel.campoLibre}>
         <span className={panel.etiquetaCampo}>Nota</span>
         <textarea className={panel.areaTexto} value={nota} onChange={(e) => setNota(e.target.value)} maxLength={500} />
@@ -267,6 +294,53 @@ function Contado({ arqueo, desde, hasta, alGuardar }: { arqueo: DatosArqueo; des
         {guardar.cargando ? 'Guardando…' : 'Guardar arqueo'}
       </Boton>
     </section>
+  );
+}
+
+/**
+ * Mercado Pago de extracciones: un fondo fijo aparte de la caja. Con él se pagan los retiros por transferencia
+ * y al cerrar cada turno se le devuelve desde el banco lo pagado, así vuelve al monto fijo.
+ */
+function FondoExtracciones({
+  fondo,
+  texto,
+  contado,
+  invalido,
+  alCambiar,
+}: {
+  fondo: NonNullable<DatosArqueo['fondo']>;
+  texto: string;
+  contado: number | null;
+  invalido: boolean;
+  alCambiar: (texto: string) => void;
+}) {
+  const diferencia = contado === null ? null : contado - fondo.tieneQueHaber;
+  return (
+    <div className={clases.fondo} role="group" aria-labelledby="titulo-fondo">
+      <h3 id="titulo-fondo">Mercado Pago de extracciones</h3>
+      <dl className={clases.recuadro}>
+        <dt>Fondo fijo</dt>
+        <dd>{formatearPesos(fondo.monto)}</dd>
+        {fondo.sinDevolver > 0 ? (
+          <>
+            <dt>Pagado en turnos abiertos (se devuelve al cerrarlos)</dt>
+            <dd className={clases.negativo}>{formatearConSigno(-fondo.sinDevolver)}</dd>
+          </>
+        ) : null}
+        <dt>Tiene que haber ahora</dt>
+        <dd>{formatearPesos(fondo.tieneQueHaber)}</dd>
+      </dl>
+      <CampoFormulario
+        etiqueta="Hay en Mercado Pago (opcional)"
+        ayuda="Es lo que hay ahora, no al final del período."
+        inputMode="decimal"
+        placeholder={formatearPesos(fondo.tieneQueHaber)}
+        value={texto}
+        onChange={(e) => alCambiar(e.target.value)}
+        error={invalido ? 'Escribí un monto válido' : undefined}
+      />
+      {diferencia !== null ? <Aviso tipo={diferencia === 0 ? 'ok' : 'error'}>Mercado Pago: {textoSobraFalta(diferencia).toLowerCase()}.</Aviso> : null}
+    </div>
   );
 }
 
@@ -327,6 +401,16 @@ function DetalleArqueo({ arqueo: a, alCerrar }: { arqueo: ArqueoGuardado; alCerr
         <dd className={clases.total}>{formatearPesos(a.contado)}</dd>
       </dl>
       <Aviso tipo={a.diferencia === 0 ? 'ok' : 'error'}>{textoSobraFalta(a.diferencia)}</Aviso>
+      {a.fondo !== null && a.fondoContado !== null ? (
+        <dl className={clases.recuadro} aria-label="Mercado Pago de extracciones">
+          <dt>Mercado Pago: tenía que haber</dt>
+          <dd>{formatearPesos(a.fondo)}</dd>
+          <dt>Mercado Pago: había</dt>
+          <dd>{formatearPesos(a.fondoContado)}</dd>
+          <dt>Diferencia</dt>
+          <dd className={signo(a.fondoContado - a.fondo)}>{textoSobraFalta(a.fondoContado - a.fondo)}</dd>
+        </dl>
+      ) : null}
       {a.nota ? <p>Nota: {a.nota}</p> : null}
     </Modal>
   );

@@ -196,7 +196,7 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
   // 4. Aporte para cubrir la caja negativa: vuelve a cero.
   const negativo = await saldoCaja(prisma);
   if (negativo < 0) {
-    await caja.ajustar({ monto: -negativo, nota: 'Aporte del dueño para cubrir premios (demo)' }, admin);
+    await caja.ajustar({ tipo: 'ajuste', monto: -negativo, nota: 'Aporte del dueño para cubrir premios (demo)' }, admin);
     await anotar('4. El admin hace un ajuste (aporte)', `entran ${formatearPesos(-negativo)}: la caja vuelve a cero`);
   }
 
@@ -225,11 +225,14 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
   await anotar('8. Martín cierra POSITIVO y deja un pedido tomado', `resultado ${formatearPesos(r.resultado)}, sobran $2.000; el pedido #${colgado} vuelve a pendientes`, r.resultado);
 
   // 9. Rendición a la plataforma por menos de lo que correspondía: la diferencia pasa a la siguiente.
+  // Se rinde hasta el último corte (lunes o jueves 23:59): los pedidos de la demo, recién hechos, entran en la próxima.
   const { pendiente } = await caja.rendiciones();
-  if (pendiente.correspondia > 0) {
+  if (pendiente.disponible && pendiente.correspondia > 0) {
     const rendido = Math.max(pendiente.correspondia - pesos(10_000), 0);
     await caja.rendir({ monto: rendido, nota: 'Rendición parcial (demo)' }, admin);
     await anotar('9. El admin rinde a la plataforma', `correspondía ${formatearPesos(pendiente.correspondia)}, rinde ${formatearPesos(rendido)}: ${formatearPesos(pendiente.correspondia - rendido)} pasan a la siguiente`);
+  } else {
+    await anotar('9. Rendición a la plataforma', 'lo de la demo es de hoy: se rinde después del próximo corte (lunes o jueves 23:59)');
   }
 
   // 10. Un turno que queda ABIERTO, para ver el balance en vivo.

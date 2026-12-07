@@ -10,7 +10,7 @@ import { apiFalsa, respuesta } from '../../../test/apiFalsa';
 import { Caja } from './Caja';
 import { CerrarTurno } from './CerrarTurno';
 import { ComprobanteTurno } from './ComprobanteTurno';
-import { Rendiciones } from './Rendiciones';
+import { describirCorte, Rendiciones } from './Rendiciones';
 
 const yo = (permisos: readonly string[] = TODOS_LOS_PERMISOS, id = 'laura') => ({ id, nombreUsuario: id, nombreVisible: 'Laura', perfil: { id: 'p', nombre: 'Admin' }, permisos });
 const ahora = new Date().toISOString();
@@ -159,7 +159,23 @@ describe('Caja', () => {
     expect(within(modal).getByRole('button', { name: 'Registrar ajuste' })).toBeDisabled();
     await userEvent.type(within(modal).getByLabelText('Motivo'), 'Pedido #1180 mal cargado');
     await userEvent.click(within(modal).getByRole('button', { name: 'Registrar ajuste' }));
-    expect(api.enviado('POST /caja/ajustes')).toEqual([{ monto: -500_000, nota: 'Pedido #1180 mal cargado' }]);
+    expect(api.enviado('POST /caja/ajustes')).toEqual([{ tipo: 'ajuste', monto: -500_000, nota: 'Pedido #1180 mal cargado' }]);
+  });
+
+  it('los impuestos del banco van como ajuste que resta, con su tipo', async () => {
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /caja': respuesta(200, estadoCaja),
+      'POST /caja/ajustes': respuesta(201, estadoCaja),
+    });
+    montar('/panel/caja', '/panel/caja', <Caja />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Ajuste manual' }));
+    const modal = screen.getByRole('dialog', { name: 'Ajuste manual' });
+    await userEvent.click(within(modal).getByRole('button', { name: 'Impuestos del banco' }));
+    await userEvent.type(within(modal).getByLabelText('Monto'), '12.000');
+    await userEvent.type(within(modal).getByLabelText('Motivo'), 'Impuesto al cheque semana 49');
+    await userEvent.click(within(modal).getByRole('button', { name: 'Registrar ajuste' }));
+    expect(api.enviado('POST /caja/ajustes')).toEqual([{ tipo: 'impuestos', monto: -1_200_000, nota: 'Impuesto al cheque semana 49' }]);
   });
 
   it('sin caja.liquidar no ofrece liquidar', async () => {
@@ -175,8 +191,9 @@ describe('Caja', () => {
 
 describe('Rendiciones', () => {
   const estado: EstadoRendiciones = {
-    pendiente: { desde: ahora, hasta: ahora, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
-    historial: [{ id: 'r1', desde: ahora, hasta: ahora, cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
+    // Martes 08/12 00:00 (se rinde hasta el lunes 07/12 23:59); la próxima, viernes 11/12 00:00.
+    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
+    historial: [{ id: 'r1', desde: ahora, hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
   };
 
   it('propone lo que corresponde y muestra cuánto pasa a la siguiente', async () => {
@@ -186,9 +203,13 @@ describe('Rendiciones', () => {
       'POST /rendiciones': respuesta(201, estado),
     });
     montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
-    const pendiente = await screen.findByRole('region', { name: 'A rendir desde la última rendición' });
+    const pendiente = await screen.findByRole('region', { name: 'A rendir hasta el lunes 07/12 23:59' });
+    expect(within(pendiente).getByText(/Desde el jueves 03\/12 23:59/)).toBeInTheDocument();
     expect(within(pendiente).getByText('A rendir').nextSibling).toHaveTextContent('$ 6.490.000');
-    expect(within(screen.getByRole('region', { name: 'Historial' })).getByText('+$ 30.000 a la siguiente')).toBeInTheDocument();
+    const historial = screen.getByRole('region', { name: 'Historial' });
+    expect(within(historial).getByText('+$ 30.000 a la siguiente')).toBeInTheDocument();
+    expect(within(historial).getByText('jueves 03/12 23:59')).toBeInTheDocument();
+    expect(screen.getByText(/sale de la caja/)).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Monto rendido'), '6.400.000');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar rendición' }));
@@ -197,6 +218,23 @@ describe('Rendiciones', () => {
     await userEvent.click(within(modal).getByRole('button', { name: 'Registrar' }));
     expect(api.enviado('POST /rendiciones')).toEqual([{ monto: 640_000_000 }]);
     expect(await screen.findByText('Rendición registrada.')).toBeInTheDocument();
+  });
+
+  it('si ya se rindió hasta el último corte, avisa cuándo es la próxima y no deja registrar', async () => {
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /rendiciones': respuesta(200, { ...estado, pendiente: { ...estado.pendiente, desde: estado.pendiente.hasta, disponible: false, cargasNetas: 0, premios: 0, correspondia: 0 } }),
+
+    });
+    montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
+    expect(await screen.findByRole('region', { name: 'Próxima rendición: hasta el jueves 10/12 23:59' })).toBeInTheDocument();
+    expect(screen.getByText(/^Ya está rendido hasta el lunes 07\/12 23:59\. Lo que se opere de acá al jueves 10\/12 23:59 se rinde en la próxima/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Monto rendido')).not.toBeInTheDocument();
+  });
+
+  it('una rendición de antes de los cortes fijos muestra su hora real', () => {
+    expect(describirCorte('2026-12-08T03:00:00.000Z')).toBe('lunes 07/12 23:59');
+    expect(describirCorte('2026-12-05T19:29:30.000Z')).toBe('sábado 05/12 16:29');
   });
 });
 
@@ -266,11 +304,14 @@ describe('Arqueo', () => {
     sinTurno: 0,
     ajustes: -1_000_000,
     liquidaciones: -20_000_000,
-    cantidades: { cierres: 2, sinTurno: 0, ajustes: 1, liquidaciones: 1 },
+    rendiciones: 0,
+    impuestos: 0,
+    cantidades: { cierres: 2, sinTurno: 0, ajustes: 1, liquidaciones: 1, rendiciones: 0, impuestos: 0 },
     esperado: 59_000_000,
     plataforma: { ticket: 110_556_200, extracciones: 89_400_000, rdoNeto: 21_156_200, ganancia: 3_316_686, ticketInformado: null, extraccionesInformadas: null },
     diferenciaTurnos: null,
     efectivo: { cobrado: 5_000_000, pagado: 2_000_000, neto: 3_000_000 },
+    fondo: null,
     turnos: [],
     turnosAbiertos: [],
     movimientos: [],
@@ -281,7 +322,7 @@ describe('Arqueo', () => {
   it('arranca en la semana pasada (lunes a domingo), calcula lo que tiene que haber y guarda lo contado', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-10T15:00:00-03:00')); // jueves
-    const guardado = { ...arqueo, guardados: [{ id: 'a1', desde: arqueo.desde, hasta: arqueo.hasta, saldoInicial: 50_000_000, cierres: 30_000_000, sinTurno: 0, ajustes: -1_000_000, liquidaciones: -20_000_000, esperado: 59_000_000, contado: 58_900_000, cuentas: [{ nombre: 'Banco', monto: 50_000_000 }, { nombre: 'Efectivo', monto: 8_900_000 }], diferencia: -100_000, nota: 'Falta un vuelto', creadoEn: new Date().toISOString(), creadoPor: 'Admin' }] };
+    const guardado = { ...arqueo, guardados: [{ id: 'a1', desde: arqueo.desde, hasta: arqueo.hasta, saldoInicial: 50_000_000, cierres: 30_000_000, sinTurno: 0, ajustes: -1_000_000, liquidaciones: -20_000_000, rendiciones: 0, impuestos: 0, esperado: 59_000_000, contado: 58_900_000, fondo: null, fondoContado: null, cuentas: [{ nombre: 'Banco', monto: 50_000_000 }, { nombre: 'Efectivo', monto: 8_900_000 }], diferencia: -100_000, nota: 'Falta un vuelto', creadoEn: new Date().toISOString(), creadoPor: 'Admin' }] };
     const api = apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo()),
       'GET /caja/arqueo?desde=2026-11-30&hasta=2026-12-06': respuesta(200, arqueo),
@@ -332,5 +373,38 @@ describe('Arqueo', () => {
     expect(await screen.findByLabelText('Cuenta del período')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Guardar arqueo' })).not.toBeInTheDocument();
     expect(screen.getByText(/hace falta el permiso/)).toBeInTheDocument();
+  });
+
+  it('suma rendiciones e impuestos y controla aparte el Mercado Pago de extracciones', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T15:00:00-03:00'));
+    const conTodo: DatosArqueo = {
+      ...arqueo,
+      rendiciones: -15_000_000,
+      impuestos: -300_000,
+      cantidades: { ...arqueo.cantidades, rendiciones: 1, impuestos: 2 },
+      esperado: 43_700_000,
+      fondo: { monto: 600_000_000, sinDevolver: 5_000_000, tieneQueHaber: 595_000_000 },
+    };
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /caja/arqueo?desde=2026-11-30&hasta=2026-12-06': respuesta(200, conTodo),
+      'POST /caja/arqueos': respuesta(201, conTodo),
+    });
+    montar('/panel/arqueo', '/panel/arqueo', <Arqueo />);
+    const cuenta = await screen.findByLabelText('Cuenta del período');
+    expect(within(cuenta).getByText('Rendiciones a Palpitos (1 rendición)').nextSibling).toHaveTextContent('−$ 150.000');
+    expect(within(cuenta).getByText('Impuestos del banco').nextSibling).toHaveTextContent('−$ 3.000');
+    expect(screen.getByText(/No sumes acá el Mercado Pago/)).toBeInTheDocument();
+
+    const fondo = screen.getByRole('group', { name: 'Mercado Pago de extracciones' });
+    expect(within(fondo).getByText('Tiene que haber ahora').nextSibling).toHaveTextContent('$ 5.950.000');
+    await userEvent.type(within(fondo).getByLabelText(/Hay en Mercado Pago/), '5.940.000');
+    expect(within(fondo).getByText('Mercado Pago: falta $ 10.000.')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Monto en Banco'), '437.000');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar arqueo' }));
+    expect(await screen.findByText('Arqueo guardado.')).toBeInTheDocument();
+    expect(api.enviado('POST /caja/arqueos')).toEqual([{ desde: '2026-11-30', hasta: '2026-12-06', cuentas: [{ nombre: 'Banco', monto: 43_700_000 }], fondoContado: 594_000_000 }]);
   });
 });

@@ -22,6 +22,8 @@ export function cuentasDelTurno(t: ResumenTurno) {
     extracciones: t.retirosFichas,
     devExtraccion: t.premios,
     comisionRetiros: t.retirosFichas - t.premios,
+    // Lo pagado por transferencia sale del Mercado Pago de extracciones: al cerrar se le devuelve desde el banco.
+    devolverMp: t.premios - t.efectivoPagado,
     saldoCierre,
     rdoNeto: t.cargasNetas - t.retirosFichas,
     ganancia: t.comision,
@@ -63,6 +65,12 @@ export function PlanillaTurno({ turno }: { turno: ResumenTurno }) {
         <>
           <dt className={clases.desglose}>· comisión de retiro (queda en la caja)</dt>
           <dd className={clases.desglose}>{formatearPesos(c.comisionRetiros)}</dd>
+        </>
+      ) : null}
+      {c.devolverMp > 0 ? (
+        <>
+          <dt className={clases.desglose}>· devolver del banco al Mercado Pago</dt>
+          <dd className={clases.desglose}>{formatearPesos(c.devolverMp)}</dd>
         </>
       ) : null}
       <dt className={clases.total}>Saldo cierre</dt>

@@ -62,6 +62,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
     retiroConAprobacionDesde: pesos(config.montos.retiroConAprobacionDesde),
   });
   const [pendientes, setPendientes] = useState(String(config.cuentasPendientesMaximas));
+  const [fondo, setFondo] = useState(pesos(config.caja?.fondoExtracciones ?? 0));
   const [retiroPct, setRetiroPct] = useState(porcentaje(config.retiro?.comisionPb ?? 0));
   const [retiroDias, setRetiroDias] = useState(String(config.retiro?.diasSinCarga ?? 0));
   const [horario, setHorario] = useState(config.horario);
@@ -81,7 +82,8 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const diasInvalidos = !Number.isInteger(diasSinCarga) || diasSinCarga < 0 || diasSinCarga > 365;
   const montosLeidos = Object.fromEntries(Object.entries(montos).map(([k, v]) => [k, leerPesos(v)])) as Record<keyof typeof montos, number | null>;
   const cantidadPendientes = Number(pendientes);
-  const invalido = pb === null || impuestoPb === null || retiroPb === null || diasInvalidos || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
+  const fondoLeido = leerPesos(fondo);
+  const invalido = fondoLeido === null || pb === null || impuestoPb === null || retiroPb === null || diasInvalidos || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
   const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo || impuestoPb !== (config.comision.impuestoPb ?? 0);
   const ejemplo = pb !== null && impuestoPb !== null ? calcularCarga(1_000_000, pb, modo, impuestoPb) : null;
 
@@ -92,6 +94,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
       retiro: { comisionPb: retiroPb!, diasSinCarga },
+      caja: { fondoExtracciones: fondoLeido! },
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
       seguridad: { sesionesStaff: Number(sesionesStaff), inactividadStaff: Number(inactividadStaff), inactividadJugador: Number(inactividadJugador) },
@@ -198,6 +201,14 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
             value={pendientes}
             onChange={(e) => setPendientes(e.target.value)}
             error={invalido && (cantidadPendientes < 1 || cantidadPendientes > 10 || !Number.isInteger(cantidadPendientes)) ? 'Entre 1 y 10' : undefined}
+          />
+          <CampoFormulario
+            etiqueta="Fondo de Mercado Pago para extracciones"
+            ayuda="Cuenta aparte con la que se pagan los retiros; al cerrar cada turno se le devuelve desde el banco lo pagado. Se controla en el arqueo. Con 0 no se usa."
+            inputMode="decimal"
+            value={fondo}
+            onChange={(e) => setFondo(e.target.value)}
+            error={fondoLeido === null ? 'Escribí un monto válido' : undefined}
           />
         </div>
       </section>

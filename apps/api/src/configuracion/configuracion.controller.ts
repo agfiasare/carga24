@@ -38,6 +38,8 @@ const esquemaConfiguracion = z
         diasSinCarga: z.number().int().min(0).max(365, 'Hasta 365 días'),
       })
       .partial(),
+    /** Fondo fijo de Mercado Pago para pagar extracciones (0 = no se usa). */
+    caja: z.object({ fondoExtracciones: centavos }).partial(),
     horario: texto(120),
     whatsapp: z.string().trim().regex(/^(\d{10,15})?$/, 'El WhatsApp va con código de país, solo números (ej.: 5491155550000)'),
   })
@@ -65,6 +67,7 @@ const CLAVES = {
   'seguridad.inactividad_jugador': ['seguridad', 'inactividadJugador'],
   'retiro.comision_pb': ['retiro', 'comisionPb'],
   'retiro.dias_sin_carga': ['retiro', 'diasSinCarga'],
+  'caja.fondo_extracciones': ['caja', 'fondoExtracciones'],
   'atencion.horario': ['horario'],
   'atencion.whatsapp': ['whatsapp'],
 } as const;

@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cortesRendicion } from '../caja/balance.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import { fechaArgentina } from '../reportes/fechas.js';
 import { abrirTurno, agente, CONTRASENA_ADMIN, crearAppDePrueba, primerIngresoStaff, type Agente } from './app-de-prueba.js';
@@ -154,14 +155,27 @@ describe('Turnos, caja y rendiciones', () => {
   describe('rendiciones', () => {
     it('lo que corresponde es cargas netas menos premios, y la diferencia pasa a la siguiente', async () => {
       await sofi.get(`${API}/rendiciones`).expect(403);
+      // Lo de hoy entra en la próxima rendición: hasta que no pasa el corte, no hay nada para rendir.
+      const antes = (await admin.get(`${API}/rendiciones`).expect(200)).body;
+      expect(antes.pendiente).toMatchObject({ cargasNetas: 0, premios: 0, correspondia: 0 });
+      expect(new Date(antes.pendiente.siguiente).getTime()).toBeGreaterThan(Date.now());
+
+      // Los pedidos pasan a antes del último corte (lunes o jueves 23:59).
+      const { ultimo } = cortesRendicion();
+      await prisma.$executeRaw`UPDATE pedidos SET ejecutado_en = ${new Date(ultimo.getTime() - 2 * 86_400_000)} WHERE ejecutado_en IS NOT NULL`;
+      const cajaAntes = (await admin.get(`${API}/caja`).expect(200)).body.saldo;
       const { body } = await admin.get(`${API}/rendiciones`).expect(200);
-      expect(body.pendiente).toMatchObject({ desde: null, cargasNetas: 3_400_000, premios: 300_000, comision: 170_000, arrastre: 0, correspondia: 3_100_000 });
+      expect(body.pendiente).toMatchObject({ desde: null, disponible: true, cargasNetas: 3_400_000, premios: 300_000, comision: 170_000, arrastre: 0, correspondia: 3_100_000 });
       expect(body.historial).toEqual([]);
 
       const rendida = (await admin.post(`${API}/rendiciones`).send({ monto: 3_000_000, nota: 'Transferencia 123' }).expect(201)).body;
       expect(rendida.historial[0]).toMatchObject({ correspondia: 3_100_000, rendido: 3_000_000, creadoPor: 'Admin' });
       expect(rendida.pendiente).toMatchObject({ cargasNetas: 0, premios: 0, arrastre: 100_000, correspondia: 100_000 });
-      expect(rendida.pendiente.desde).toBeTruthy();
+      expect(rendida.pendiente).toMatchObject({ desde: ultimo.toISOString(), disponible: false });
+      // Se le paga a Palpitos desde el banco: sale de la caja.
+      expect((await admin.get(`${API}/caja`).expect(200)).body.saldo).toBe(cajaAntes - 3_000_000);
+      const otra = await admin.post(`${API}/rendiciones`).send({ monto: 100_000 }).expect(409);
+      expect(otra.body.mensaje).toMatch(/^Ya está rendido hasta el .+ a las 23:59\. La próxima rendición cierra el /);
 
       await laura.post(`${API}/rendiciones`).send({ monto: 1 }).expect(403);
     });
@@ -192,7 +206,14 @@ describe('Turnos, caja y rendiciones', () => {
       await admin.get(`${API}/caja/arqueo?desde=${hoy}&hasta=${ayer}`).expect(400);
       await admin.get(`${API}/caja/arqueo?desde=hoy&hasta=${hoy}`).expect(400);
 
-      // Saldo inicial + cierres de turno + sin turno ± ajustes − liquidaciones = lo que tendría que haber (= el saldo de la caja).
+      // Impuestos del banco: siempre restan.
+      await admin.post(`${API}/caja/ajustes`).send({ tipo: 'impuestos', monto: 20_000, nota: 'Ley 25.413' }).expect(400);
+      await admin.post(`${API}/caja/ajustes`).send({ tipo: 'impuestos', monto: -20_000, nota: 'Ley 25.413' }).expect(201);
+      expect((await prisma.auditoria.findFirstOrThrow({ where: { accion: 'caja.impuestos' } })).datos).toMatchObject({ monto: -20_000 });
+      // Fondo fijo de Mercado Pago para extracciones: va aparte de la caja.
+      await admin.put(`${API}/configuracion`).send({ caja: { fondoExtracciones: 1_000_000 } }).expect(200);
+
+      // Saldo inicial + cierres de turno + sin turno ± ajustes − liquidaciones − rendiciones − impuestos = lo que tendría que haber (= el saldo de la caja).
       const { body } = await laura.get(`${API}/caja/arqueo?desde=${hoy}&hasta=${hoy}`).expect(200);
       const saldo = (await admin.get(`${API}/caja`).expect(200)).body.saldo;
       expect(body).toMatchObject({
@@ -201,30 +222,35 @@ describe('Turnos, caja y rendiciones', () => {
         sinTurno: 1_050_000,
         ajustes: -50_000,
         liquidaciones: -2_000_000,
+        rendiciones: -3_000_000,
+        impuestos: -20_000,
         esperado: saldo,
-        cantidades: { cierres: 3, sinTurno: 1, ajustes: 1, liquidaciones: 1 },
+        cantidades: { cierres: 3, sinTurno: 1, ajustes: 1, liquidaciones: 1, rendiciones: 1, impuestos: 1 },
         // Lo de la plataforma: Ticket y Extracciones de los turnos cerrados y de lo operado sin turno.
         plataforma: { ticket: 4_400_000, extracciones: 300_000, rdoNeto: 4_100_000, ticketInformado: 3_000_000, extraccionesInformadas: 300_000 },
         diferenciaTurnos: 0,
         efectivo: { cobrado: 4_620_000, pagado: 300_000, neto: 4_320_000 },
+        // Todo se pagó en efectivo: no hay nada para devolver al Mercado Pago.
+        fondo: { monto: 1_000_000, sinDevolver: 0, tieneQueHaber: 1_000_000 },
         guardados: [],
       });
-      expect(saldo).toBe(2_270_000);
+      expect(saldo).toBe(-750_000);
       expect(body.turnos).toHaveLength(3);
-      expect(body.movimientos).toHaveLength(6);
+      expect(body.movimientos).toHaveLength(8);
 
       // Un período anterior no tiene movimientos.
       const vacio = (await admin.get(`${API}/caja/arqueo?desde=${ayer}&hasta=${ayer}`).expect(200)).body;
       expect(vacio).toMatchObject({ saldoInicial: 0, esperado: 0, turnos: [], movimientos: [] });
 
       // Guardar pide caja.arqueo; queda congelado con lo contado por cuenta.
-      const datos = { desde: hoy, hasta: hoy, cuentas: [{ nombre: 'Banco Nación', monto: 2_000_000 }, { nombre: 'Efectivo', monto: 260_000 }], nota: 'Falta un retiro sin anotar' };
+      const datos = { desde: hoy, hasta: hoy, cuentas: [{ nombre: 'Banco Nación', monto: -1_000_000 }, { nombre: 'Efectivo', monto: 240_000 }], fondoContado: 995_000, nota: 'Falta un retiro sin anotar' };
       await laura.post(`${API}/caja/arqueos`).send(datos).expect(403);
       await admin.post(`${API}/caja/arqueos`).send({ ...datos, cuentas: [] }).expect(400);
       const guardado = (await admin.post(`${API}/caja/arqueos`).send(datos).expect(201)).body;
-      expect(guardado.guardados[0]).toMatchObject({ esperado: 2_270_000, contado: 2_260_000, diferencia: -10_000, cuentas: datos.cuentas, nota: datos.nota, creadoPor: 'Admin' });
+      expect(guardado.guardados[0]).toMatchObject({ esperado: -750_000, contado: -760_000, diferencia: -10_000, rendiciones: -3_000_000, impuestos: -20_000, fondo: 1_000_000, fondoContado: 995_000, cuentas: datos.cuentas, nota: datos.nota, creadoPor: 'Admin' });
       const auditoria = await prisma.auditoria.findFirstOrThrow({ where: { accion: 'caja.arqueo' } });
-      expect(auditoria.datos).toMatchObject({ esperado: 2_270_000, contado: 2_260_000, diferencia: -10_000 });
+      expect(auditoria.datos).toMatchObject({ esperado: -750_000, contado: -760_000, diferencia: -10_000 });
+      await admin.put(`${API}/configuracion`).send({ caja: { fondoExtracciones: 0 } }).expect(200);
     });
   });
 
@@ -253,7 +279,10 @@ describe('Turnos, caja y rendiciones', () => {
           [sinComision.body.id, 'ana'],
         ]);
         await sofi.get(`${API}/turnos/${turno.turno.id}/comprobante`).expect(404);
-        // Se rinde en fichas: sale lo pedido, no lo transferido.
+        // Se rinde en fichas: sale lo pedido, no lo transferido. Los retiros pasan al período anterior al corte.
+        const { ultimo } = cortesRendicion();
+        await prisma.rendicion.updateMany({ data: { hasta: new Date(ultimo.getTime() - 86_400_000) } });
+        await prisma.pedido.updateMany({ where: { id: { in: [conComision.body.id, sinComision.body.id] } }, data: { ejecutadoEn: new Date(ultimo.getTime() - 3_600_000) } });
         const rendiciones = (await admin.get(`${API}/rendiciones`).expect(200)).body;
         expect(rendiciones.pendiente.premios).toBe(1_500_000);
       } finally {

@@ -14,6 +14,8 @@ export interface Configuracion {
   } | null;
   /** Comisión a quien retira sin haber cargado (en los últimos `diasSinCarga` días; 0 = nunca). */
   retiro: { comisionPb: number; diasSinCarga: number } | null;
+  /** Fondo fijo del Mercado Pago con el que se pagan las extracciones (0: no se usa). */
+  caja?: { fondoExtracciones?: number } | null;
   horario: string;
   whatsapp: string;
   actualizadoEn: string | null;

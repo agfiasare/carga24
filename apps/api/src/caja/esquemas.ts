@@ -12,10 +12,14 @@ export const esquemaLiquidacion = z.object({
   monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').positive('El monto tiene que ser mayor a cero').max(100_000_000_000),
   nota: z.string().trim().max(300, 'La nota es muy larga').optional(),
 });
-export const esquemaAjuste = z.object({
-  monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').min(-100_000_000_000).max(100_000_000_000).refine((m) => m !== 0, 'El ajuste no puede ser cero'),
-  nota: z.string({ error: 'Explicá el motivo del ajuste' }).trim().min(3, 'Explicá el motivo del ajuste').max(300, 'La nota es muy larga'),
-});
+export const esquemaAjuste = z
+  .object({
+    /** "impuestos": lo que descuenta el banco (siempre resta). */
+    tipo: z.enum(['ajuste', 'impuestos']).default('ajuste'),
+    monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').min(-100_000_000_000).max(100_000_000_000).refine((m) => m !== 0, 'El ajuste no puede ser cero'),
+    nota: z.string({ error: 'Explicá el motivo del ajuste' }).trim().min(3, 'Explicá el motivo del ajuste').max(300, 'La nota es muy larga'),
+  })
+  .refine((d) => d.tipo !== 'impuestos' || d.monto < 0, { message: 'Los impuestos restan: el monto va en negativo', path: ['monto'] });
 export const esquemaRendicion = z.object({
   monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').min(-100_000_000_000).max(100_000_000_000),
   nota: z.string().trim().max(300, 'La nota es muy larga').optional(),
@@ -39,6 +43,8 @@ export const esquemaArqueo = z
       )
       .min(1, 'Cargá al menos una cuenta o el efectivo')
       .max(20, 'Son demasiadas cuentas'),
+    /** Lo que hay en el Mercado Pago de extracciones (va aparte: no suma a la caja). */
+    fondoContado: z.number().int('El monto va en centavos enteros').min(0).max(100_000_000_000).optional(),
     nota: z.string().trim().max(500, 'La nota es muy larga').optional(),
   })
   .refine(conPeriodoValido, MENSAJE_PERIODO);

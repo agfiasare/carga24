@@ -5,7 +5,7 @@ import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { balance, efectivo, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
+import { balance, cortesRendicion, efectivo, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
 import { bloquearCaja, turnoAbiertoDe } from './candado.js';
 import type { DatosAjuste, DatosArqueo, DatosCierre, DatosLiquidacion, DatosPeriodo, DatosRendicion } from './esquemas.js';
 import { inicioDeFecha } from '../reportes/fechas.js';
@@ -16,6 +16,24 @@ const nombreDe = (u: { nombreVisible: string | null; nombreUsuario: string | nul
 const PERSONA = { select: { id: true, nombreVisible: true, nombreUsuario: true } } as const;
 
 type MovimientoConDatos = Prisma.MovimientoCajaGetPayload<{ include: { creadoPor: typeof PERSONA; turno: { include: { usuario: typeof PERSONA } } } }>;
+
+/** Corte de rendición (martes o viernes 00:00) → "lunes 08/12 a las 23:59". */
+const FORMATO_CORTE = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
+
+/**
+ * "lunes 07/12 a las 23:59". Los cortes son a las 00:00 (exclusivo), así que se muestra el minuto anterior;
+ * una rendición de antes de los cortes fijos tiene una hora cualquiera y se muestra tal cual.
+ */
+function describirCorte(corte: Date): string {
+  const partesDe = (fecha: Date) => {
+    const partes = FORMATO_CORTE.formatToParts(fecha);
+    return (tipo: Intl.DateTimeFormatPartTypes) => partes.find((p) => p.type === tipo)?.value ?? '';
+  };
+  const original = partesDe(corte);
+  const esCorte = original('hour') === '00' && original('minute') === '00' && corte.getTime() % 60_000 === 0;
+  const parte = esCorte ? partesDe(new Date(corte.getTime() - 60_000)) : original;
+  return `${parte('weekday')} ${parte('day')}/${parte('month')} a las ${parte('hour')}:${parte('minute')}`;
+}
 
 function presentarMovimiento(m: MovimientoConDatos) {
   return {
@@ -242,15 +260,16 @@ export class CajaService {
 
   /**
    * Lo que tendría que haber en la caja al final del período, como la planilla:
-   *   Saldo inicial + cierres de turno + pedidos sin turno ± ajustes − liquidaciones = Tenés que tener.
+   *   Saldo inicial + cierres de turno + pedidos sin turno ± ajustes − liquidaciones − rendiciones a Palpitos
+   *   − impuestos del banco = Tenés que tener (banco + efectivo; el Mercado Pago de extracciones va aparte).
    * Cuenta cada movimiento por su fecha (un turno cuenta el día que se cierra). Al lado, lo de la plataforma
    * (Ticket, Extracciones, RDO neto) de esos mismos turnos y pedidos, para compararlo con su ticket.
    */
-  private async calcularArqueo(tx: Pick<Tx, 'movimientoCaja' | 'turno' | 'pedido'>, periodo: DatosPeriodo) {
+  private async calcularArqueo(tx: Pick<Tx, 'movimientoCaja' | 'turno' | 'pedido' | 'configuracion'>, periodo: DatosPeriodo) {
     const desde = inicioDeFecha(periodo.desde);
     const hasta = new Date(inicioDeFecha(periodo.hasta).getTime() + 24 * 3600_000);
     const enPeriodo = { gte: desde, lt: hasta };
-    const [inicial, porTipo, movimientos, turnos, sinTurno, abiertos, enEfectivo] = await Promise.all([
+    const [inicial, porTipo, movimientos, turnos, sinTurno, abiertos, enEfectivo, fondo, sinDevolver] = await Promise.all([
       tx.movimientoCaja.aggregate({ where: { creadoEn: { lt: desde } }, _sum: { monto: true } }),
       tx.movimientoCaja.groupBy({ by: ['tipo'], where: { creadoEn: enPeriodo }, _sum: { monto: true }, _count: { _all: true } }),
       tx.movimientoCaja.findMany({ where: { creadoEn: enPeriodo }, include: { creadoPor: PERSONA, turno: { include: { usuario: PERSONA } } }, orderBy: { creadoEn: 'desc' }, take: 1000 }),
@@ -259,7 +278,15 @@ export class CajaService {
       tx.turno.findMany({ where: { cerradoEn: null, abiertoEn: { lt: hasta } }, include: { usuario: PERSONA } }),
       // Lo mismo que cuenta en la caja: los pedidos de los turnos cerrados en el período y los operados sin turno.
       efectivo(tx, { OR: [{ turno: { cerradoEn: enPeriodo } }, { turnoId: null, ejecutadoEn: enPeriodo }] }),
+      tx.configuracion.findUnique({ where: { clave: 'caja.fondo_extracciones' } }),
+      // Extracciones pagadas por transferencia en turnos que siguen abiertos: salieron del Mercado Pago
+      // y se le devuelven desde el banco recién al cerrar el turno.
+      tx.pedido.aggregate({
+        where: { tipo: 'retiro', estado: 'pagado', turno: { cerradoEn: null }, ejecutadoEn: { lt: hasta }, NOT: { medioPago: 'efectivo' } },
+        _sum: { monto: true },
+      }),
     ]);
+    const montoFondo = typeof fondo?.valor === 'number' ? fondo.valor : 0;
     const suma = (tipo: string) => porTipo.find((g) => g.tipo === tipo)?._sum.monto ?? 0;
     const cantidad = (tipo: string) => porTipo.find((g) => g.tipo === tipo)?._count._all ?? 0;
     const saldoInicial = inicial._sum.monto ?? 0;
@@ -269,9 +296,18 @@ export class CajaService {
       sinTurno: suma('pedido_sin_turno'),
       ajustes: suma('ajuste'),
       liquidaciones: suma('liquidacion'),
-      cantidades: { cierres: cantidad('cierre_turno'), sinTurno: cantidad('pedido_sin_turno'), ajustes: cantidad('ajuste'), liquidaciones: cantidad('liquidacion') },
+      rendiciones: suma('rendicion'),
+      impuestos: suma('impuestos'),
+      cantidades: {
+        cierres: cantidad('cierre_turno'),
+        sinTurno: cantidad('pedido_sin_turno'),
+        ajustes: cantidad('ajuste'),
+        liquidaciones: cantidad('liquidacion'),
+        rendiciones: cantidad('rendicion'),
+        impuestos: cantidad('impuestos'),
+      },
     };
-    const esperado = saldoInicial + caja.cierres + caja.sinTurno + caja.ajustes + caja.liquidaciones;
+    const esperado = saldoInicial + caja.cierres + caja.sinTurno + caja.ajustes + caja.liquidaciones + caja.rendiciones + caja.impuestos;
     const deTurnos = (f: (t: (typeof turnos)[number]) => number) => turnos.reduce((n, t) => n + f(t), 0);
     const ticket = deTurnos((t) => t.cargasNetas) + sinTurno.cargasNetas;
     const extracciones = deTurnos((t) => t.retirosFichas) + sinTurno.retirosFichas;
@@ -291,6 +327,8 @@ export class CajaService {
         extraccionesInformadas: turnos.some((t) => t.extraccionesPlataforma !== null) ? deTurnos((t) => t.extraccionesPlataforma ?? 0) : null,
       },
       efectivo: { cobrado: enEfectivo.efectivoCobrado, pagado: enEfectivo.efectivoPagado, neto: enEfectivo.efectivoCobrado - enEfectivo.efectivoPagado },
+      // Mercado Pago de extracciones: fondo fijo que se repone al cerrar cada turno. Null si no se usa.
+      fondo: montoFondo > 0 ? { monto: montoFondo, sinDevolver: sinDevolver._sum.monto ?? 0, tieneQueHaber: montoFondo - (sinDevolver._sum.monto ?? 0) } : null,
       // Sobra/falta que anotaron al cerrar cada turno.
       diferenciaTurnos: informados.length ? informados.reduce((n, t) => n + (t.saldoInformado! - (t.cajaAlCerrar ?? 0)), 0) : null,
       turnos: await Promise.all(turnos.map((t) => this.conBalance(t))),
@@ -325,7 +363,11 @@ export class CajaService {
           sinTurno: c.sinTurno,
           ajustes: c.ajustes,
           liquidaciones: c.liquidaciones,
+          rendiciones: c.rendiciones,
+          impuestos: c.impuestos,
           esperado: c.esperado,
+          fondo: c.fondo?.tieneQueHaber ?? null,
+          fondoContado: c.fondo ? (datos.fondoContado ?? null) : null,
           contado,
           cuentas: datos.cuentas,
           diferencia: contado - c.esperado,
@@ -359,27 +401,49 @@ export class CajaService {
     await this.prisma.$transaction(async (tx) => {
       await bloquearCaja(tx);
       const saldo = await saldoCaja(tx);
-      const movimiento = await tx.movimientoCaja.create({ data: { tipo: 'ajuste', monto: datos.monto, saldoPosterior: saldo + datos.monto, nota: datos.nota, creadoPorId: actor.id } });
-      await this.auditoria.registrar({ actorId: actor.id, accion: 'caja.ajustar', entidad: 'caja', entidadId: movimiento.id, datos: { monto: datos.monto, nota: datos.nota, saldoAnterior: saldo }, ip }, tx);
+      const movimiento = await tx.movimientoCaja.create({ data: { tipo: datos.tipo, monto: datos.monto, saldoPosterior: saldo + datos.monto, nota: datos.nota, creadoPorId: actor.id } });
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: datos.tipo === 'impuestos' ? 'caja.impuestos' : 'caja.ajustar', entidad: 'caja', entidadId: movimiento.id, datos: { monto: datos.monto, nota: datos.nota, saldoAnterior: saldo }, ip },
+        tx,
+      );
     });
     return this.caja();
   }
 
   // ---------- Rendiciones ----------
 
-  /** Lo que corresponde rendir desde la última rendición: cargas netas − premios + lo que quedó pendiente. */
-  private async pendiente(tx: Pick<Tx, 'rendicion' | 'pedido'>, hasta: Date) {
+  /**
+   * Lo que corresponde rendir a Palpitos: cargas netas − premios (en fichas) desde la última rendición
+   * hasta el último corte (martes 00:00 = hasta el lunes 23:59; viernes 00:00 = hasta el jueves 23:59),
+   * más lo que quedó pendiente. `disponible` es false si ese corte ya está rendido.
+   */
+  private async pendiente(tx: Pick<Tx, 'rendicion' | 'pedido'>, ahora = new Date()) {
+    const { ultimo: hasta, siguiente } = cortesRendicion(ahora);
     const ultima = await tx.rendicion.findFirst({ orderBy: { creadoEn: 'desc' } });
     const desde = ultima?.hasta ?? null;
-    const b = await balance(tx, { ejecutadoEn: { ...(desde ? { gt: desde } : {}), lte: hasta } });
+    const disponible = !desde || desde < hasta;
+    const b = disponible
+      ? await balance(tx, { ejecutadoEn: { ...(desde ? { gte: desde } : {}), lt: hasta } })
+      : { cargasNetas: 0, retirosFichas: 0, comision: 0, cantidadCargas: 0, cantidadRetiros: 0 };
     const arrastre = ultima ? ultima.correspondia - ultima.rendido : 0;
     // Se rinde en fichas: lo cargado en la plataforma menos lo que salió por extracciones.
-    return { desde, hasta, cargasNetas: b.cargasNetas, premios: b.retirosFichas, comision: b.comision, cantidadPedidos: b.cantidadCargas + b.cantidadRetiros, arrastre, correspondia: b.cargasNetas - b.retirosFichas + arrastre };
+    return {
+      desde,
+      hasta,
+      siguiente,
+      disponible,
+      cargasNetas: b.cargasNetas,
+      premios: b.retirosFichas,
+      comision: b.comision,
+      cantidadPedidos: b.cantidadCargas + b.cantidadRetiros,
+      arrastre,
+      correspondia: b.cargasNetas - b.retirosFichas + arrastre,
+    };
   }
 
   async rendiciones() {
     const [pendiente, historial] = await Promise.all([
-      this.pendiente(this.prisma, new Date()),
+      this.pendiente(this.prisma),
       this.prisma.rendicion.findMany({ include: { creadoPor: PERSONA }, orderBy: { creadoEn: 'desc' }, take: 50 }),
     ]);
     return { pendiente, historial: historial.map(({ creadoPor, creadoPorId: _c, ...r }) => ({ ...r, creadoPor: nombreDe(creadoPor) })) };
@@ -388,10 +452,20 @@ export class CajaService {
   async rendir(datos: DatosRendicion, actor: UsuarioAutenticado, ip?: string) {
     await this.prisma.$transaction(async (tx) => {
       await bloquearCaja(tx);
-      const p = await this.pendiente(tx, new Date());
+      const p = await this.pendiente(tx);
+      if (!p.disponible) {
+        throw new ConflictException(`Ya está rendido hasta el ${describirCorte(p.desde ?? p.hasta)}. La próxima rendición cierra el ${describirCorte(p.siguiente)}.`);
+      }
       const rendicion = await tx.rendicion.create({
         data: { desde: p.desde ?? new Date(0), hasta: p.hasta, cargasNetas: p.cargasNetas, premios: p.premios, arrastre: p.arrastre, correspondia: p.correspondia, rendido: datos.monto, nota: datos.nota || null, creadoPorId: actor.id },
       });
+      // Se le paga a Palpitos desde el banco: sale de la caja.
+      if (datos.monto !== 0) {
+        const saldo = await saldoCaja(tx);
+        await tx.movimientoCaja.create({
+          data: { tipo: 'rendicion', monto: -datos.monto, saldoPosterior: saldo - datos.monto, nota: `Rendición a Palpitos hasta el ${describirCorte(p.hasta)}`, creadoPorId: actor.id },
+        });
+      }
       await this.auditoria.registrar({ actorId: actor.id, accion: 'rendicion.registrar', entidad: 'rendicion', entidadId: rendicion.id, datos: { correspondia: p.correspondia, rendido: datos.monto }, ip }, tx);
     });
     return this.rendiciones();

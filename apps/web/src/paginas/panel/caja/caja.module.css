@@ -282,6 +282,20 @@ dd.total {
   cursor: not-allowed;
 }
 
+/* Mercado Pago de extracciones en el arqueo: va aparte de la caja. */
+.fondo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-borde);
+}
+
+.fondo h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
 /* Cuentas del arqueo: nombre, monto y quitar. */
 .cuentas {
   display: flex;
