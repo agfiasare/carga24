@@ -37,13 +37,13 @@ describe('Configuración, auditoría, reportes y exportación', () => {
     it('se lee y se cambia solo lo enviado; queda en la auditoría con antes y después', async () => {
       const antes = (await admin.get(`${API}/configuracion`).expect(200)).body;
       expect(antes).toMatchObject({ comision: { modo: 'recargo', porcentajePb: 500 }, montos: { cargaMinima: 100_000 }, cuentasPendientesMaximas: 3 });
-      const { body } = await admin.put(`${API}/configuracion`).send({ comision: { porcentajePb: 700 }, pago: { alias: 'carga24.pagos' } }).expect(200);
-      expect(body).toMatchObject({ comision: { modo: 'recargo', porcentajePb: 700 }, pago: { alias: 'carga24.pagos' } });
+      const { body } = await admin.put(`${API}/configuracion`).send({ comision: { porcentajePb: 700 }, horario: 'Todos los días de 9 a 22' }).expect(200);
+      expect(body).toMatchObject({ comision: { modo: 'recargo', porcentajePb: 700 }, horario: 'Todos los días de 9 a 22' });
       const registro = await prisma.auditoria.findFirstOrThrow({ where: { accion: 'configuracion.editar' } });
       expect(registro.datos).toEqual({
         cambios: [
           { clave: 'comision.porcentaje_pb', anterior: 500, nuevo: 700 },
-          { clave: 'pago.alias', anterior: '', nuevo: 'carga24.pagos' },
+          { clave: 'atencion.horario', anterior: '', nuevo: 'Todos los días de 9 a 22' },
         ],
       });
     });

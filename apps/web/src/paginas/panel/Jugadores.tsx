@@ -9,11 +9,12 @@ import { Aviso, Boton, Campo, CampoFormulario, ContrasenaTemporal, Etiqueta, Mod
 import { PaginaPanel, usePermisos } from './PaginaPanel';
 import clases from './panel.module.css';
 
-export function EstadoJugador({ jugador }: { jugador: Pick<JugadorPanel, 'estado' | 'debeCambiarContrasena'> }) {
+export function EstadoJugador({ jugador }: { jugador: Pick<JugadorPanel, 'estado' | 'debeCambiarContrasena' | 'telefono' | 'telefonoConfirmado'> }) {
   return (
     <span className={clases.etiquetas}>
       {jugador.estado === 'bloqueado' ? <Etiqueta tono="error">Bloqueado</Etiqueta> : <Etiqueta tono="ok">Activo</Etiqueta>}
       {jugador.debeCambiarContrasena ? <Etiqueta tono="aviso">Contraseña temporal</Etiqueta> : null}
+      {jugador.telefono && !jugador.telefonoConfirmado ? <Etiqueta tono="aviso">Teléfono sin confirmar</Etiqueta> : null}
     </span>
   );
 }

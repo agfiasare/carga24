@@ -16,20 +16,35 @@ export function JugadorDetalle() {
   const { id = '' } = useParams();
   const { tiene } = usePermisos();
   const { datos: jugador, setDatos, error } = useConsulta(() => jugadores.obtener(id), [id]);
+  // Al confirmar el teléfono se vinculan pedidos: se avisa y se recarga la lista.
+  const [vinculados, setVinculados] = useState<number | null>(null);
   const nombre = jugador ? (jugador.nombreUsuario ?? formatearTelefono(jugador.telefono)) : 'Jugador';
 
   return (
     <PaginaPanel titulo={nombre} requiere={['jugadores.ver']} volver={<Link to="/panel/jugadores">← Jugadores</Link>}>
       {error ? <Aviso tipo="error">{error.message}</Aviso> : null}
+      {vinculados !== null ? (
+        <Aviso tipo="ok">
+          Teléfono confirmado.{' '}
+          {vinculados === 0 ? 'No había pedidos para vincular.' : vinculados === 1 ? 'Se vinculó 1 pedido a su cuenta.' : `Se vincularon ${vinculados} pedidos a su cuenta.`}
+        </Aviso>
+      ) : null}
       {jugador ? (
         <div className={clases.columnas}>
           <DatosJugador key={jugador.id} jugador={jugador} alGuardar={setDatos} />
           <div className={clases.pila}>
+            {jugador.telefono && !jugador.telefonoConfirmado ? <ConfirmarTelefono
+                jugador={jugador}
+                alConfirmar={(confirmado, cantidad) => {
+                  setDatos(confirmado);
+                  setVinculados(cantidad);
+                }}
+              /> : null}
             <Acciones jugador={jugador} alCambiar={setDatos} />
           </div>
         </div>
       ) : null}
-      {jugador && tiene('pedidos.ver') ? <PedidosDelJugador id={jugador.id} /> : null}
+      {jugador && tiene('pedidos.ver') ? <PedidosDelJugador key={vinculados ?? 'antes'} id={jugador.id} /> : null}
     </PaginaPanel>
   );
 }
@@ -105,6 +120,59 @@ function DatosJugador({ jugador, alGuardar }: { jugador: JugadorPanel; alGuardar
           </div>
         ) : null}
       </form>
+    </section>
+  );
+}
+
+/**
+ * Se registró solo: el teléfono no está verificado. Los pedidos cargados con ese número
+ * (por WhatsApp o desde el panel) no se le muestran hasta que el staff lo confirme.
+ */
+function ConfirmarTelefono({ jugador, alConfirmar }: { jugador: JugadorPanel; alConfirmar: (j: JugadorPanel, vinculados: number) => void }) {
+  const { tiene } = usePermisos();
+  const [preguntando, setPreguntando] = useState(false);
+  const { ejecutar, cargando, error } = useAccion(() => jugadores.confirmarTelefono(jugador.id));
+  const pendientes = jugador.pedidosPorVincular ?? 0;
+  const telefono = formatearTelefono(jugador.telefono);
+
+  async function confirmar() {
+    const resultado = await ejecutar();
+    setPreguntando(false);
+    if (resultado) alConfirmar(resultado.valor.jugador, resultado.valor.vinculados);
+  }
+
+  return (
+    <section className={clases.tarjeta} aria-labelledby="titulo-telefono">
+      <h2 id="titulo-telefono">Teléfono sin confirmar</h2>
+      {error ? <Aviso tipo="error">{error.message}</Aviso> : null}
+      <p className={clases.explicacion}>
+        Se registró solo con el {telefono}. Como el número no está verificado,{' '}
+        {pendientes === 0
+          ? 'los pedidos que se carguen con ese teléfono no se le van a vincular hasta que lo confirmes.'
+          : `hay ${pendientes === 1 ? '1 pedido cargado' : `${pendientes} pedidos cargados`} con ese número que todavía no ve en su cuenta.`}
+      </p>
+      <p className={clases.explicacion}>Confirmalo solo si comprobaste que el número es suyo (por ejemplo, escribiéndole por WhatsApp a ese número).</p>
+      {tiene('jugadores.editar') ? (
+        <div className={clases.acciones}>
+          <Boton onClick={() => setPreguntando(true)}>Confirmar teléfono</Boton>
+        </div>
+      ) : null}
+      {preguntando ? (
+        <ModalConfirmacion
+          titulo={`Confirmar el ${telefono}`}
+          textoConfirmar="Confirmar teléfono"
+          cargando={cargando}
+          alConfirmar={() => void confirmar()}
+          alCerrar={() => setPreguntando(false)}
+        >
+          <p>
+            {pendientes > 0
+              ? `${pendientes === 1 ? 'El pedido' : `Los ${pendientes} pedidos`} con ese número ${pendientes === 1 ? 'pasa' : 'pasan'} a su cuenta, y también los que se carguen después.`
+              : 'Los pedidos que se carguen con ese número van a pasar a su cuenta.'}{' '}
+            Queda en la auditoría.
+          </p>
+        </ModalConfirmacion>
+      ) : null}
     </section>
   );
 }

@@ -32,7 +32,7 @@ const parametros: ParametrosPortal = {
   comision: { modo: 'recargo', porcentajePb: 500, impuestoPb: 0 },
   montos: { cargaMinima: 100_000, cargaMaxima: 50_000_000, retiroMinimo: 200_000, retiroConAprobacionDesde: 10_000_000 },
   cuentasPendientesMaximas: 3,
-  datosPago: { alias: 'carga24.pagos', titular: 'Carga24 SRL', banco: 'Galicia' },
+  cuentasCobro: [{ id: 'cc1', alias: 'carga24.pagos', titular: 'Carga24 SRL', banco: 'Galicia' }],
   horario: '',
   whatsapp: '',
   plataformas: [{ id: 'pl', nombre: 'Plataforma principal' }],
@@ -85,6 +85,34 @@ describe('Cargar saldo', () => {
     await userEvent.click(enviar);
     expect(await screen.findByText('Detalle del pedido')).toBeInTheDocument();
     expect(api.enviado('POST /yo/pedidos')).toEqual([{ tipo: 'carga', monto: '1000000', cuentaId: 'c1', plataformaId: 'pl', archivo: 'archivo:pago.png' }]);
+  });
+
+  it('con alias de respaldo muestra las cuentas activas; sin ninguna no deja pedir la carga', async () => {
+    apiFalsa({
+      ...base,
+      'GET /yo/parametros': respuesta(200, {
+        ...parametros,
+        cuentasCobro: [
+          { id: 'cc1', alias: 'carga24.mp', titular: 'Carga24 SRL', banco: 'Mercado Pago' },
+          { id: 'cc2', alias: 'carga24.nacion', titular: null, banco: 'Banco Nación' },
+        ],
+      }),
+      'GET /yo/cuentas': respuesta(200, [cuenta()]),
+    });
+    montar('/cargar', <Cargar />);
+    const donde = await screen.findByRole('group', { name: 'Dónde transferir' });
+    expect(donde).toHaveTextContent('Transferí a cualquiera de estas cuentas');
+    expect(within(donde).getByText('carga24.nacion')).toBeInTheDocument();
+    expect(within(donde).getByText('Carga24 SRL · Mercado Pago')).toBeInTheDocument();
+    expect(within(donde).getByRole('button', { name: 'Copiar carga24.nacion' })).toBeInTheDocument();
+  });
+
+  it('sin cuentas de cobro activas avisa y no deja enviar', async () => {
+    apiFalsa({ ...base, 'GET /yo/parametros': respuesta(200, { ...parametros, cuentasCobro: [] }), 'GET /yo/cuentas': respuesta(200, [cuenta({ estado: 'verificada' })]) });
+    montar('/cargar', <Cargar />);
+    expect(await screen.findByText(/Ahora no estamos recibiendo transferencias/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('¿Cuánto querés cargar?'), '10.000');
+    expect(screen.getByRole('button', { name: 'Enviar pedido' })).toBeDisabled();
   });
 
   it('valida el código de promo y lo manda con el pedido', async () => {

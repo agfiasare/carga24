@@ -40,7 +40,6 @@ describe('Portal del jugador', () => {
     otro = agente(app);
     await registrar(ana, 'ana', '11 4444 1234');
     await registrar(otro, 'pepe', '11 4444 9999');
-    await prisma.configuracion.update({ where: { clave: 'pago.alias' }, data: { valor: 'carga24.pagos' } });
   });
   afterAll(async () => {
     await app.close();
@@ -48,7 +47,7 @@ describe('Portal del jugador', () => {
 
   it('muestra comisión, límites y a dónde transferir', async () => {
     const { body } = await ana.get(`${API}/yo/parametros`).expect(200);
-    expect(body).toMatchObject({ comision: { modo: 'recargo', porcentajePb: 500 }, datosPago: { alias: 'carga24.pagos' }, plataforma: { nombre: 'Plataforma principal' } });
+    expect(body).toMatchObject({ comision: { modo: 'recargo', porcentajePb: 500 }, cuentasCobro: [{ alias: 'carga24.pagos', titular: 'Carga24 SRL', banco: 'Mercado Pago' }], plataforma: { nombre: 'Plataforma principal' } });
   });
 
   describe('cuentas', () => {

@@ -1,7 +1,7 @@
 import { calcularCarga, formatearPesos } from '@carga24/shared';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { administracion, type Configuracion as Config, type Plataforma } from '../../api/administracion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
@@ -22,7 +22,7 @@ type Seccion = 'comisiones' | 'montos' | 'atencion' | 'seguridad' | 'plataformas
 const SECCIONES: { clave: Seccion; texto: string; permiso: 'configuracion.editar' | 'plataformas.gestionar' }[] = [
   { clave: 'comisiones', texto: 'Comisiones', permiso: 'configuracion.editar' },
   { clave: 'montos', texto: 'Montos y cuentas', permiso: 'configuracion.editar' },
-  { clave: 'atencion', texto: 'Pagos y atención', permiso: 'configuracion.editar' },
+  { clave: 'atencion', texto: 'Atención', permiso: 'configuracion.editar' },
   { clave: 'seguridad', texto: 'Seguridad', permiso: 'configuracion.editar' },
   { clave: 'plataformas', texto: 'Plataformas', permiso: 'plataformas.gestionar' },
 ];
@@ -64,7 +64,6 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const [pendientes, setPendientes] = useState(String(config.cuentasPendientesMaximas));
   const [retiroPct, setRetiroPct] = useState(porcentaje(config.retiro?.comisionPb ?? 0));
   const [retiroDias, setRetiroDias] = useState(String(config.retiro?.diasSinCarga ?? 0));
-  const [pago, setPago] = useState(config.pago);
   const [horario, setHorario] = useState(config.horario);
   const [whatsapp, setWhatsapp] = useState(config.whatsapp ?? '');
   const [sesionesStaff, setSesionesStaff] = useState(String(config.seguridad?.sesionesStaff ?? 1));
@@ -93,7 +92,6 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
       retiro: { comisionPb: retiroPb!, diasSinCarga },
-      pago,
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
       seguridad: { sesionesStaff: Number(sesionesStaff), inactividadStaff: Number(inactividadStaff), inactividadJugador: Number(inactividadJugador) },
@@ -208,12 +206,11 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
 
       {seccion === 'atencion' ? (
       <section className={clases.tarjeta} aria-labelledby="t-pago">
-        <h2 id="t-pago">Datos para transferir y atención</h2>
-        <p className={clases.explicacion}>Los ve el jugador al pedir una carga y en la landing.</p>
+        <h2 id="t-pago">Atención</h2>
+        <p className={clases.explicacion}>
+          Los ve el jugador en la landing y en su cuenta. Los alias o CBU donde transfieren están en <Link to="/panel/cuentas-cobro">Cuentas de cobro</Link>.
+        </p>
         <div className={clases.dosCampos}>
-          <CampoFormulario etiqueta="Alias o CBU" value={pago.alias} onChange={(e) => setPago({ ...pago, alias: e.target.value })} />
-          <CampoFormulario etiqueta="Titular" value={pago.titular} onChange={(e) => setPago({ ...pago, titular: e.target.value })} />
-          <CampoFormulario etiqueta="Banco" value={pago.banco} onChange={(e) => setPago({ ...pago, banco: e.target.value })} />
           <CampoFormulario etiqueta="Horario de atención" value={horario} onChange={(e) => setHorario(e.target.value)} placeholder="Todos los días de 10 a 2" />
           <CampoFormulario
             etiqueta="WhatsApp de atención"

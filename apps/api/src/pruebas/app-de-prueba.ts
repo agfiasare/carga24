@@ -25,6 +25,8 @@ export async function crearAppDePrueba(): Promise<{ app: INestApplication; prism
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   await prisma.$executeRawUnsafe(`TRUNCATE ${tablas.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
   await cargarDatosIniciales(prisma, CONTRASENA_ADMIN);
+  // Sin una cuenta de cobro activa el jugador no puede pedir cargas por la web.
+  await prisma.cuentaCobro.create({ data: { alias: 'carga24.pagos', titular: 'Carga24 SRL', banco: 'Mercado Pago' } });
   return { app, prisma };
 }
 

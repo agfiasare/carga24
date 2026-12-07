@@ -5,6 +5,7 @@ const MENSAJES: Record<string, string> = {
   telefono: 'Ese teléfono ya tiene una cuenta',
   nombre_usuario: 'Ese nombre de usuario ya está en uso',
   nombre: 'Ya existe uno con ese nombre',
+  alias: 'Ese alias ya está cargado',
 };
 
 interface MetaDuplicado {

@@ -139,13 +139,15 @@ export class PedidosService {
     const plataforma = await this.prisma.plataforma.findFirst({ where: { id: datos.plataformaId, activa: true } });
     if (!plataforma) throw new BadRequestException('Elegí una plataforma activa');
 
-    // Jugador: el elegido, o el dueño del teléfono si ya tiene cuenta.
+    // Jugador: el elegido, o el dueño del teléfono si ya tiene cuenta y el staff confirmó que ese
+    // número es suyo. Si no está confirmado, el pedido queda solo con el teléfono y se le vincula
+    // cuando se confirme.
     const telefono = datos.telefono ? normalizarTelefono(datos.telefono) : null;
     if (datos.telefono && !telefono) throw new BadRequestException('El teléfono no es válido');
     const jugador = datos.jugadorId
       ? await this.prisma.usuario.findFirst({ where: { id: datos.jugadorId, tipo: 'jugador' } })
       : telefono
-        ? await this.prisma.usuario.findFirst({ where: { telefono, tipo: 'jugador' } })
+        ? await this.prisma.usuario.findFirst({ where: { telefono, tipo: 'jugador', telefonoConfirmado: true } })
         : null;
     if (datos.jugadorId && !jugador) throw new BadRequestException('Ese jugador no existe');
     if (!jugador && !telefono) throw new BadRequestException('Elegí un jugador o escribí un teléfono');

@@ -23,7 +23,7 @@ export function Cargar() {
   const [montoTexto, setMontoTexto] = useState('');
   const [cuentaId, setCuentaId] = useState('');
   const [archivo, setArchivo] = useState<File | null>(null);
-  const [copiado, setCopiado] = useState(false);
+  const [copiado, setCopiado] = useState<string | null>(null);
   const [codigo, setCodigo] = useState('');
   const [promo, setPromo] = useState<PromoPublica | null>(null);
   const validacion = useAccion(promociones.validarJugador);
@@ -39,7 +39,8 @@ export function Cargar() {
   const cuentaVerificada = usables.find((c) => c.id === cuentaElegida)?.estado === 'verificada';
   const pideComprobante = !cuentaVerificada;
   const plataforma = plataformaElegida(parametros?.plataformas ?? [], plataformaId);
-  const listo = Boolean(monto && !fueraDeRango && cuentaElegida && plataforma && (archivo || !pideComprobante));
+  const cuentasCobro = parametros?.cuentasCobro ?? [];
+  const listo = Boolean(monto && !fueraDeRango && cuentaElegida && plataforma && cuentasCobro.length > 0 && (archivo || !pideComprobante));
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -53,13 +54,12 @@ export function Cargar() {
     setPromo(resultado ? resultado.valor : null);
   }
 
-  async function copiarAlias() {
-    if (!parametros?.datosPago.alias) return;
+  async function copiarAlias(alias: string) {
     try {
-      await navigator.clipboard.writeText(parametros.datosPago.alias);
-      setCopiado(true);
+      await navigator.clipboard.writeText(alias);
+      setCopiado(alias);
     } catch {
-      setCopiado(false);
+      setCopiado(null);
     }
   }
 
@@ -122,19 +122,29 @@ export function Cargar() {
             />
           )}
 
-          {parametros.datosPago.alias ? (
-            <div className={clases.datosPago}>
-              <span>
-                Transferí a
-                <strong>{parametros.datosPago.alias}</strong>
-                {parametros.datosPago.titular ? <span className={clases.secundario}>{parametros.datosPago.titular}{parametros.datosPago.banco ? ` · ${parametros.datosPago.banco}` : ''}</span> : null}
-              </span>
-              <Boton variante="secundario" onClick={() => void copiarAlias()} icono={copiado ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}>
-                {copiado ? 'Copiado' : 'Copiar'}
-              </Boton>
+          {cuentasCobro.length > 0 ? (
+            <div className={clases.cuentasCobro} role="group" aria-label="Dónde transferir">
+              {cuentasCobro.length > 1 ? <p className={clases.secundario}>Transferí a cualquiera de estas cuentas:</p> : null}
+              {cuentasCobro.map((cuenta) => (
+                <div key={cuenta.id} className={clases.datosPago}>
+                  <span>
+                    {cuentasCobro.length === 1 ? 'Transferí a' : null}
+                    <strong>{cuenta.alias}</strong>
+                    {cuenta.titular || cuenta.banco ? <span className={clases.secundario}>{[cuenta.titular, cuenta.banco].filter(Boolean).join(' · ')}</span> : null}
+                  </span>
+                  <Boton
+                    variante="secundario"
+                    onClick={() => void copiarAlias(cuenta.alias)}
+                    aria-label={`${copiado === cuenta.alias ? 'Copiado' : 'Copiar'} ${cuenta.alias}`}
+                    icono={copiado === cuenta.alias ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  >
+                    {copiado === cuenta.alias ? 'Copiado' : 'Copiar'}
+                  </Boton>
+                </div>
+              ))}
             </div>
           ) : (
-            <Aviso tipo="info">Pedinos los datos para transferir por WhatsApp.</Aviso>
+            <Aviso tipo="error">Ahora no estamos recibiendo transferencias. Escribinos por WhatsApp y te decimos cómo cargar.</Aviso>
           )}
 
           <div className={clases.formulario} style={{ gap: 6 }}>

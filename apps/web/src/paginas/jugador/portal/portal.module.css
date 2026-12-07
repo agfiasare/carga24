@@ -220,6 +220,16 @@
   font-size: 14px;
 }
 
+.cuentasCobro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cuentasCobro > p {
+  margin: 0;
+}
+
 .datosPago strong {
   display: block;
   font-family: ui-monospace, monospace;

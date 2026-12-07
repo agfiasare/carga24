@@ -7,6 +7,10 @@ export interface JugadorPanel {
   id: string;
   nombreUsuario: string | null;
   telefono: string | null;
+  /** El staff confirmó que el teléfono es suyo: recién ahí se le vinculan los pedidos con ese número. */
+  telefonoConfirmado: boolean;
+  /** Pedidos cargados con su teléfono que esperan la confirmación (solo en la ficha). */
+  pedidosPorVincular?: number;
   usuarioPlataforma: string | null;
   estado: EstadoUsuario;
   debeCambiarContrasena: boolean;
@@ -79,6 +83,8 @@ export const jugadores = {
   crear: (datos: DatosJugador & { usuarioPlataforma: string }) =>
     api<{ jugador: JugadorPanel; contrasenaTemporal: string }>('POST', '/jugadores', datos),
   editar: (jugadorId: string, datos: DatosJugador) => api<JugadorPanel>('PATCH', `/jugadores/${id(jugadorId)}`, datos),
+  confirmarTelefono: (jugadorId: string) =>
+    api<{ vinculados: number; jugador: JugadorPanel }>('POST', `/jugadores/${id(jugadorId)}/confirmar-telefono`),
   bloquear: (jugadorId: string) => api<JugadorPanel>('POST', `/jugadores/${id(jugadorId)}/bloquear`),
   desbloquear: (jugadorId: string) => api<JugadorPanel>('POST', `/jugadores/${id(jugadorId)}/desbloquear`),
   resetearContrasena: (jugadorId: string) => api<{ contrasenaTemporal: string }>('POST', `/jugadores/${id(jugadorId)}/resetear-contrasena`),

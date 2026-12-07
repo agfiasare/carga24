@@ -38,7 +38,6 @@ const esquemaConfiguracion = z
         diasSinCarga: z.number().int().min(0).max(365, 'Hasta 365 días'),
       })
       .partial(),
-    pago: z.object({ alias: texto(40), titular: texto(80), banco: texto(60) }).partial(),
     horario: texto(120),
     whatsapp: z.string().trim().regex(/^(\d{10,15})?$/, 'El WhatsApp va con código de país, solo números (ej.: 5491155550000)'),
   })
@@ -66,9 +65,6 @@ const CLAVES = {
   'seguridad.inactividad_jugador': ['seguridad', 'inactividadJugador'],
   'retiro.comision_pb': ['retiro', 'comisionPb'],
   'retiro.dias_sin_carga': ['retiro', 'diasSinCarga'],
-  'pago.alias': ['pago', 'alias'],
-  'pago.titular': ['pago', 'titular'],
-  'pago.banco': ['pago', 'banco'],
   'atencion.horario': ['horario'],
   'atencion.whatsapp': ['whatsapp'],
 } as const;

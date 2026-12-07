@@ -10,6 +10,9 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Cuentas de cobro** (menú Cuentas de cobro): varios alias o CBU donde transfieren los jugadores, cada uno activo o no. Si Mercado Pago entra en mantenimiento se desactiva ese y se activa el de respaldo. El jugador ve solo los activos (si hay más de uno, todos, con botón Copiar en cada uno); sin ninguno activo no puede pedir cargas por la web. Lo gestiona quien tenga el permiso nuevo "Cuentas de cobro" (Admin y Supervisor). El alias que estaba en Configuración pasa solo a la lista; esa sección ahora es "Atención".
+- **Teléfono confirmado por el staff**: el jugador que se registra solo ya no se lleva automáticamente los pedidos cargados con su teléfono (cualquiera podía registrarse con el número de otro). En su ficha aparece "Teléfono sin confirmar" con cuántos pedidos esperan; al confirmarlo se vinculan esos y los que se carguen después. Los jugadores que ya existían quedan confirmados. A futuro: verificación por SMS.
+- **Ojito en las contraseñas** para ver lo que se escribe (ingreso, registro, cambio de contraseña).
 - **Seguridad**: nadie puede dar permisos que no tiene ni tocar a alguien con más permisos (crear staff o perfiles, cambiar perfil o ajustes, resetear contraseña o 2FA, bloquear, cerrar sesiones). Antes, quien gestionaba el staff podía crear un Admin o resetearle la contraseña a uno.
 - **Seguridad**: límite por IP en el registro de jugadores (10 cada 15 minutos) y en los ingresos fallidos sumando todos los usuarios (30 cada 15 minutos); el límite por usuario sigue igual. El limitador borra solo lo vencido para no llenar la memoria.
 - **Seguridad**: la web manda una Content-Security-Policy (solo scripts y estilos propios, más las fuentes de Google).

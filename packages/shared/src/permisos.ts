@@ -45,6 +45,7 @@ export const PERMISOS = {
   // Administración
   'configuracion.editar': { grupo: 'Administración', descripcion: 'Editar configuración' },
   'plataformas.gestionar': { grupo: 'Administración', descripcion: 'Gestionar plataformas' },
+  'cuentas_cobro.gestionar': { grupo: 'Administración', descripcion: 'Cuentas de cobro: agregar alias o CBU donde transfieren los jugadores y activarlos o desactivarlos (por ejemplo, el de respaldo cuando Mercado Pago está en mantenimiento)' },
   'staff.gestionar': { grupo: 'Administración', descripcion: 'Gestionar staff' },
   'perfiles.gestionar': { grupo: 'Administración', descripcion: 'Gestionar perfiles de permisos' },
   'auditoria.ver': { grupo: 'Administración', descripcion: 'Ver auditoría' },
@@ -91,6 +92,7 @@ export const PERFILES_INICIALES: Record<string, Permiso[]> = {
     'promos.gestionar',
     'turnos.cerrar_ajenos',
     'caja.ver',
+    'cuentas_cobro.gestionar',
   ],
   Admin: TODOS_LOS_PERMISOS,
 };

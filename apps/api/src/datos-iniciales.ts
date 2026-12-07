@@ -19,9 +19,6 @@ const CONFIGURACION_INICIAL: Record<string, unknown> = {
   'cuentas.pendientes_maximas': 3,
   'retiro.comision_pb': 0,
   'retiro.dias_sin_carga': 0,
-  'pago.alias': '',
-  'pago.titular': '',
-  'pago.banco': '',
   'atencion.horario': '',
   'atencion.whatsapp': '',
 };

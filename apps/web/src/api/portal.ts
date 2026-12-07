@@ -39,7 +39,8 @@ export interface ParametrosPortal {
   cuentasPendientesMaximas: number;
   /** Comisión de retiro y si le corresponde a este jugador (no cargó con nosotros). */
   retiro?: { comisionPb: number; aplica: boolean };
-  datosPago: { alias: string; titular: string; banco: string };
+  /** Dónde transferir: las cuentas de cobro activas (puede haber una de respaldo). Vacío = hoy no se reciben transferencias. */
+  cuentasCobro: { id: string; alias: string; titular: string | null; banco: string | null }[];
   horario: string;
   whatsapp: string;
   plataformas: { id: string; nombre: string }[];

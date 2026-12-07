@@ -95,6 +95,9 @@ model Usuario {
   tipo                  TipoUsuario
   nombreUsuario         String?       @unique @map("nombre_usuario")
   telefono              String?       @unique
+  /// Jugador: el staff confirmó que el teléfono es suyo (o lo cargó el staff). Hasta entonces
+  /// no se le vinculan los pedidos registrados con ese número. A futuro: verificación por SMS.
+  telefonoConfirmado    Boolean       @default(false) @map("telefono_confirmado")
   /// Jugador: su usuario en la plataforma de juego (donde se le carga el saldo).
   usuarioPlataforma     String?       @map("usuario_plataforma")
   /// Staff: cómo se muestra en el panel (por ejemplo "Laura").
@@ -226,6 +229,22 @@ model Plataforma {
   usuarios UsuarioEnPlataforma[]
 
   @@map("plataformas")
+}
+
+/// Cuentas donde los jugadores transfieren para cargar (alias o CBU/CVU). Puede haber varias:
+/// por ejemplo, la de Mercado Pago y una de respaldo para cuando MP está en mantenimiento.
+/// El jugador ve solo las activas.
+model CuentaCobro {
+  id            String   @id @default(uuid())
+  /// Alias, CBU o CVU.
+  alias         String   @unique
+  titular       String?
+  banco         String?
+  activa        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@map("cuentas_cobro")
 }
 
 // ---------- Pedidos ----------

@@ -83,7 +83,6 @@ const config: Config = {
   montos: { cargaMinima: 100_000, cargaMaxima: 50_000_000, retiroMinimo: 200_000, retiroConAprobacionDesde: 10_000_000 },
   cuentasPendientesMaximas: 3,
   retiro: { comisionPb: 0, diasSinCarga: 0 },
-  pago: { alias: '', titular: '', banco: '' },
   horario: '',
   whatsapp: '',
   seguridad: { sesionesStaff: 1, inactividadStaff: 30, inactividadJugador: 0 },
@@ -107,8 +106,8 @@ describe('Configuración', () => {
     expect(screen.queryByLabelText('Porcentaje')).not.toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText('Carga mínima'));
     await userEvent.type(screen.getByLabelText('Carga mínima'), '2.000');
-    await userEvent.click(screen.getByRole('button', { name: 'Pagos y atención' }));
-    await userEvent.type(screen.getByLabelText('Alias o CBU'), 'carga24.pagos');
+    await userEvent.click(screen.getByRole('button', { name: 'Atención' }));
+    await userEvent.type(screen.getByLabelText('Horario de atención'), 'De 9 a 22');
     await userEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
     const modal = screen.getByRole('dialog', { name: '¿Cambiás la comisión?' });
     expect(api.enviado('PUT /configuracion')).toHaveLength(0);
@@ -117,7 +116,7 @@ describe('Configuración', () => {
     expect(api.enviado('PUT /configuracion')[0]).toMatchObject({
       comision: { modo: 'recargo', porcentajePb: 750, impuestoPb: 0 },
       montos: { cargaMinima: 200_000, cargaMaxima: 50_000_000 },
-      pago: { alias: 'carga24.pagos' },
+      horario: 'De 9 a 22',
     });
   });
 

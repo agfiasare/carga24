@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { CuentasCobroService } from '../cobro/cuentas-cobro.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
@@ -61,16 +62,18 @@ export class PortalService {
     private readonly pedidos: PedidosService,
     private readonly archivos: AlmacenArchivos,
     private readonly auditoria: AuditoriaService,
+    private readonly cuentasCobro: CuentasCobroService,
   ) {}
 
   async parametros(jugadorId: string) {
-    const [parametros, pago, plataformas] = await Promise.all([
+    const [parametros, atencion, plataformas, cuentasCobro] = await Promise.all([
       this.configuracion.parametrosPedidos(),
-      this.prisma.configuracion.findMany({ where: { clave: { in: ['pago.alias', 'pago.titular', 'pago.banco', 'atencion.horario', 'atencion.whatsapp'] } } }),
+      this.prisma.configuracion.findMany({ where: { clave: { in: ['atencion.horario', 'atencion.whatsapp'] } } }),
       this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true } }),
+      this.cuentasCobro.activas(),
     ]);
     const valor = (clave: string) => {
-      const v = pago.find((f) => f.clave === clave)?.valor;
+      const v = atencion.find((f) => f.clave === clave)?.valor;
       return typeof v === 'string' ? v : '';
     };
     return {
@@ -82,7 +85,8 @@ export class PortalService {
         comisionPb: parametros.retiro.comisionPb,
         aplica: parametros.retiro.comisionPb > 0 && !(await this.pedidos.cargoAntes(jugadorId, null, parametros.retiro.diasSinCarga)),
       },
-      datosPago: { alias: valor('pago.alias'), titular: valor('pago.titular'), banco: valor('pago.banco') },
+      // Dónde transferir: las cuentas de cobro activas (puede haber una de respaldo).
+      cuentasCobro,
       horario: valor('atencion.horario'),
       whatsapp: valor('atencion.whatsapp'),
       plataformas,
@@ -163,6 +167,9 @@ export class PortalService {
   async crearPedido(jugador: UsuarioAutenticado, datos: DatosPedidoWeb, archivo: { buffer: Buffer; size: number } | undefined, ip?: string) {
     const abierto = await this.prisma.pedido.findFirst({ where: { jugadorId: jugador.id, estado: { in: [...ABIERTOS] } }, select: { id: true } });
     if (abierto) throw new ConflictException(`Ya tenés un pedido en curso (#${abierto.id}). Esperá a que termine para hacer otro.`);
+    if (datos.tipo === 'carga' && (await this.cuentasCobro.activas()).length === 0) {
+      throw new ConflictException('Ahora no estamos recibiendo transferencias. Escribinos por WhatsApp.');
+    }
     // Desde una cuenta ya verificada el comprobante es opcional: el pago se busca en el banco.
     // La primera vez desde una cuenta nueva sí hace falta, porque ese pago es el que la verifica.
     if (datos.tipo === 'carga' && !archivo) {

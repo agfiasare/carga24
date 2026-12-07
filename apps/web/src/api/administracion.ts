@@ -14,7 +14,6 @@ export interface Configuracion {
   } | null;
   /** Comisión a quien retira sin haber cargado (en los últimos `diasSinCarga` días; 0 = nunca). */
   retiro: { comisionPb: number; diasSinCarga: number } | null;
-  pago: { alias: string; titular: string; banco: string };
   horario: string;
   whatsapp: string;
   actualizadoEn: string | null;

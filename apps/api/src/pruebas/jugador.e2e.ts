@@ -3,7 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-import { agente, crearAppDePrueba } from './app-de-prueba.js';
+import { agente, CONTRASENA_ADMIN, crearAppDePrueba, primerIngresoStaff } from './app-de-prueba.js';
 
 const API = '/api/v1';
 const registro = {
@@ -25,7 +25,7 @@ describe('Jugador: registro, ingreso y cuenta', () => {
     await app.close();
   });
 
-  it('se registra, queda con sesión y ve sus datos; los pedidos previos por WhatsApp pasan a su cuenta', async () => {
+  it('se registra, queda con sesión y ve sus datos; los pedidos previos por WhatsApp esperan que el staff confirme el teléfono', async () => {
     const plataforma = await prisma.plataforma.findFirstOrThrow();
     const previo = await prisma.pedido.create({
       data: { tipo: 'carga', canal: 'manual', telefono: '5491155550001', plataformaId: plataforma.id, monto: 100_000, comisionPb: 500, modoComision: 'recargo' },
@@ -39,7 +39,32 @@ describe('Jugador: registro, ingreso y cuenta', () => {
 
     const yo = await cliente.get(`${API}/yo`).expect(200);
     expect(yo.body.id).toBe(respuesta.body.id);
+    // Cualquiera podría registrarse con el número de otro: no se lleva sus pedidos.
+    expect((await prisma.pedido.findUniqueOrThrow({ where: { id: previo.id } })).jugadorId).toBeNull();
+
+    // El staff carga otro pedido con ese teléfono: tampoco se vincula mientras no esté confirmado.
+    const admin = agente(app);
+    await primerIngresoStaff(admin, 'admin', CONTRASENA_ADMIN, 'admin-nueva-segura');
+    const nuevo = await admin
+      .post(`${API}/pedidos`)
+      .send({ tipo: 'carga', monto: 200_000, plataformaId: plataforma.id, telefono: '11 5555 0001', medioPago: 'efectivo' })
+      .expect(201);
+    expect(nuevo.body.jugador).toBeNull();
+
+    const ficha = await admin.get(`${API}/jugadores/${respuesta.body.id}`).expect(200);
+    expect(ficha.body).toMatchObject({ telefonoConfirmado: false, pedidosPorVincular: 2 });
+
+    // Confirma (le escribió a ese número): se vinculan los dos y los que vengan.
+    const confirmado = await admin.post(`${API}/jugadores/${respuesta.body.id}/confirmar-telefono`).expect(200);
+    expect(confirmado.body).toMatchObject({ vinculados: 2, jugador: { telefonoConfirmado: true, pedidosPorVincular: 0 } });
     expect((await prisma.pedido.findUniqueOrThrow({ where: { id: previo.id } })).jugadorId).toBe(respuesta.body.id);
+    await admin.post(`${API}/jugadores/${respuesta.body.id}/confirmar-telefono`).expect(409);
+    const otro = await admin
+      .post(`${API}/pedidos`)
+      .send({ tipo: 'carga', monto: 200_000, plataformaId: plataforma.id, telefono: '11 5555 0001', medioPago: 'efectivo' })
+      .expect(201);
+    expect(otro.body.jugador?.id).toBe(respuesta.body.id);
+    expect(await prisma.auditoria.count({ where: { accion: 'jugador.confirmar_telefono' } })).toBe(1);
   });
 
   it('no deja registrar el mismo teléfono ni nombre de usuario dos veces', async () => {

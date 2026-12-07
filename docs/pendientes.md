@@ -19,7 +19,8 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - **Revisión hecha (diciembre 2026).** Arreglado: escalada de permisos en staff y perfiles (nadie da ni toca permisos que no tiene), límites por IP en registro e ingreso, Content-Security-Policy en la web.
 - Revisado y bien: permisos de cada ruta, que el jugador solo vea lo suyo (pedidos, comprobantes, cuentas, notificaciones, eventos en vivo), subida de archivos (tipo real por contenido y 10 MB), cookies (httpOnly, Secure, SameSite=Strict), defensa CSRF por origen, contraseñas con Argon2 y tiempo parejo si el usuario no existe, 2FA cifrado con AES-256-GCM, errores sin detalles internos, Excel sin fórmulas, usuarios de la demo sin contraseña válida.
 - `npm audit`: quedan avisos que no aplican al servidor (cross-spawn solo afecta a Windows y viene con las herramientas de Prisma; glob dentro de exceljs no recibe datos de usuarios). Arreglarlos cambiaba medio lockfile: revisar cuando exceljs saque versión nueva.
-- **Para decidir:** al registrarse, un jugador se queda con los pedidos que el staff cargó con su teléfono (y con los que se carguen después). Como el teléfono no se verifica, alguien podría registrarse con el número de otro y ver ese historial. Opciones: verificar el teléfono por SMS/WhatsApp, o que el staff confirme la vinculación.
+- **Hecho:** el teléfono de un jugador que se registra solo queda "sin confirmar" y no se le vinculan los pedidos cargados con ese número hasta que el staff lo confirma desde su ficha (decisión del usuario, opción b).
+- **A futuro — verificación por SMS:** al registrarse, mandar un código por SMS (o WhatsApp) al teléfono; al ingresarlo, el teléfono queda confirmado solo, sin pasar por el staff. Hace falta elegir proveedor (Twilio, un gateway local, la API de WhatsApp Business) y tiene costo por mensaje. La confirmación manual del staff queda para quien no reciba el código.
 - Falta: backups cifrados fuera del servidor (ver "Ya anotados antes").
 
 ### 4. Sesiones
@@ -39,5 +40,6 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - Confirmar con la agencia: qué es exactamente "Dev. extracción" en la planilla, si el 3 % va siempre sobre el ticket con impuesto, si "Inicio" es el cierre anterior y si lo contado incluye efectivo y bancos.
 - Guardar el monto del bono de las promociones.
 - Avisar comprobantes repetidos.
+- Cuentas de cobro: hecho (varios alias, activar/desactivar). A futuro: guardar en cada carga a qué cuenta transfirió el jugador (para el arqueo por banco) y que el jugador elija la cuenta si hay más de una activa.
 - Liquidación de comisiones a operadoras (definir reglas con el cliente).
 - Avisos por WhatsApp (API oficial).

@@ -18,6 +18,7 @@ import { CerrarTurno } from './paginas/panel/caja/CerrarTurno';
 import { ComprobanteTurno } from './paginas/panel/caja/ComprobanteTurno';
 import { Rendiciones } from './paginas/panel/caja/Rendiciones';
 import { Arqueo } from './paginas/panel/caja/Arqueo';
+import { CuentasCobro } from './paginas/panel/CuentasCobro';
 import { ProveedorTurno } from './paginas/panel/caja/turno';
 import { Cola } from './paginas/panel/cola/Cola';
 import { InicioPanel } from './paginas/panel/InicioPanel';
@@ -101,6 +102,7 @@ function RutasPanel() {
             <Route path="/panel/caja" element={<Caja />} />
             <Route path="/panel/rendiciones" element={<Rendiciones />} />
             <Route path="/panel/arqueo" element={<Arqueo />} />
+            <Route path="/panel/cuentas-cobro" element={<CuentasCobro />} />
             <Route path="/panel/jugadores" element={<Jugadores />} />
             <Route path="/panel/jugadores/:id" element={<JugadorDetalle />} />
             <Route path="/panel/staff" element={<Staff />} />

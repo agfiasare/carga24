@@ -43,3 +43,32 @@
   color: var(--color-texto-secundario);
   opacity: 0.8;
 }
+
+/* Ojito de las contraseñas: grande para el dedo, sin sacar el foco del borde. */
+.ver {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-texto-secundario);
+  cursor: pointer;
+}
+
+.ver:hover {
+  color: var(--color-texto);
+}
+
+.ver:focus-visible {
+  outline: 2px solid var(--color-primario);
+  outline-offset: 1px;
+}
+
+.ver:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

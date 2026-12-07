@@ -58,13 +58,12 @@ export class AuthService {
             contrasenaHash: await hashear(datos.contrasena),
           },
         });
-        // Los pedidos que hizo por WhatsApp antes de registrarse pasan a su cuenta.
-        const vinculados = await tx.pedido.updateMany({
-          where: { telefono: datos.telefono, jugadorId: null },
-          data: { jugadorId: creado.id },
-        });
+        // Los pedidos que se cargaron con su teléfono NO pasan a su cuenta todavía: el teléfono
+        // no está verificado y cualquiera podría registrarse con el número de otro. Se vinculan
+        // cuando el staff lo confirma desde la ficha del jugador.
+        const porVincular = await tx.pedido.count({ where: { telefono: datos.telefono, jugadorId: null } });
         await this.auditoria.registrar(
-          { actorId: creado.id, accion: 'jugador.registro', entidad: 'usuario', entidadId: creado.id, datos: { pedidosVinculados: vinculados.count }, ip },
+          { actorId: creado.id, accion: 'jugador.registro', entidad: 'usuario', entidadId: creado.id, datos: { pedidosPorVincular: porVincular }, ip },
           tx,
         );
         return creado;
