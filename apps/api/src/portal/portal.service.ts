@@ -39,7 +39,7 @@ export function pedidoParaJugador(p: PedidoCompleto) {
     medioPago: p.medioPago,
     monto: p.monto,
     montoPagado: p.montoPagado,
-    // Lo que se le cobró (descuento o recargo), no la ganancia de la agencia (que descuenta el impuesto).
+    // Lo que se le cobró (descuento o recargo).
     comision: p.montoPagado !== null ? p.montoPagado - p.monto : 0,
     comisionPb: p.comisionPb,
     modoComision: p.modoComision,

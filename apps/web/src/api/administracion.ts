@@ -2,7 +2,7 @@ import type { EstadoPedido, ModoComision, TipoPedido } from '@carga24/shared';
 import { api } from './cliente';
 
 export interface Configuracion {
-  comision: { modo: ModoComision; porcentajePb: number; impuestoPb: number };
+  comision: { modo: ModoComision; porcentajePb: number };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
   cuentasPendientesMaximas: number;
   /** Sesiones simultáneas por persona del staff (1 a 3). */
@@ -16,6 +16,8 @@ export interface Configuracion {
   retiro: { comisionPb: number; diasSinCarga: number } | null;
   /** Fondo fijo del Mercado Pago con el que se pagan las extracciones (0: no se usa). */
   caja?: { fondoExtracciones?: number } | null;
+  /** Días de corte de la rendición (0 = domingo … 6 = sábado, a las 00:00). Vacío: libre. */
+  rendicion?: { diasCorte?: number[] | null } | null;
   horario: string;
   whatsapp: string;
   actualizadoEn: string | null;
@@ -25,6 +27,10 @@ export interface Plataforma {
   id: string;
   nombre: string;
   activa: boolean;
+  /** Cómo factura: lo que retiene (incluido en lo cargado o calculado sobre lo cargado) y la comisión que le paga a la agencia sobre el neto. */
+  retencionPb: number;
+  retencionIncluida: boolean;
+  comisionPb: number;
   _count: { pedidos: number };
 }
 
@@ -36,9 +42,13 @@ export interface Resumen {
     cargas: { cantidad: number; acreditado: number; transferido: number };
     retiros: { cantidad: number; pagado: number };
     ganancia: number;
+    /** Lo que las plataformas le pagan a la agencia por lo cargado (aparte de la ganancia con los jugadores). */
+    comisionPlataformas: number;
     rechazados: number;
     enCurso: number;
   };
+  /** Facturación con cada plataforma: lo cargado, lo que retiene, el neto y la comisión para la agencia. */
+  porPlataforma: { id: string; nombre: string; cargado: number; retencion: number; neto: number; comision: number }[];
   /** En cada desglose, `pedidos` y los montos cuentan solo los cerrados con éxito; `rechazados` va aparte. */
   porCanal: { canal: 'web' | 'manual'; cargas: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }[];
   porOperador: { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number; rechazados: number }[];
@@ -96,7 +106,7 @@ export const administracion = {
   guardarConfiguracion: (cambios: Partial<Omit<Configuracion, 'actualizadoEn'>>) => api<Configuracion>('PUT', '/configuracion', cambios),
   plataformas: () => api<Plataforma[]>('GET', '/plataformas'),
   crearPlataforma: (nombre: string) => api<Plataforma>('POST', '/plataformas', { nombre }),
-  editarPlataforma: (id: string, datos: { nombre?: string; activa?: boolean }) => api<Plataforma>('PATCH', `/plataformas/${encodeURIComponent(id)}`, datos),
+  editarPlataforma: (id: string, datos: Partial<Pick<Plataforma, 'nombre' | 'activa' | 'retencionPb' | 'retencionIncluida' | 'comisionPb'>>) => api<Plataforma>('PATCH', `/plataformas/${encodeURIComponent(id)}`, datos),
   resumen: (desde: string, hasta: string) => api<Resumen>('GET', `/reportes/resumen?${consulta({ desde, hasta })}`),
   pedidos: (filtros: FiltrosPedidos) => api<{ total: number; pagina: number; porPagina: number; pedidos: FilaReporte[] }>('GET', `/reportes/pedidos?${consulta(filtros)}`),
   urlExcel: (filtros: FiltrosPedidos) => `/api/v1/reportes/pedidos.xlsx?${consulta({ ...filtros, pagina: undefined })}`,

@@ -80,7 +80,7 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
 
   const monto = leerPesos(montoTexto);
   const cuentasValidas = cuentas.filter((c) => (tipo === 'retiro' ? c.estado === 'verificada' : c.estado !== 'rechazada'));
-  const calculo = tipo === 'carga' && monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo, parametros.comision.impuestoPb) : null;
+  const calculo = tipo === 'carga' && monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo) : null;
   const etiquetaMonto =
     tipo === 'retiro' ? 'Monto a retirar' : parametros?.comision.modo === 'descuento' ? 'Monto que transfiere' : 'Monto a cargar';
 
@@ -199,9 +199,8 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
         </div>
         {calculo && parametros ? (
           <p className={clases.calculo} aria-live="polite">
-            Ticket (se carga en la plataforma) <strong>{formatearPesos(calculo.ticket)}</strong> · transfiere <strong>{formatearPesos(calculo.pagado)}</strong> · porcentaje{' '}
+            Se carga en la plataforma (le llega entero) <strong>{formatearPesos(calculo.ticket)}</strong> · transfiere <strong>{formatearPesos(calculo.pagado)}</strong> · porcentaje{' '}
             {formatearPesos(calculo.ganancia)} ({String(parametros.comision.porcentajePb / 100).replace('.', ',')} % {parametros.comision.modo})
-            {calculo.impuesto > 0 ? ` · le quedan ${formatearPesos(calculo.acreditado)} en fichas (impuesto ${formatearPesos(calculo.impuesto)})` : ''}
           </p>
         ) : null}
         {tipo === 'retiro' && parametros?.retiro && parametros.retiro.comisionPb > 0 ? (

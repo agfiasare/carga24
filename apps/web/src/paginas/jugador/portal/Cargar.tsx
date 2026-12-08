@@ -32,7 +32,7 @@ export function Cargar() {
 
   const monto = leerPesos(montoTexto);
   const descuento = parametros?.comision.modo === 'descuento';
-  const calculo = monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo, parametros.comision.impuestoPb) : null;
+  const calculo = monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo) : null;
   const fueraDeRango = monto && parametros ? monto < parametros.montos.cargaMinima || monto > parametros.montos.cargaMaxima : false;
   const usables = (cuentas ?? []).filter((c) => c.estado !== 'rechazada');
   const cuentaElegida = cuentaId || (usables.length === 1 ? usables[0]!.id : '');
@@ -86,14 +86,6 @@ export function Cargar() {
               <dd>{formatearPesos(calculo.ganancia)}</dd>
               <dt>Se carga en tu usuario</dt>
               <dd>{formatearPesos(calculo.ticket)}</dd>
-              {calculo.impuesto > 0 ? (
-                <>
-                  <dt>Impuesto ley 27.346 (lo retiene la plataforma)</dt>
-                  <dd>−{formatearPesos(calculo.impuesto)}</dd>
-                  <dt>Te quedan en fichas</dt>
-                  <dd>{formatearPesos(calculo.acreditado)}</dd>
-                </>
-              ) : null}
             </dl>
           ) : null}
 

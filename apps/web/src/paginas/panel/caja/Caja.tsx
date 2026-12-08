@@ -19,7 +19,7 @@ const TIPOS: Record<MovimientoCaja['tipo'], string> = {
   liquidacion: 'Liquidación',
   ajuste: 'Ajuste',
   pedido_sin_turno: 'Sin turno',
-  rendicion: 'Rendición a Palpitos',
+  rendicion: 'Rendición a la plataforma',
   impuestos: 'Impuestos del banco',
 };
 

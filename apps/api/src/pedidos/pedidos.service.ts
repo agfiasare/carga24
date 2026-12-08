@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PromocionesService } from '../promociones/promociones.js';
-import { aplicarPorcentaje, calcularCarga, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
+import { aplicarPorcentaje, calcularCarga, calcularPlataforma, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { saldoCaja } from '../caja/balance.js';
 import { bloquearCaja, SIN_TURNO, turnoAbiertoDe } from '../caja/candado.js';
@@ -176,15 +176,24 @@ export class PedidosService {
     }
 
     const { montos, comision } = parametros;
-    let importes: { monto: number; montoPagado: number | null; ganancia: number; comisionPb: number; impuesto: number };
+    let importes: { monto: number; montoPagado: number | null; ganancia: number; comisionPb: number; impuesto: number; comisionPlataforma: number };
     let notaComision: string | undefined;
     if (datos.tipo === 'carga') {
       if (datos.monto < montos.cargaMinima || datos.monto > montos.cargaMaxima) {
         throw new BadRequestException(`La carga tiene que ser de ${formatearPesos(montos.cargaMinima)} a ${formatearPesos(montos.cargaMaxima)}`);
       }
-      const calculo = calcularCarga(datos.monto, comision.porcentajePb, comision.modo, comision.impuestoPb);
-      // `monto` = el ticket: lo que la operadora carga en la plataforma (impuesto incluido).
-      importes = { monto: calculo.ticket, montoPagado: calculo.pagado, ganancia: calculo.ganancia, comisionPb: comision.porcentajePb, impuesto: calculo.impuesto };
+      const calculo = calcularCarga(datos.monto, comision.porcentajePb, comision.modo);
+      // `monto` = el ticket: lo que la operadora carga en la plataforma y recibe el jugador entero.
+      // La retención y la comisión de la plataforma son de la facturación con ella, cada una con su regla.
+      const factura = calcularPlataforma(calculo.ticket, plataforma);
+      importes = {
+        monto: calculo.ticket,
+        montoPagado: calculo.pagado,
+        ganancia: calculo.ganancia,
+        comisionPb: comision.porcentajePb,
+        impuesto: factura.retencion,
+        comisionPlataforma: factura.comision,
+      };
     } else {
       if (datos.monto < montos.retiroMinimo) throw new BadRequestException(`El retiro mínimo es de ${formatearPesos(montos.retiroMinimo)}`);
       // Comisión de retiro: solo para quien no cargó con nosotros (nunca, o en los últimos N días).
@@ -193,10 +202,10 @@ export class PedidosService {
       const cobra = retiro.comisionPb > 0 && !(await this.cargoAntes(jugador?.id ?? null, telefono, retiro.diasSinCarga));
       if (cobra) {
         const cargo = aplicarPorcentaje(datos.monto, retiro.comisionPb);
-        importes = { monto: datos.monto - cargo, montoPagado: datos.monto, ganancia: cargo, comisionPb: retiro.comisionPb, impuesto: 0 };
+        importes = { monto: datos.monto - cargo, montoPagado: datos.monto, ganancia: cargo, comisionPb: retiro.comisionPb, impuesto: 0, comisionPlataforma: 0 };
         notaComision = `Comisión de retiro ${String(retiro.comisionPb / 100).replace(".", ",")} %: no cargó con nosotros${retiro.diasSinCarga ? ` en los últimos ${retiro.diasSinCarga} días` : ''}`;
       } else {
-        importes = { monto: datos.monto, montoPagado: null, ganancia: 0, comisionPb: 0, impuesto: 0 };
+        importes = { monto: datos.monto, montoPagado: null, ganancia: 0, comisionPb: 0, impuesto: 0, comisionPlataforma: 0 };
       }
     }
 

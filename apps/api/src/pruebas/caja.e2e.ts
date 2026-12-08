@@ -290,4 +290,24 @@ describe('Turnos, caja y rendiciones', () => {
       }
     });
   });
+
+  describe('días de corte de la rendición', () => {
+    it('se configuran; sin días, se rinde libre hasta este momento', async () => {
+      const config = (await admin.put(`${API}/configuracion`).send({ rendicion: { diasCorte: [5, 2, 2] } }).expect(200)).body;
+      expect(config.rendicion).toEqual({ diasCorte: [2, 5] });
+      await admin.put(`${API}/configuracion`).send({ rendicion: { diasCorte: [7] } }).expect(400);
+
+      await admin.put(`${API}/configuracion`).send({ rendicion: { diasCorte: [] } }).expect(200);
+      try {
+        const { pendiente } = (await admin.get(`${API}/rendiciones`).expect(200)).body;
+        expect(pendiente).toMatchObject({ disponible: true, siguiente: null, diasCorte: [] });
+        expect(Date.now() - new Date(pendiente.hasta).getTime()).toBeLessThan(60_000);
+        // Incluye lo de hoy (que con cortes entraba en la próxima) y la facturación del período.
+        expect(pendiente.cantidadPedidos).toBeGreaterThan(0);
+        expect(pendiente).toMatchObject({ retencion: 0, comisionPlataforma: 0, netoFacturar: pendiente.cargasNetas });
+      } finally {
+        await admin.put(`${API}/configuracion`).send({ rendicion: { diasCorte: [2, 5] } }).expect(200);
+      }
+    });
+  });
 });

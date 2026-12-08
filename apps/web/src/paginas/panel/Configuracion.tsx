@@ -1,4 +1,4 @@
-import { calcularCarga, formatearPesos } from '@carga24/shared';
+import { calcularCarga, calcularPlataforma, formatearPesos } from '@carga24/shared';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -16,6 +16,8 @@ const leerPorcentaje = (texto: string): number | null => {
   const n = Number(texto.replace(',', '.'));
   return texto.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) : null;
 };
+
+const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
 type Seccion = 'comisiones' | 'montos' | 'atencion' | 'seguridad' | 'plataformas';
 
@@ -54,7 +56,7 @@ export function Configuracion() {
 function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar: (c: Config) => void; seccion: Seccion | undefined }) {
   const [modo, setModo] = useState(config.comision.modo);
   const [pct, setPct] = useState(porcentaje(config.comision.porcentajePb));
-  const [impuesto, setImpuesto] = useState(porcentaje(config.comision.impuestoPb ?? 0));
+  const [diasCorte, setDiasCorte] = useState<number[]>(config.rendicion?.diasCorte ?? [2, 5]);
   const [montos, setMontos] = useState({
     cargaMinima: pesos(config.montos.cargaMinima),
     cargaMaxima: pesos(config.montos.cargaMaxima),
@@ -76,21 +78,21 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const guardar = useAccion(administracion.guardarConfiguracion);
 
   const pb = leerPorcentaje(pct);
-  const impuestoPb = leerPorcentaje(impuesto);
   const retiroPb = leerPorcentaje(retiroPct);
   const diasSinCarga = Number(retiroDias);
   const diasInvalidos = !Number.isInteger(diasSinCarga) || diasSinCarga < 0 || diasSinCarga > 365;
   const montosLeidos = Object.fromEntries(Object.entries(montos).map(([k, v]) => [k, leerPesos(v)])) as Record<keyof typeof montos, number | null>;
   const cantidadPendientes = Number(pendientes);
   const fondoLeido = leerPesos(fondo);
-  const invalido = fondoLeido === null || pb === null || impuestoPb === null || retiroPb === null || diasInvalidos || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
-  const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo || impuestoPb !== (config.comision.impuestoPb ?? 0);
-  const ejemplo = pb !== null && impuestoPb !== null ? calcularCarga(1_000_000, pb, modo, impuestoPb) : null;
+  const invalido = fondoLeido === null || pb === null || retiroPb === null || diasInvalidos || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
+  const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo;
+  const ejemplo = pb !== null ? calcularCarga(1_000_000, pb, modo) : null;
 
   async function enviar() {
     if (invalido) return;
     const resultado = await guardar.ejecutar({
-      comision: { modo, porcentajePb: pb!, impuestoPb: impuestoPb! },
+      comision: { modo, porcentajePb: pb! },
+      rendicion: { diasCorte },
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
       retiro: { comisionPb: retiroPb!, diasSinCarga },
@@ -145,20 +147,11 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
             onChange={(e) => setModo(e.target.value as Config['comision']['modo'])}
           />
           <CampoFormulario etiqueta="Porcentaje" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} error={pb === null ? 'Entre 0 y 50' : undefined} />
-          <CampoFormulario
-            etiqueta="Impuesto de la plataforma (%)"
-            ayuda="El que retiene la plataforma (ley 27.346: 2,5). Ya está incluido en el ticket: no cambia la ganancia, solo cuántas fichas le quedan al jugador."
-            inputMode="decimal"
-            value={impuesto}
-            onChange={(e) => setImpuesto(e.target.value)}
-            error={impuestoPb === null ? 'Entre 0 y 50' : undefined}
-          />
         </div>
         {ejemplo ? (
           <p className={clases.explicacion}>
-            Ejemplo con {formatearPesos(1_000_000)}: ticket <strong>{formatearPesos(ejemplo.ticket)}</strong>, transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, porcentaje
-            (ganancia) <strong>{formatearPesos(ejemplo.ganancia)}</strong>
-            {ejemplo.impuesto > 0 ? `; se acreditan ${formatearPesos(ejemplo.acreditado)} en fichas + ${formatearPesos(ejemplo.impuesto)} de impuesto` : ''}.{' '}
+            Ejemplo con {formatearPesos(1_000_000)}: transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, se le cargan <strong>{formatearPesos(ejemplo.ticket)}</strong>{' '}
+            (le llegan enteros) y la ganancia es <strong>{formatearPesos(ejemplo.ganancia)}</strong>.{' '}
             {modo === 'descuento' ? 'El porcentaje sale de lo que transfiere el jugador y el resto se le carga.' : 'El porcentaje va sobre el ticket y el jugador lo paga encima.'}
           </p>
         ) : null}
@@ -183,6 +176,25 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
             Ejemplo: pide {formatearPesos(1_000_000)}, se le transfieren <strong>{formatearPesos(1_000_000 - Math.round((1_000_000 * retiroPb) / 10_000))}</strong>.
           </p>
         ) : null}
+      </section>
+
+      <section className={clases.tarjeta} aria-labelledby="t-rendicion">
+        <h2 id="t-rendicion">Rendición a la plataforma</h2>
+        <p className={clases.explicacion}>
+          Los días en que corta la rendición: se rinde todo lo de antes de las 00:00 de ese día (con martes y viernes, el martes se rinde hasta el lunes 23:59 y el viernes, hasta el
+          jueves 23:59). Sin ningún día, se rinde cuando quieran, hasta ese momento. Lo que retiene cada plataforma y la comisión que les paga se configuran en Plataformas.
+        </p>
+        <fieldset className={clases.dias} aria-label="Días de corte">
+          {DIAS_SEMANA.map((texto, dia) => (
+            <label key={dia} className={clases.dia}>
+              <input type="checkbox" checked={diasCorte.includes(dia)} onChange={(e) => setDiasCorte(e.target.checked ? [...diasCorte, dia].sort((a, b) => a - b) : diasCorte.filter((d) => d !== dia))} />
+              {texto}
+            </label>
+          ))}
+        </fieldset>
+        <p className={clases.explicacion}>
+          {diasCorte.length === 0 ? 'Rendición libre: no hay días fijos.' : `Corta ${new Intl.ListFormat('es', { type: 'conjunction' }).format(diasCorte.map((d) => `el ${DIAS_SEMANA[d]!.toLowerCase()}`))} a las 00:00.`}
+        </p>
       </section>
 
         </>
@@ -297,9 +309,9 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
       {confirmar ? (
         <ModalConfirmacion titulo="¿Cambiás la comisión?" textoConfirmar="Sí, cambiar" cargando={guardar.cargando} alConfirmar={() => void enviar()} alCerrar={() => setConfirmar(false)}>
           <p>
-            Pasa de {porcentaje(config.comision.porcentajePb)} % ({config.comision.modo}, impuesto {porcentaje(config.comision.impuestoPb ?? 0)} %) a{' '}
+            Pasa de {porcentaje(config.comision.porcentajePb)} % ({config.comision.modo}) a{' '}
             <strong>
-              {pct} % ({modo}, impuesto {impuesto} %)
+              {pct} % ({modo})
             </strong>
             . Aplica a los pedidos nuevos desde ahora; los anteriores no cambian.
           </p>
@@ -315,6 +327,7 @@ function Plataformas() {
   const alta = useAccion(administracion.crearPlataforma);
   const cambio = useAccion(administracion.editarPlataforma);
   const [desactivar, setDesactivar] = useState<Plataforma | null>(null);
+  const [editando, setEditando] = useState<Plataforma | null>(null);
 
   async function crear(evento: FormEvent) {
     evento.preventDefault();
@@ -334,16 +347,22 @@ function Plataformas() {
   return (
     <section className={clases.tarjeta} aria-labelledby="t-plataformas">
       <h2 id="t-plataformas">Plataformas</h2>
-      <p className={clases.explicacion}>Donde se carga el saldo. Siempre tiene que quedar al menos una activa.</p>
+      <p className={clases.explicacion}>
+        Donde se carga el saldo. Siempre tiene que quedar al menos una activa. Cada una factura a su manera: lo que retiene de lo cargado y la comisión que le paga a la
+        agencia sobre el neto.
+      </p>
       {fallo ? <Aviso tipo="error">{fallo.message}</Aviso> : null}
       {datos?.map((p) => (
         <div key={p.id} className={clases.accion}>
           <p>
             <strong>{p.nombre}</strong>
-            {p._count.pedidos} pedidos
+            {p._count.pedidos} pedidos · {textoFacturacion(p)}
           </p>
           <span className={clases.filaBotones}>
             {p.activa ? <Etiqueta tono="ok">Activa</Etiqueta> : <Etiqueta>Inactiva</Etiqueta>}
+            <Boton variante="secundario" onClick={() => setEditando(p)}>
+              Facturación
+            </Boton>
             <Boton variante="secundario" onClick={() => (p.activa ? setDesactivar(p) : void cambiarEstado(p))}>
               {p.activa ? 'Desactivar' : 'Activar'}
             </Boton>
@@ -361,7 +380,83 @@ function Plataformas() {
           <p>No se van a poder registrar pedidos nuevos en esta plataforma. Los existentes no cambian.</p>
         </ModalConfirmacion>
       ) : null}
+      {editando ? (
+        <ModalFacturacion
+          plataforma={editando}
+          alCerrar={() => setEditando(null)}
+          alGuardar={() => {
+            setEditando(null);
+            recargar();
+          }}
+        />
+      ) : null}
     </section>
+  );
+}
+
+const textoFacturacion = (p: Plataforma) =>
+  p.retencionPb === 0 && p.comisionPb === 0
+    ? 'sin retención ni comisión'
+    : `retiene ${porcentaje(p.retencionPb)} % ${p.retencionIncluida ? '(incluido)' : '(sobre lo cargado)'} · paga ${porcentaje(p.comisionPb)} % del neto`;
+
+/** Cómo factura la plataforma lo cargado: retención y comisión para la agencia. Los pedidos ya hechos guardan la suya. */
+function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Plataforma; alCerrar: () => void; alGuardar: () => void }) {
+  const [retencion, setRetencion] = useState(porcentaje(plataforma.retencionPb));
+  const [incluida, setIncluida] = useState(plataforma.retencionIncluida);
+  const [comision, setComision] = useState(porcentaje(plataforma.comisionPb));
+  const guardar = useAccion(administracion.editarPlataforma);
+  const retencionPb = leerPorcentaje(retencion);
+  const comisionPb = leerPorcentaje(comision);
+  const ejemplo = retencionPb !== null && comisionPb !== null ? calcularPlataforma(1_000_000, { retencionPb, retencionIncluida: incluida, comisionPb }) : null;
+
+  async function confirmar() {
+    if (retencionPb === null || comisionPb === null) return;
+    if (await guardar.ejecutar(plataforma.id, { retencionPb, retencionIncluida: incluida, comisionPb })) alGuardar();
+  }
+
+  return (
+    <ModalConfirmacion
+      titulo={`Facturación de ${plataforma.nombre}`}
+      textoConfirmar="Guardar"
+      cargando={guardar.cargando}
+      confirmarDeshabilitado={!ejemplo}
+      alCerrar={alCerrar}
+      alConfirmar={() => void confirmar()}
+    >
+      <p className={clases.explicacion}>Lo que retiene la plataforma no le saca fichas al jugador: recibe todo lo cargado. Los pedidos ya hechos no cambian.</p>
+      <CampoFormulario
+        etiqueta="Retención de la plataforma (%)"
+        ayuda="Palpitos: 2,5 (ley 27.346)."
+        inputMode="decimal"
+        value={retencion}
+        onChange={(e) => setRetencion(e.target.value)}
+        error={retencionPb === null ? 'Entre 0 y 50' : undefined}
+      />
+      <SelectorFormulario
+        etiqueta="Cómo la calcula"
+        opciones={[
+          { valor: 'incluida', texto: 'Incluida en lo cargado (neto = cargado ÷ (1 + %)), como Palpitos' },
+          { valor: 'sobre', texto: 'Sobre lo cargado (neto = cargado − el %)' },
+        ]}
+        value={incluida ? 'incluida' : 'sobre'}
+        onChange={(e) => setIncluida(e.target.value === 'incluida')}
+      />
+      <CampoFormulario
+        etiqueta="Comisión que le paga a la agencia (% del neto)"
+        ayuda="Palpitos: 3."
+        inputMode="decimal"
+        value={comision}
+        onChange={(e) => setComision(e.target.value)}
+        error={comisionPb === null ? 'Entre 0 y 50' : undefined}
+      />
+      {ejemplo ? (
+        <p className={clases.explicacion}>
+          Ejemplo con {formatearPesos(1_000_000)} cargados: retiene {formatearPesos(ejemplo.retencion)}, neto a facturar <strong>{formatearPesos(ejemplo.neto)}</strong>, comisión
+          para la agencia <strong>{formatearPesos(ejemplo.comision)}</strong>.
+        </p>
+      ) : null}
+      {guardar.error ? <Aviso tipo="error">{guardar.error.message}</Aviso> : null}
+    </ModalConfirmacion>
   );
 }
 

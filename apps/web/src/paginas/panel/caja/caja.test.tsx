@@ -31,6 +31,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const turno: ResumenTurno = {
   id: 't1',
+  comisionPlataforma: 0,
   usuario: { id: 'laura', nombre: 'Laura' },
   abiertoEn: ahora,
   cerradoEn: null,
@@ -192,8 +193,8 @@ describe('Caja', () => {
 describe('Rendiciones', () => {
   const estado: EstadoRendiciones = {
     // Martes 08/12 00:00 (se rinde hasta el lunes 07/12 23:59); la próxima, viernes 11/12 00:00.
-    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
-    historial: [{ id: 'r1', desde: ahora, hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
+    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, diasCorte: [2, 5], retencion: 44_937_561, netoFacturar: 1_797_062_439, comisionPlataforma: 53_911_873, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
+    historial: [{ id: 'r1', desde: ahora, hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, retencion: 0, comisionPlataforma: 4_500_000, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
   };
 
   it('propone lo que corresponde y muestra cuánto pasa a la siguiente', async () => {
@@ -210,6 +211,10 @@ describe('Rendiciones', () => {
     expect(within(historial).getByText('+$ 30.000 a la siguiente')).toBeInTheDocument();
     expect(within(historial).getByText('jueves 03/12 23:59')).toBeInTheDocument();
     expect(screen.getByText(/sale de la caja/)).toBeInTheDocument();
+    expect(within(pendiente).getByText(/El martes se rinde hasta el lunes 23:59 y el viernes, hasta el jueves 23:59\./)).toBeInTheDocument();
+    const factura = within(pendiente).getByLabelText('Facturación con la plataforma');
+    expect(within(factura).getByText('Neto a facturar').nextSibling).toHaveTextContent('$ 17.970.624,39');
+    expect(within(factura).getByText('Comisión para la agencia').nextSibling).toHaveTextContent('$ 539.118,73');
 
     await userEvent.type(screen.getByLabelText('Monto rendido'), '6.400.000');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar rendición' }));
@@ -232,6 +237,17 @@ describe('Rendiciones', () => {
     expect(screen.queryByLabelText('Monto rendido')).not.toBeInTheDocument();
   });
 
+  it('sin días de corte la rendición es libre: hasta ahora', async () => {
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /rendiciones': respuesta(200, { ...estado, pendiente: { ...estado.pendiente, hasta: ahora, siguiente: null, diasCorte: [] } }),
+    });
+    montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
+    const pendiente = await screen.findByRole('region', { name: 'A rendir hasta ahora' });
+    expect(within(pendiente).getByText(/Rendición libre/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Monto rendido')).toBeInTheDocument();
+  });
+
   it('una rendición de antes de los cortes fijos muestra su hora real', () => {
     expect(describirCorte('2026-12-08T03:00:00.000Z')).toBe('lunes 07/12 23:59');
     expect(describirCorte('2026-12-05T19:29:30.000Z')).toBe('sábado 05/12 16:29');
@@ -250,6 +266,7 @@ describe('Comprobante de turno', () => {
         ingresos: 1_030_000,
         cargasNetas: 1_000_000,
         impuesto: 24_390,
+        comisionPlataforma: 29_268,
         comision: 45_000,
         premios: 985_000,
         retirosFichas: 1_000_000,
@@ -271,8 +288,10 @@ describe('Comprobante de turno', () => {
     // Los renglones de la planilla: Inicio + Ticket + Porcentaje = Saldo Cte; Saldo Cte − Dev. extracción = Saldo cierre.
     expect(renglon('INICIO:')).toHaveTextContent('$ 0');
     expect(renglon('TICKET (1):')).toHaveTextContent('$ 10.000');
-    expect(renglon('acreditados')).toHaveTextContent('$ 9.756,10');
-    expect(renglon('impuesto ley 27.346')).toHaveTextContent('$ 243,90');
+    // Facturación con la plataforma: el jugador recibe los $ 10.000; Palpitos retiene $ 243,90 y paga el 3 % del neto.
+    expect(renglon('retiene la plataforma')).toHaveTextContent('$ 243,90');
+    expect(renglon('neto a facturar')).toHaveTextContent('$ 9.756,10');
+    expect(renglon('comisión plataforma')).toHaveTextContent('$ 292,68');
     expect(renglon('PORCENTAJE:')).toHaveTextContent('$ 300');
     expect(renglon('SALDO CTE:')).toHaveTextContent('$ 10.300');
     expect(renglon('EXTRACCIONES (1):')).toHaveTextContent('$ 10.000');
@@ -393,7 +412,7 @@ describe('Arqueo', () => {
     });
     montar('/panel/arqueo', '/panel/arqueo', <Arqueo />);
     const cuenta = await screen.findByLabelText('Cuenta del período');
-    expect(within(cuenta).getByText('Rendiciones a Palpitos (1 rendición)').nextSibling).toHaveTextContent('−$ 150.000');
+    expect(within(cuenta).getByText('Rendiciones a la plataforma (1 rendición)').nextSibling).toHaveTextContent('−$ 150.000');
     expect(within(cuenta).getByText('Impuestos del banco').nextSibling).toHaveTextContent('−$ 3.000');
     expect(screen.getByText(/No sumes acá el Mercado Pago/)).toBeInTheDocument();
 

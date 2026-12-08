@@ -77,7 +77,8 @@ export function Reportes() {
       {r ? (
         <>
           <div className={propias.indicadores}>
-            <Indicador titulo="Ganancia" valor={formatearPesos(r.totales.ganancia)} destacado />
+            <Indicador titulo="Ganancia con jugadores" valor={formatearPesos(r.totales.ganancia)} destacado />
+            <Indicador titulo="Comisión de plataformas" valor={formatearPesos(r.totales.comisionPlataformas)} detalle="la pagan sobre el neto cargado" />
             <Indicador titulo="Cargas (ticket)" valor={formatearPesos(r.totales.cargas.acreditado)} detalle={`${r.totales.cargas.cantidad} · transferido ${formatearPesos(r.totales.cargas.transferido)}`} />
             <Indicador titulo="Retiros pagados" valor={formatearPesos(r.totales.retiros.pagado)} detalle={`${r.totales.retiros.cantidad} retiros`} />
             <Indicador titulo="Rechazados / en curso" valor={`${r.totales.rechazados} / ${r.totales.enCurso}`} detalle={`de ${r.totales.pedidos} pedidos`} />
@@ -89,6 +90,13 @@ export function Reportes() {
             hasta={hasta}
             columnas={['Medio', 'Pedidos', 'Entró por cargas', 'Cargas (ticket)', 'Retiros', 'Ganancia', 'Rechazados']}
             filas={r.porMedio.map((m) => ({ clave: m.medio, celdas: [m.medio === 'efectivo' ? 'Efectivo' : 'Transferencia', m.pedidos, formatearPesos(m.transferido), formatearPesos(m.cargas), formatearPesos(m.retiros), formatearPesos(m.ganancia), m.rechazados], filtros: { medio: m.medio } }))}
+          />
+          <Desglose
+            titulo="Por plataforma (facturación)"
+            desde={desde}
+            hasta={hasta}
+            columnas={['Plataforma', 'Cargado', 'Retiene', 'Neto a facturar', 'Comisión para la agencia']}
+            filas={r.porPlataforma.map((p) => ({ clave: p.id, celdas: [p.nombre, formatearPesos(p.cargado), formatearPesos(p.retencion), formatearPesos(p.neto), formatearPesos(p.comision)], filtros: null }))}
           />
           <Desglose
             titulo="Por canal"

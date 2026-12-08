@@ -78,10 +78,11 @@ export function Ticket({ t }: { t: Datos }) {
       <section className={clases.bloque} aria-label="Planilla">
         <Fila etiqueta="INICIO:" valor={formatearPesos(c.inicio)} />
         <Fila etiqueta={`TICKET (${t.cantidadCargas}):`} valor={formatearPesos(c.ticket)} />
-        {c.impuesto > 0 ? (
+        {c.retencion > 0 || c.comisionPlataforma > 0 ? (
           <>
-            <Fila etiqueta="acreditados" valor={formatearPesos(c.acreditado)} sangria />
-            <Fila etiqueta="impuesto ley 27.346" valor={formatearPesos(c.impuesto)} sangria />
+            <Fila etiqueta="retiene la plataforma" valor={formatearPesos(c.retencion)} sangria />
+            <Fila etiqueta="neto a facturar" valor={formatearPesos(c.netoFacturar)} sangria />
+            <Fila etiqueta="comisión plataforma" valor={formatearPesos(c.comisionPlataforma)} sangria />
           </>
         ) : null}
         <Fila etiqueta="PORCENTAJE:" valor={formatearPesos(c.porcentaje)} />
@@ -158,7 +159,7 @@ function Movimientos({ t }: { t: Datos }) {
                 <th scope="col">Medio</th>
                 <th scope="col" className={reportes.numero}>Dinero</th>
                 <th scope="col" className={reportes.numero}>Fichas</th>
-                <th scope="col" className={reportes.numero}>Impuesto</th>
+                <th scope="col" className={reportes.numero}>Retiene plataforma</th>
                 <th scope="col" className={reportes.numero}>Ganancia</th>
                 {tiene('pedidos.ver') ? <ColumnaVer /> : null}
               </tr>

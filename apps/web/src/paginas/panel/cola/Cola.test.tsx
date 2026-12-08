@@ -31,6 +31,7 @@ const laura = { id: 'laura', nombreUsuario: 'laura', nombreVisible: 'Laura', per
 const ahora = new Date().toISOString();
 const turno: Turno = {
   id: 't1',
+  comisionPlataforma: 0,
   usuario: { id: 'laura', nombre: 'Laura' },
   abiertoEn: ahora,
   cerradoEn: null,

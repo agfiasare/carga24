@@ -194,7 +194,7 @@ function PlanillaPeriodo({
       <dd className={signo(a.liquidaciones)}>{formatearConSigno(a.liquidaciones)}</dd>
       {a.rendiciones !== 0 || a.cantidades?.rendiciones ? (
         <>
-          <dt>Rendiciones a Palpitos{n(a.cantidades?.rendiciones, 'rendición', 'rendiciones')}</dt>
+          <dt>Rendiciones a la plataforma{n(a.cantidades?.rendiciones, 'rendición', 'rendiciones')}</dt>
           <dd className={signo(a.rendiciones)}>{formatearConSigno(a.rendiciones)}</dd>
         </>
       ) : null}

@@ -19,7 +19,6 @@ const esquemaConfiguracion = z
       .object({
         modo: z.enum(['recargo', 'descuento']),
         porcentajePb: z.number().int().min(0).max(5_000, 'La comisión no puede superar el 50 %'),
-        impuestoPb: z.number().int().min(0).max(5_000, 'El impuesto no puede superar el 50 %'),
       })
       .partial(),
     montos: z.object({ cargaMinima: centavos, cargaMaxima: centavos, retiroMinimo: centavos, retiroConAprobacionDesde: centavos }).partial(),
@@ -40,23 +39,36 @@ const esquemaConfiguracion = z
       .partial(),
     /** Fondo fijo de Mercado Pago para pagar extracciones (0 = no se usa). */
     caja: z.object({ fondoExtracciones: centavos }).partial(),
+    /** Días de corte de la rendición (0 = domingo … 6 = sábado, a las 00:00). Vacío: se rinde cuando se quiere, hasta ese momento. */
+    rendicion: z
+      .object({
+        diasCorte: z
+          .array(z.number().int().min(0).max(6))
+          .max(7)
+          .transform((dias) => [...new Set(dias)].sort((a, b) => a - b)),
+      })
+      .partial(),
     horario: texto(120),
     whatsapp: z.string().trim().regex(/^(\d{10,15})?$/, 'El WhatsApp va con código de país, solo números (ej.: 5491155550000)'),
   })
   .partial();
 type CambiosConfiguracion = z.infer<typeof esquemaConfiguracion>;
 
-const esquemaPlataforma = z.object({ nombre: z.string().trim().min(2, 'El nombre es muy corto').max(60) });
+const porcentaje = (nombre: string) => z.number().int().min(0).max(5_000, `${nombre} no puede superar el 50 %`);
+/** Cómo factura la plataforma: lo que retiene (incluido en lo cargado o calculado sobre lo cargado) y la comisión que paga. */
+const reglaPlataforma = { retencionPb: porcentaje('La retención'), retencionIncluida: z.boolean(), comisionPb: porcentaje('La comisión') };
+const esquemaPlataforma = z.object({ nombre: z.string().trim().min(2, 'El nombre es muy corto').max(60), ...reglaPlataforma }).partial({ retencionPb: true, retencionIncluida: true, comisionPb: true });
 const esquemaEditarPlataforma = z
-  .object({ nombre: z.string().trim().min(2).max(60).optional(), activa: z.boolean().optional() })
+  .object({ nombre: z.string().trim().min(2).max(60), activa: z.boolean(), ...reglaPlataforma })
+  .partial()
   .refine((d) => Object.keys(d).length > 0, { message: 'No hay cambios para guardar' });
+type DatosPlataforma = z.infer<typeof esquemaPlataforma>;
 type DatosEditarPlataforma = z.infer<typeof esquemaEditarPlataforma>;
 
 /** Clave de la tabla configuracion para cada campo editable. */
 const CLAVES = {
   'comision.modo': ['comision', 'modo'],
   'comision.porcentaje_pb': ['comision', 'porcentajePb'],
-  'comision.impuesto_pb': ['comision', 'impuestoPb'],
   'montos.carga_minima': ['montos', 'cargaMinima'],
   'montos.carga_maxima': ['montos', 'cargaMaxima'],
   'montos.retiro_minimo': ['montos', 'retiroMinimo'],
@@ -68,6 +80,7 @@ const CLAVES = {
   'retiro.comision_pb': ['retiro', 'comisionPb'],
   'retiro.dias_sin_carga': ['retiro', 'diasSinCarga'],
   'caja.fondo_extracciones': ['caja', 'fondoExtracciones'],
+  'rendicion.dias_corte': ['rendicion', 'diasCorte'],
   'atencion.horario': ['horario'],
   'atencion.whatsapp': ['whatsapp'],
 } as const;
@@ -107,7 +120,7 @@ export class AdministracionService {
     const modificados = Object.entries(CLAVES).flatMap(([clave, ruta]) => {
       const nuevo = leer(cambios, ruta);
       const anterior = leer(actual, ruta);
-      return nuevo !== undefined && nuevo !== anterior ? [{ clave, anterior, nuevo }] : [];
+      return nuevo !== undefined && JSON.stringify(nuevo) !== JSON.stringify(anterior) ? [{ clave, anterior, nuevo }] : [];
     });
     if (modificados.length === 0) return actual;
     await this.prisma.$transaction(async (tx) => {
@@ -127,11 +140,11 @@ export class AdministracionService {
     return this.prisma.plataforma.findMany({ orderBy: { nombre: 'asc' }, include: { _count: { select: { pedidos: true } } } });
   }
 
-  async guardarPlataforma(id: string | null, datos: { nombre?: string; activa?: boolean }, actor: UsuarioAutenticado, ip?: string) {
+  async guardarPlataforma(id: string | null, datos: DatosEditarPlataforma, actor: UsuarioAutenticado, ip?: string) {
     if (id && !(await this.prisma.plataforma.findUnique({ where: { id } }))) throw new NotFoundException('No existe esa plataforma');
     const plataforma = await this.prisma
       .$transaction(async (tx) => {
-        const guardada = id ? await tx.plataforma.update({ where: { id }, data: datos }) : await tx.plataforma.create({ data: { nombre: datos.nombre! } });
+        const guardada = id ? await tx.plataforma.update({ where: { id }, data: datos }) : await tx.plataforma.create({ data: { ...datos, nombre: datos.nombre! } });
         if ((await tx.plataforma.count({ where: { activa: true } })) === 0) {
           throw new ConflictException('Tiene que quedar al menos una plataforma activa para tomar pedidos');
         }
@@ -168,7 +181,7 @@ export class AdministracionController {
 
   @Post('plataformas')
   @RequierePermisos('plataformas.gestionar')
-  crearPlataforma(@Body(new Validar(esquemaPlataforma)) datos: { nombre: string }, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
+  crearPlataforma(@Body(new Validar(esquemaPlataforma)) datos: DatosPlataforma, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
     return this.administracion.guardarPlataforma(null, datos, actor, peticion.ip);
   }
 

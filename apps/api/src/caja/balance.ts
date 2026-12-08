@@ -16,8 +16,10 @@ export interface Balance {
   premios: number;
   /** Fichas que salieron por retiros: las "Extracciones" de la planilla y de la plataforma. */
   retirosFichas: number;
-  /** Impuesto de la plataforma, incluido en el ticket (acreditado = ticket − impuesto). */
+  /** Lo que retiene la plataforma al facturar (no le saca fichas al jugador). */
   impuesto: number;
+  /** Comisión que la plataforma le paga a la agencia sobre el neto (ticket − retención). */
+  comisionPlataforma: number;
   /** ingresos − premios. */
   resultado: number;
 }
@@ -28,7 +30,7 @@ export async function balance(tx: Pick<Tx, 'pedido'>, donde: Prisma.PedidoWhereI
     by: ['tipo'],
     where: { ...donde, estado: { in: ['acreditado', 'pagado'] } },
     _count: { _all: true },
-    _sum: { monto: true, montoPagado: true, ganancia: true, impuesto: true },
+    _sum: { monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true },
   });
   const carga = grupos.find((g) => g.tipo === 'carga');
   const retiro = grupos.find((g) => g.tipo === 'retiro');
@@ -44,6 +46,7 @@ export async function balance(tx: Pick<Tx, 'pedido'>, donde: Prisma.PedidoWhereI
     // En un retiro, lo pedido = lo transferido + la comisión de retiro.
     retirosFichas: premios + (retiro?._sum.ganancia ?? 0),
     impuesto: carga?._sum.impuesto ?? 0,
+    comisionPlataforma: carga?._sum.comisionPlataforma ?? 0,
     resultado: ingresos - premios,
   };
 }
@@ -78,18 +81,21 @@ export function inicioDeSemana(ahora = new Date()): Date {
 const DIA_MS = 24 * 3600_000;
 /** Día de la semana (0 = domingo) de una medianoche de Argentina. */
 const diaDeSemana = (medianoche: Date) => new Date(medianoche.getTime() + 3 * 3600_000).getUTCDay();
-const ES_CORTE = (d: Date) => diaDeSemana(d) === 2 || diaDeSemana(d) === 5;
+/** Martes y viernes: el martes se rinde hasta el lunes 23:59 y el viernes, hasta el jueves 23:59. */
+export const DIAS_CORTE_POR_DEFECTO = [2, 5];
 
 /**
- * Cortes de la rendición a Palpitos (hora de Argentina): el martes se rinde hasta el lunes 23:59
- * y el viernes, hasta el jueves 23:59. Devuelve el último corte ya pasado (martes o viernes 00:00,
- * exclusivo) y el próximo.
+ * Cortes de la rendición a la plataforma (hora de Argentina), en los días de la semana configurados
+ * (0 = domingo … 6 = sábado, a las 00:00, exclusivo). Devuelve el último corte ya pasado y el próximo.
+ * Sin días configurados la rendición es libre: se rinde hasta este momento y no hay próximo corte.
  */
-export function cortesRendicion(ahora = new Date()): { ultimo: Date; siguiente: Date } {
+export function cortesRendicion(ahora = new Date(), dias: readonly number[] = DIAS_CORTE_POR_DEFECTO): { ultimo: Date; siguiente: Date | null } {
+  if (dias.length === 0) return { ultimo: ahora, siguiente: null };
+  const esCorte = (d: Date) => dias.includes(diaDeSemana(d));
   const hoy = inicioDeFecha(fechaArgentina(ahora));
   let ultimo = hoy;
-  while (!ES_CORTE(ultimo)) ultimo = new Date(ultimo.getTime() - DIA_MS);
+  while (!esCorte(ultimo)) ultimo = new Date(ultimo.getTime() - DIA_MS);
   let siguiente = new Date(hoy.getTime() + DIA_MS);
-  while (!ES_CORTE(siguiente)) siguiente = new Date(siguiente.getTime() + DIA_MS);
+  while (!esCorte(siguiente)) siguiente = new Date(siguiente.getTime() + DIA_MS);
   return { ultimo, siguiente };
 }

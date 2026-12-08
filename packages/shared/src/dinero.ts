@@ -14,16 +14,12 @@ export interface CalculoCarga {
   /** Lo que transfiere el jugador: ticket + comisión. */
   pagado: Centavos;
   /**
-   * Ticket: lo que se carga en la plataforma (la "venta de saldo virtual"), impuesto incluido.
+   * Ticket: lo que se carga en la plataforma, las fichas que recibe el jugador (la "venta de saldo virtual").
    * Es el monto del pedido y el que se compara con el ticket de la plataforma.
    */
   ticket: Centavos;
-  /** Fichas que le llegan al jugador: ticket − impuesto. */
-  acreditado: Centavos;
-  /** Ganancia de la agencia (el "Porcentaje" de la planilla): en recargo, % del ticket; en descuento, % de lo transferido. */
+  /** Ganancia de la agencia por el jugador (el "Porcentaje" de la planilla): en recargo, % del ticket; en descuento, % de lo transferido. */
   ganancia: Centavos;
-  /** Impuesto que retiene la plataforma (ley 27.346), incluido en el ticket. */
-  impuesto: Centavos;
 }
 
 function asegurarEntero(valor: number, nombre: string): void {
@@ -40,30 +36,52 @@ export function aplicarPorcentaje(monto: Centavos, porcentaje: PuntosBasicos): C
 }
 
 /**
- * Calcula una carga como se lleva la caja en la agencia (planilla de turno):
+ * Lo que paga el jugador y lo que se carga en la plataforma:
  *
- *   Ticket       = lo que se carga en la plataforma (impuesto incluido)
- *   Porcentaje   = ganancia de la agencia
- *   Transferencia = ticket + porcentaje           → lo que paga el jugador
- *   Impuesto     = ticket − ticket ÷ (1 + impuesto) → lo retiene la plataforma
- *   Acreditado   = ticket − impuesto              → las fichas que le llegan
- *
- * - recargo: `monto` es el ticket (lo que pide cargar); porcentaje = ticket × %; paga ticket + porcentaje.
- * - descuento: `monto` es lo que transfiere; porcentaje = monto × % y el ticket es el resto
+ * - recargo: `monto` es el ticket (lo que pide cargar); ganancia = ticket × %; transfiere ticket + ganancia.
+ * - descuento: `monto` es lo que transfiere; ganancia = monto × % y el resto es el ticket
  *   (como lo hace la agencia: transfiere $100.000 con 3 % → se le cargan $97.000 y la ganancia es $3.000).
  *
- * Ejemplo (3 %, impuesto 2,5 %): ticket $10.000 → transfiere $10.300, ganancia $300,
- * impuesto $243,90, se acreditan $9.756,10. Con los totales de un turno real: ticket
- * $1.105.562 → porcentaje $33.166,86; acreditados $1.078.597 + impuesto $26.965.
+ * El jugador recibe el ticket entero: la retención de la plataforma no le saca fichas (ver calcularPlataforma).
  */
-export function calcularCarga(monto: Centavos, porcentaje: PuntosBasicos, modo: ModoComision, impuesto: PuntosBasicos = 0): CalculoCarga {
+export function calcularCarga(monto: Centavos, porcentaje: PuntosBasicos, modo: ModoComision): CalculoCarga {
   asegurarEntero(monto, 'monto');
   asegurarEntero(porcentaje, 'porcentaje');
-  asegurarEntero(impuesto, 'impuesto');
   const ganancia = aplicarPorcentaje(monto, porcentaje);
   const ticket = modo === 'recargo' ? monto : monto - ganancia;
-  const retenido = ticket - Math.round((ticket * 10_000) / (10_000 + impuesto));
-  return { pagado: ticket + ganancia, ticket, acreditado: ticket - retenido, ganancia, impuesto: retenido };
+  return { pagado: ticket + ganancia, ticket, ganancia };
+}
+
+/** Cómo factura cada plataforma lo cargado (se configura por plataforma). */
+export interface ReglaPlataforma {
+  /** Lo que retiene la plataforma (en Palpitos, el 2,5 % de la ley 27.346). */
+  retencionPb: PuntosBasicos;
+  /** true: la retención está incluida en lo cargado (neto = cargado ÷ (1 + %), como Palpitos); false: se calcula sobre lo cargado (neto = cargado − cargado × %). */
+  retencionIncluida: boolean;
+  /** Comisión que la plataforma le paga a la agencia sobre el neto. */
+  comisionPb: PuntosBasicos;
+}
+
+export interface CalculoPlataforma {
+  /** Lo que retiene la plataforma. */
+  retencion: Centavos;
+  /** Neto a facturar: lo cargado − la retención. */
+  neto: Centavos;
+  /** Comisión de la plataforma para la agencia: neto × %. */
+  comision: Centavos;
+}
+
+/**
+ * Facturación con la plataforma: de lo cargado (los tickets) se resta lo que retiene y sobre ese neto
+ * la plataforma le paga la comisión a la agencia. Ej. Palpitos (2,5 % incluido, 3 %): cargado $ 10.000 →
+ * retiene $ 243,90, neto $ 9.756,10, comisión $ 292,68 (su ticket: ventas 1.105.562 → neto 1.078.597).
+ */
+export function calcularPlataforma(cargado: Centavos, regla: ReglaPlataforma): CalculoPlataforma {
+  asegurarEntero(cargado, 'cargado');
+  asegurarEntero(regla.retencionPb, 'retención');
+  asegurarEntero(regla.comisionPb, 'comisión');
+  const neto = regla.retencionIncluida ? Math.round((cargado * 10_000) / (10_000 + regla.retencionPb)) : cargado - aplicarPorcentaje(cargado, regla.retencionPb);
+  return { retencion: cargado - neto, neto, comision: aplicarPorcentaje(neto, regla.comisionPb) };
 }
 
 /** Comisión del operador = ganancia del pedido × porcentaje del operador. */

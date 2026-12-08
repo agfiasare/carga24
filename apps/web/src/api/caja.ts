@@ -27,8 +27,10 @@ export interface Turno {
   premios: number;
   /** Extracciones: fichas que salieron de la plataforma por retiros. */
   retirosFichas: number;
-  /** Impuesto de la plataforma, incluido en el ticket. */
+  /** Lo que retiene la plataforma al facturar (no le saca fichas al jugador). */
   impuesto: number;
+  /** Comisión que la plataforma le paga a la agencia sobre el neto. */
+  comisionPlataforma: number;
   /** ingresos − premios. */
   resultado: number;
   /** Lo que se cobró en efectivo por cargas y lo que se pagó en efectivo por retiros; el resto fue por transferencia. */
@@ -87,6 +89,8 @@ export interface Rendicion {
   premios: number;
   arrastre: number;
   correspondia: number;
+  retencion: number;
+  comisionPlataforma: number;
   rendido: number;
   nota: string | null;
   creadoEn: string;
@@ -98,7 +102,19 @@ export interface EstadoRendiciones {
    * Lo que falta rendir hasta el último corte (martes y viernes 00:00: se rinde hasta el lunes o el jueves 23:59).
    * disponible = false si ya se rindió hasta ese corte; la próxima se habilita en `siguiente`.
    */
-  pendiente: { desde: string | null; hasta: string; siguiente: string; disponible: boolean; cargasNetas: number; premios: number; comision: number; cantidadPedidos: number; arrastre: number; correspondia: number };
+  pendiente: {
+    desde: string | null;
+    hasta: string;
+    /** null: rendición libre (sin días de corte). */
+    siguiente: string | null;
+    disponible: boolean;
+    /** Días de corte (0 = domingo … 6 = sábado). */
+    diasCorte: number[];
+    /** Facturación del período con la plataforma: lo que retiene, el neto (cargas − retención) y la comisión que le paga a la agencia. */
+    retencion: number;
+    netoFacturar: number;
+    comisionPlataforma: number;
+    cargasNetas: number; premios: number; comision: number; cantidadPedidos: number; arrastre: number; correspondia: number };
   historial: Rendicion[];
 }
 

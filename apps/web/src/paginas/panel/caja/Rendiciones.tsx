@@ -29,10 +29,22 @@ export function describirCorte(iso: string): string {
   return `${parte('weekday')} ${parte('day')}/${parte('month')} ${parte('hour')}:${parte('minute')}`;
 }
 
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const ANTERIOR = (dia: number) => DIAS[(dia + 6) % 7]!;
+
+/** "El martes se rinde hasta el lunes 23:59 y el viernes, hasta el jueves 23:59." según los días de corte. */
+function textoCortes(dias: number[]): string {
+  if (dias.length === 0) return 'Rendición libre: se rinde hasta el momento en que se registra.';
+  const partes = dias.map((d, i) => `el ${DIAS[d]}${i === 0 ? ' se rinde' : ','} hasta el ${ANTERIOR(d)} 23:59`);
+  const texto = partes.length === 1 ? partes[0]! : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+  return `${texto[0]!.toUpperCase()}${texto.slice(1)}.`;
+}
+
 /**
- * Lo que se le rinde a Palpitos: cargas netas − premios, con lo que quedó de la vez anterior.
- * Se rinde dos veces por semana con cortes fijos (martes: hasta el lunes 23:59; viernes: hasta el jueves 23:59)
- * y sale de la caja, porque se le transfiere desde el banco.
+ * Lo que se le rinde a la plataforma: cargas netas − premios, con lo que quedó de la vez anterior.
+ * Se rinde en los días de corte configurados (por defecto martes: hasta el lunes 23:59; viernes: hasta el jueves 23:59),
+ * o libre, y sale de la caja porque se le transfiere desde el banco. Aparte, la facturación del período:
+ * lo que retiene la plataforma y la comisión que le paga a la agencia.
  */
 export function Rendiciones() {
   const { tiene } = usePermisos();
@@ -67,12 +79,13 @@ export function Rendiciones() {
         <>
           <div className={panel.columnas}>
             <section className={panel.tarjeta} aria-labelledby="titulo-pendiente">
-              <h2 id="titulo-pendiente">{p.disponible ? `A rendir hasta el ${describirCorte(p.hasta)}` : `Próxima rendición: hasta el ${describirCorte(p.siguiente)}`}</h2>
+              <h2 id="titulo-pendiente">
+                {!p.siguiente ? 'A rendir hasta ahora' : p.disponible ? `A rendir hasta el ${describirCorte(p.hasta)}` : `Próxima rendición: hasta el ${describirCorte(p.siguiente)}`}
+              </h2>
               <p className={panel.explicacion}>
-                {p.desde ? `Desde el ${describirCorte(p.desde)}` : 'Desde el inicio'} · {p.cantidadPedidos} {p.cantidadPedidos === 1 ? 'pedido' : 'pedidos'}. El martes se rinde
-                hasta el lunes 23:59 y el viernes, hasta el jueves 23:59.
+                {p.desde ? `Desde el ${describirCorte(p.desde)}` : 'Desde el inicio'} · {p.cantidadPedidos} {p.cantidadPedidos === 1 ? 'pedido' : 'pedidos'}. {textoCortes(p.diasCorte)}
               </p>
-              {!p.disponible ? (
+              {!p.disponible && p.siguiente ? (
                 <Aviso tipo="info">
                   Ya está rendido hasta el {describirCorte(p.desde ?? p.hasta)}. Lo que se opere de acá al {describirCorte(p.siguiente)} se rinde en la próxima.
                   Abajo queda lo que pasa de la rendición anterior.
@@ -92,7 +105,19 @@ export function Rendiciones() {
                 <dt className={clases.total}>A rendir</dt>
                 <dd className={clases.total}>{formatearPesos(p.correspondia)}</dd>
               </dl>
-              <Aviso tipo="ok">La comisión del período ({formatearPesos(p.comision)}) no se rinde: es la ganancia de la agencia.</Aviso>
+              <Aviso tipo="ok">La ganancia con los jugadores ({formatearPesos(p.comision)}) no se rinde: queda en la agencia.</Aviso>
+              <h3 className={clases.subtitulo}>Facturación con la plataforma</h3>
+              <dl className={clases.balance} aria-label="Facturación con la plataforma">
+                <dt>Cargado (ventas)</dt>
+                <dd>{formatearPesos(p.cargasNetas)}</dd>
+                <dt>Retiene la plataforma</dt>
+                <dd className={p.retencion > 0 ? clases.negativo : undefined}>{formatearConSigno(-p.retencion)}</dd>
+                <dt>Neto a facturar</dt>
+                <dd>{formatearPesos(p.netoFacturar)}</dd>
+                <dt className={clases.total}>Comisión para la agencia</dt>
+                <dd className={`${clases.total} ${p.comisionPlataforma > 0 ? clases.positivo : ''}`}>{formatearPesos(p.comisionPlataforma)}</dd>
+              </dl>
+              <p className={panel.explicacion}>Es aparte de la rendición: la plataforma se la paga a la agencia sobre el neto. Se configura en Configuración → Plataformas.</p>
             </section>
 
             {tiene('rendiciones.registrar') && p.disponible ? (
@@ -108,7 +133,7 @@ export function Rendiciones() {
                   error={montoTexto.trim() && monto === null ? 'Escribí un monto válido' : rendicion.error?.delCampo('monto')}
                 />
                 <CampoFormulario etiqueta="Nota (opcional)" placeholder="Ej.: transferencia, operación 12345" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} />
-                <p className={panel.explicacion}>Lo rendido sale de la caja: se le transfiere a Palpitos desde el banco.</p>
+                <p className={panel.explicacion}>Lo rendido sale de la caja: se le transfiere a la plataforma desde el banco.</p>
                 <Boton onClick={() => setConfirmando(true)} disabled={montoFinal === null}>
                   Registrar rendición
                 </Boton>
@@ -130,6 +155,7 @@ export function Rendiciones() {
                       <th scope="col" className={reportes.numero}>Correspondía</th>
                       <th scope="col" className={reportes.numero}>Rendido</th>
                       <th scope="col" className={reportes.numero}>Diferencia</th>
+                      <th scope="col" className={reportes.numero}>Comisión plataforma</th>
                       <th scope="col">Nota</th>
                       <th scope="col">Quién</th>
                     </tr>
@@ -146,6 +172,7 @@ export function Rendiciones() {
                             <strong>{formatearPesos(r.rendido)}</strong>
                           </td>
                           <td className={reportes.numero}>{diferencia === 0 ? '—' : `${formatearConSigno(diferencia)} a la siguiente`}</td>
+                          <td className={reportes.numero}>{r.comisionPlataforma ? formatearPesos(r.comisionPlataforma) : '—'}</td>
                           <td>{r.nota ?? '—'}</td>
                           <td>{r.creadoPor ?? '—'}</td>
                         </tr>

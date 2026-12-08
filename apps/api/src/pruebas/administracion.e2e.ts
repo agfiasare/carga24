@@ -99,6 +99,7 @@ describe('Configuración, auditoría, reportes y exportación', () => {
         cargas: { cantidad: 3, acreditado: 3_500_000, transferido: 3_675_000 },
         retiros: { cantidad: 1, pagado: 800_000 },
         ganancia: 175_000,
+        comisionPlataformas: 0,
         rechazados: 2,
         enCurso: 1,
       });
@@ -155,23 +156,31 @@ describe('Configuración, auditoría, reportes y exportación', () => {
     });
   });
 
-  describe('impuesto de la plataforma', () => {
-    it('recargo: el porcentaje va sobre el ticket; descuento: sale de lo transferido; el impuesto está incluido en el ticket', async () => {
+  describe('facturación por plataforma', () => {
+    it('cada plataforma tiene su retención y su comisión; el jugador recibe el ticket entero', async () => {
       const antes = (await admin.get(`${API}/configuracion`).expect(200)).body.comision;
-      await admin.put(`${API}/configuracion`).send({ comision: { modo: 'recargo', porcentajePb: 300, impuestoPb: 250 } }).expect(200);
+      await admin.put(`${API}/configuracion`).send({ comision: { modo: 'recargo', porcentajePb: 300 } }).expect(200);
+      await admin.patch(`${API}/plataformas/${plataformaId}`).send({ comisionPb: 6_000 }).expect(400);
+      // Como Palpitos: retiene el 2,5 % incluido en lo cargado y paga el 3 % del neto.
+      const editada = (await admin.patch(`${API}/plataformas/${plataformaId}`).send({ retencionPb: 250, retencionIncluida: true, comisionPb: 300 }).expect(200)).body;
+      expect(editada).toMatchObject({ retencionPb: 250, retencionIncluida: true, comisionPb: 300 });
       try {
-        // Ticket $10.000 (lo que se carga en la plataforma): transfiere $10.300, ganancia $300, impuesto $243,90.
+        // Ticket $10.000: transfiere $10.300 y ganamos $300 con el jugador; Palpitos retiene $243,90 y nos paga $292,68.
         const { body } = await laura.post(`${API}/pedidos`).send({ tipo: 'carga', telefono: '11 7777 0000', plataformaId, monto: 1_000_000, medioPago: 'efectivo' }).expect(201);
         expect(body).toMatchObject({ monto: 1_000_000, montoPagado: 1_030_000, ganancia: 30_000 });
-        expect((await prisma.pedido.findUniqueOrThrow({ where: { id: body.id } })).impuesto).toBe(24_390);
+        expect(await prisma.pedido.findUniqueOrThrow({ where: { id: body.id } })).toMatchObject({ impuesto: 24_390, comisionPlataforma: 29_268 });
         await laura.post(`${API}/pedidos/${body.id}/rechazar`).send({ motivo: 'otro' }).expect(200);
-        // Descuento: transfiere $10.000 → el 3 % sale de ahí ($300) y se cargan $9.700.
-        await admin.put(`${API}/configuracion`).send({ comision: { modo: 'descuento', porcentajePb: 300, impuestoPb: 250 } }).expect(200);
+
+        // Otra plataforma que calcula la retención sobre lo cargado; y descuento: transfiere $10.000 → se cargan $9.700.
+        await admin.patch(`${API}/plataformas/${plataformaId}`).send({ retencionIncluida: false }).expect(200);
+        await admin.put(`${API}/configuracion`).send({ comision: { modo: 'descuento', porcentajePb: 300 } }).expect(200);
         const otro = await laura.post(`${API}/pedidos`).send({ tipo: 'carga', telefono: '11 7777 0000', plataformaId, monto: 1_000_000, medioPago: 'efectivo' }).expect(201);
         expect(otro.body).toMatchObject({ monto: 970_000, montoPagado: 1_000_000, ganancia: 30_000 });
+        expect(await prisma.pedido.findUniqueOrThrow({ where: { id: otro.body.id } })).toMatchObject({ impuesto: 24_250, comisionPlataforma: 28_373 });
         await laura.post(`${API}/pedidos/${otro.body.id}/rechazar`).send({ motivo: 'otro' }).expect(200);
       } finally {
-        await admin.put(`${API}/configuracion`).send({ comision: { modo: antes.modo, porcentajePb: antes.porcentajePb, impuestoPb: antes.impuestoPb ?? 0 } }).expect(200);
+        await admin.patch(`${API}/plataformas/${plataformaId}`).send({ retencionPb: 0, retencionIncluida: true, comisionPb: 0 }).expect(200);
+        await admin.put(`${API}/configuracion`).send({ comision: { modo: antes.modo, porcentajePb: antes.porcentajePb } }).expect(200);
       }
     });
   });

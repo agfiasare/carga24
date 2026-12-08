@@ -225,6 +225,12 @@ model Plataforma {
   id      String   @id @default(uuid())
   nombre  String   @unique
   activa  Boolean  @default(true)
+  /// Cómo factura lo cargado (cada plataforma puede hacerlo distinto): lo que retiene (Palpitos: 2,5 % de la
+  /// ley 27.346, incluido en lo cargado) y la comisión que le paga a la agencia sobre el neto (Palpitos: 3 %).
+  retencionPb       Int     @default(0) @map("retencion_pb")
+  /// true: neto = cargado ÷ (1 + %); false: neto = cargado − cargado × %.
+  retencionIncluida Boolean @default(true) @map("retencion_incluida")
+  comisionPb        Int     @default(0) @map("comision_pb")
   pedidos Pedido[]
   usuarios UsuarioEnPlataforma[]
 
@@ -264,10 +270,12 @@ model Pedido {
   montoPagado           Int?          @map("monto_pagado")
   /// Cargas: el ticket, lo que se carga en la plataforma (impuesto incluido). Retiros: lo que se le transfiere.
   monto                 Int
-  /// Cargas: el porcentaje (en recargo, sobre el ticket; en descuento, sobre lo transferido). Retiros: la comisión de retiro.
+  /// Cargas: lo que gana la agencia con el jugador (en recargo, % del ticket; en descuento, % de lo transferido). Retiros: la comisión de retiro.
   ganancia              Int           @default(0)
-  /// Impuesto que retiene la plataforma (ley 27.346), incluido en el ticket: fichas acreditadas = monto − impuesto.
+  /// Cargas: lo que retiene la plataforma al facturar (ley 27.346). No le saca fichas al jugador: recibe el ticket entero.
   impuesto              Int           @default(0)
+  /// Cargas: la comisión que la plataforma le paga a la agencia (sobre el ticket − la retención).
+  comisionPlataforma    Int           @default(0) @map("comision_plataforma")
   /// Foto del cálculo: porcentaje y modo con que se calculó.
   comisionPb            Int           @map("comision_pb")
   modoComision          ModoComision  @map("modo_comision")
@@ -475,7 +483,7 @@ model Turno {
   premios         Int       @default(0)
   /// Fichas que salieron por retiros (lo pedido, antes de la comisión de retiro).
   retirosFichas   Int       @default(0) @map("retiros_fichas")
-  /// Impuesto de la plataforma sobre las cargas del turno.
+  /// Retención de la plataforma sobre las cargas del turno (para la facturación; no le saca fichas al jugador).
   impuesto        Int       @default(0)
   /// ingresos − premios.
   resultado       Int       @default(0)
@@ -528,6 +536,9 @@ model Rendicion {
   premios      Int
   /// Diferencia que quedó de la rendición anterior (correspondía − rendido).
   arrastre     Int      @default(0)
+  /// Facturación del período con la plataforma: lo que retiene y la comisión que le paga a la agencia.
+  retencion          Int @default(0)
+  comisionPlataforma Int @default(0) @map("comision_plataforma")
   correspondia Int
   rendido      Int
   nota         String?

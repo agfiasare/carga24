@@ -15,8 +15,10 @@ export function cuentasDelTurno(t: ResumenTurno) {
   return {
     inicio: t.cajaAntes,
     ticket: t.cargasNetas,
-    acreditado: t.cargasNetas - t.impuesto,
-    impuesto: t.impuesto,
+    // Facturación con la plataforma (no le saca fichas al jugador): lo que retiene, el neto y la comisión para la agencia.
+    retencion: t.impuesto,
+    netoFacturar: t.cargasNetas - t.impuesto,
+    comisionPlataforma: t.comisionPlataforma,
     porcentaje,
     saldoCte,
     extracciones: t.retirosFichas,
@@ -45,12 +47,12 @@ export function PlanillaTurno({ turno }: { turno: ResumenTurno }) {
       <dd className={signo(c.inicio)}>{formatearPesos(c.inicio)}</dd>
       <dt>Ticket ({plural(turno.cantidadCargas, 'carga', 'cargas')})</dt>
       <dd>{formatearPesos(c.ticket)}</dd>
-      {c.impuesto > 0 ? (
+      {c.retencion > 0 || c.comisionPlataforma > 0 ? (
         <>
-          <dt className={clases.desglose}>· acreditados + impuesto ley 27.346</dt>
-          <dd className={clases.desglose}>
-            {formatearPesos(c.acreditado)} + {formatearPesos(c.impuesto)}
-          </dd>
+          <dt className={clases.desglose}>· neto a facturar (retiene la plataforma {formatearPesos(c.retencion)})</dt>
+          <dd className={clases.desglose}>{formatearPesos(c.netoFacturar)}</dd>
+          <dt className={clases.desglose}>· comisión de la plataforma para la agencia</dt>
+          <dd className={clases.desglose}>{formatearPesos(c.comisionPlataforma)}</dd>
         </>
       ) : null}
       <dt>Porcentaje</dt>

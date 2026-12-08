@@ -46,7 +46,8 @@ export class ReportesService {
     const pedidos = await this.prisma.pedido.findMany({
       where: { creadoEn: rangoDeFechas(desde, hasta)! },
       select: {
-        id: true, tipo: true, estado: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, creadoEn: true,
+        id: true, tipo: true, estado: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true, creadoEn: true,
+        plataforma: { select: { id: true, nombre: true } },
         tomadoPor: PERSONA,
         jugador: { select: { id: true, nombreUsuario: true, telefono: true } },
         telefono: true,
@@ -58,9 +59,12 @@ export class ReportesService {
       cargas: { cantidad: 0, acreditado: 0, transferido: 0 },
       retiros: { cantidad: 0, pagado: 0 },
       ganancia: 0,
+      /** Lo que las plataformas le pagan a la agencia por lo cargado (aparte de la ganancia con los jugadores). */
+      comisionPlataformas: 0,
       rechazados: 0,
       enCurso: 0,
     };
+    const porPlataforma = new Map<string, { id: string; nombre: string; cargado: number; retencion: number; neto: number; comision: number }>();
     const porCanal = new Map<string, { canal: string; cargas: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
     const porMedio = new Map<string, { medio: 'transferencia' | 'efectivo'; cargas: number; transferido: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
     const porOperador = new Map<string, { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number; rechazados: number }>();
@@ -100,6 +104,10 @@ export class ReportesService {
         totales.cargas.cantidad++;
         totales.cargas.acreditado += p.monto;
         totales.cargas.transferido += p.montoPagado ?? p.monto;
+        // Facturación con cada plataforma: lo cargado, lo que retiene y la comisión que le paga a la agencia.
+        const f = porPlataforma.get(p.plataforma.id) ?? { id: p.plataforma.id, nombre: p.plataforma.nombre, cargado: 0, retencion: 0, neto: 0, comision: 0 };
+        porPlataforma.set(p.plataforma.id, { ...f, cargado: f.cargado + p.monto, retencion: f.retencion + p.impuesto, neto: f.neto + p.monto - p.impuesto, comision: f.comision + p.comisionPlataforma });
+        totales.comisionPlataformas += p.comisionPlataforma;
       } else {
         totales.retiros.cantidad++;
         totales.retiros.pagado += p.monto;
@@ -120,6 +128,7 @@ export class ReportesService {
       hasta,
       totales,
       porCanal: [...porCanal.values()].sort((a, b) => b.ganancia - a.ganancia),
+      porPlataforma: [...porPlataforma.values()].sort((a, b) => a.nombre.localeCompare(b.nombre)),
       porMedio: [...porMedio.values()].sort((a, b) => a.medio.localeCompare(b.medio)),
       porOperador: [...porOperador.values()].sort((a, b) => b.ganancia - a.ganancia),
       porJugador: [...porJugador.values()].sort((a, b) => b.cargado - a.cargado).slice(0, 20),
