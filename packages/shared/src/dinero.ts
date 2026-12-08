@@ -7,7 +7,7 @@
 export type Centavos = number;
 export type PuntosBasicos = number;
 
-/** Recargo: el jugador paga monto + comisión. Descuento: se le acredita monto − comisión. */
+/** Recargo: el jugador paga ticket + comisión. Descuento: la comisión sale de lo que transfiere y el resto es el ticket. */
 export type ModoComision = 'recargo' | 'descuento';
 
 export interface CalculoCarga {
@@ -20,7 +20,7 @@ export interface CalculoCarga {
   ticket: Centavos;
   /** Fichas que le llegan al jugador: ticket − impuesto. */
   acreditado: Centavos;
-  /** Ganancia de la agencia: el porcentaje sobre el ticket (el "Porcentaje" de la planilla). */
+  /** Ganancia de la agencia (el "Porcentaje" de la planilla): en recargo, % del ticket; en descuento, % de lo transferido. */
   ganancia: Centavos;
   /** Impuesto que retiene la plataforma (ley 27.346), incluido en el ticket. */
   impuesto: Centavos;
@@ -43,13 +43,14 @@ export function aplicarPorcentaje(monto: Centavos, porcentaje: PuntosBasicos): C
  * Calcula una carga como se lleva la caja en la agencia (planilla de turno):
  *
  *   Ticket       = lo que se carga en la plataforma (impuesto incluido)
- *   Porcentaje   = ticket × porcentaje            → ganancia de la agencia
+ *   Porcentaje   = ganancia de la agencia
  *   Transferencia = ticket + porcentaje           → lo que paga el jugador
  *   Impuesto     = ticket − ticket ÷ (1 + impuesto) → lo retiene la plataforma
  *   Acreditado   = ticket − impuesto              → las fichas que le llegan
  *
- * - recargo: `monto` es el ticket (lo que pide cargar); paga ticket + porcentaje.
- * - descuento: `monto` es lo que transfiere; el porcentaje sale de ahí (ticket = monto ÷ (1 + %)).
+ * - recargo: `monto` es el ticket (lo que pide cargar); porcentaje = ticket × %; paga ticket + porcentaje.
+ * - descuento: `monto` es lo que transfiere; porcentaje = monto × % y el ticket es el resto
+ *   (como lo hace la agencia: transfiere $100.000 con 3 % → se le cargan $97.000 y la ganancia es $3.000).
  *
  * Ejemplo (3 %, impuesto 2,5 %): ticket $10.000 → transfiere $10.300, ganancia $300,
  * impuesto $243,90, se acreditan $9.756,10. Con los totales de un turno real: ticket
@@ -59,8 +60,8 @@ export function calcularCarga(monto: Centavos, porcentaje: PuntosBasicos, modo: 
   asegurarEntero(monto, 'monto');
   asegurarEntero(porcentaje, 'porcentaje');
   asegurarEntero(impuesto, 'impuesto');
-  const ticket = modo === 'recargo' ? monto : Math.round((monto * 10_000) / (10_000 + porcentaje));
-  const ganancia = modo === 'recargo' ? aplicarPorcentaje(ticket, porcentaje) : monto - ticket;
+  const ganancia = aplicarPorcentaje(monto, porcentaje);
+  const ticket = modo === 'recargo' ? monto : monto - ganancia;
   const retenido = ticket - Math.round((ticket * 10_000) / (10_000 + impuesto));
   return { pagado: ticket + ganancia, ticket, acreditado: ticket - retenido, ganancia, impuesto: retenido };
 }

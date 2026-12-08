@@ -264,7 +264,7 @@ model Pedido {
   montoPagado           Int?          @map("monto_pagado")
   /// Cargas: el ticket, lo que se carga en la plataforma (impuesto incluido). Retiros: lo que se le transfiere.
   monto                 Int
-  /// Cargas: el porcentaje sobre el ticket. Retiros: la comisión de retiro.
+  /// Cargas: el porcentaje (en recargo, sobre el ticket; en descuento, sobre lo transferido). Retiros: la comisión de retiro.
   ganancia              Int           @default(0)
   /// Impuesto que retiene la plataforma (ley 27.346), incluido en el ticket: fichas acreditadas = monto − impuesto.
   impuesto              Int           @default(0)

@@ -37,7 +37,7 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - Textos legales: términos, privacidad y juego responsable.
 - ~~Control contra el ticket de Palpitos al cerrar el turno~~ (hecho: ventas de saldo y extracciones, con la diferencia).
 - Arqueo por período: hecho (Caja → Arqueo). A futuro: exportarlo a Excel.
-- ~~Confirmar con la agencia: "Dev. extracción", el 3 %, "Inicio" y la rendición~~ (respondido el 07/12: fondo fijo de Mercado Pago para extracciones, comisión en modo Descuento 3 %, Inicio = cierre anterior después de impuestos y rendición, rendición martes y viernes con cortes; hecho). Falta: si lo contado (la "Sobra") incluye efectivo y bancos.
+- ~~Confirmar con la agencia: "Dev. extracción", el 3 %, "Inicio" y la rendición~~ (respondido el 07/12: fondo fijo de Mercado Pago para extracciones, comisión en modo Descuento 3 % sobre lo transferido (transfiere $ 100.000 → se cargan $ 97.000), Inicio = cierre anterior después de impuestos y rendición, rendición martes y viernes con cortes; hecho). Falta: si lo contado (la "Sobra") incluye efectivo y bancos.
 - A futuro: registrar la devolución al Mercado Pago como movimiento (hoy se informa en el cierre y se controla en el arqueo), y una rendición que no sea por los cortes fijos (por ejemplo, un feriado).
 - Guardar el monto del bono de las promociones.
 - Avisar comprobantes repetidos.

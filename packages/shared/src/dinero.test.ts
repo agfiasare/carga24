@@ -19,8 +19,12 @@ describe('calcularCarga', () => {
     expect(c.impuesto).toBe(2_696_493); // y $26.964,96 de impuesto
   });
 
-  it('descuento: transfiere $1.030 con 3 %: ticket $1.000 y ganancia $30', () => {
-    expect(calcularCarga(103_000, 300, 'descuento')).toEqual({ pagado: 103_000, ticket: 100_000, acreditado: 100_000, ganancia: 3_000, impuesto: 0 });
+  it('descuento: transfiere $100.000 con 3 %: se le cargan $97.000 y la ganancia es $3.000 (como la agencia)', () => {
+    expect(calcularCarga(10_000_000, 300, 'descuento')).toEqual({ pagado: 10_000_000, ticket: 9_700_000, acreditado: 9_700_000, ganancia: 300_000, impuesto: 0 });
+  });
+
+  it('descuento con impuesto: el impuesto va dentro del ticket', () => {
+    expect(calcularCarga(100_000, 300, 'descuento', 250)).toEqual({ pagado: 100_000, ticket: 97_000, acreditado: 94_634, ganancia: 3_000, impuesto: 2_366 });
   });
 
   it('con 0 % no hay ganancia', () => {

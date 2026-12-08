@@ -158,7 +158,8 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
           <p className={clases.explicacion}>
             Ejemplo con {formatearPesos(1_000_000)}: ticket <strong>{formatearPesos(ejemplo.ticket)}</strong>, transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, porcentaje
             (ganancia) <strong>{formatearPesos(ejemplo.ganancia)}</strong>
-            {ejemplo.impuesto > 0 ? `; se acreditan ${formatearPesos(ejemplo.acreditado)} en fichas + ${formatearPesos(ejemplo.impuesto)} de impuesto` : ''}. Como la planilla de caja: el porcentaje va sobre el ticket.
+            {ejemplo.impuesto > 0 ? `; se acreditan ${formatearPesos(ejemplo.acreditado)} en fichas + ${formatearPesos(ejemplo.impuesto)} de impuesto` : ''}.{' '}
+            {modo === 'descuento' ? 'El porcentaje sale de lo que transfiere el jugador y el resto se le carga.' : 'El porcentaje va sobre el ticket y el jugador lo paga encima.'}
           </p>
         ) : null}
       </section>

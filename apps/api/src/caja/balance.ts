@@ -8,7 +8,7 @@ export interface Balance {
   cantidadRetiros: number;
   /** Lo que transfirieron los jugadores: Ticket + Porcentaje. */
   ingresos: number;
-  /** Ganancia: el porcentaje de las cargas (sobre el ticket) + la comisión de retiros. */
+  /** Ganancia: el porcentaje de las cargas + la comisión de retiros. */
   comision: number;
   /** Ticket: lo cargado en la plataforma (impuesto incluido); el "Ticket" de la planilla. */
   cargasNetas: number;
