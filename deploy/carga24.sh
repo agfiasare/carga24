@@ -135,7 +135,8 @@ case "${1:-}" in
   demo-caja)
     case "${2:-}" in
       cargar)
-        echo "Esto agrega a la base de ESTE servidor personas y jugadores \"demo_\" con turnos, cierres, liquidación, ajuste y rendición."
+        echo "Esto agrega a la base de ESTE servidor personas y jugadores \"demo_\" con turnos, cierres, impuestos, arqueo, rendición y liquidación."
+        echo "Si ya había una demo, la reemplaza."
         echo "La caja va a cambiar hasta que lo borres con: ./deploy/carga24.sh demo-caja borrar"
         read -r -p "Escribí DEMO para seguir: " confirma
         [ "$confirma" = DEMO ] || error "Cancelado"

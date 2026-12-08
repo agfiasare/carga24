@@ -180,14 +180,16 @@ Los volcados de la base se suben completos. Los comprobantes se suben de forma i
 
 ### Datos de prueba de la caja
 
-Para probar cierres de turno (positivo, negativo, en cero, sin movimientos), liquidación, ajuste, pedido sin turno y rendiciones con números reales:
+Para probar el circuito completo en orden con números reales: cierres de turno (positivo, negativo, en cero, sin movimientos), liquidación, ajuste, pedido sin turno, **impuestos del banco → arqueo (con el Mercado Pago de extracciones) → rendición → liquidación**, y un turno abierto:
 
 | Para | Comando |
 | --- | --- |
-| Cargar la demo (pide escribir `DEMO`) | `./deploy/carga24.sh demo-caja cargar` |
+| Cargar la demo (pide escribir `DEMO`; si ya había una, la reemplaza) | `./deploy/carga24.sh demo-caja cargar` |
 | Borrarla (la caja vuelve a como estaba) | `./deploy/carga24.sh demo-caja borrar` |
 
 - Crea personas (`demo_carla`, `demo_martin`, `demo_sofia`, `demo_admin`) y jugadores (`demo_juan`, `demo_maria`, `demo_lucas`, `demo_nuevo`) que **no pueden ingresar**, y recorre los escenarios con los mismos servicios que el panel: los números salen de la configuración actual (comisión, impuesto, montos).
+- Los turnos cerrados se ponen en los **dos días antes del último corte de rendición** (con horarios de turno de 06:00, 14:00 y 22:00) para que entren en el arqueo de esos días y en la rendición; el turno abierto queda hoy. Es lo único que la demo escribe a mano.
+- La rendición rinde a lo sumo lo que hay en la caja: si la base tiene pedidos reales sin rendir, el resto queda como pendiente para la siguiente.
 - Se mira desde el panel con tu usuario: **Caja**, **Arqueo**, **Rendiciones**, **Reportes** y el comprobante de cada turno.
 - Es para el entorno de prueba: mientras esté cargada, la caja incluye la demo. Borrala antes de operar de verdad. La auditoría guarda el registro de la demo (no se puede borrar).
 
