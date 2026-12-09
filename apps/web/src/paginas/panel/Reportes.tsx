@@ -50,6 +50,8 @@ export function Reportes() {
   }
 
   const r = resumen.datos;
+  // La retención de la plataforma solo se muestra si alguna la tiene (Palpitos no retiene).
+  const conRetencion = r?.porPlataforma.some((p) => p.retencion !== 0) ?? false;
   const lista = pedidos.datos;
   const paginas = lista ? Math.max(1, Math.ceil(lista.total / lista.porPagina)) : 1;
   const cambiarFiltro = (campo: keyof typeof filtros) => (e: { target: { value: string } }) => setFiltros({ ...filtros, [campo]: e.target.value, pagina: 1 });
@@ -77,8 +79,18 @@ export function Reportes() {
       {r ? (
         <>
           <div className={propias.indicadores}>
-            <Indicador titulo="Ganancia con jugadores" valor={formatearPesos(r.totales.ganancia)} destacado />
-            <Indicador titulo="Comisión de plataformas" valor={formatearPesos(r.totales.comisionPlataformas)} detalle="la pagan sobre el neto cargado" />
+            <Indicador
+              titulo="Ganancia de la agencia"
+              valor={formatearPesos(r.totales.gananciaAgencia)}
+              destacado
+              detalle={`comisión neta de plataformas ${formatearPesos(r.totales.comisionPlataformasNeta)}${r.totales.comisionRetiros ? ` + comisión de retiros ${formatearPesos(r.totales.comisionRetiros)}` : ''}`}
+            />
+            <Indicador
+              titulo="Comisión de plataformas"
+              valor={formatearPesos(r.totales.comisionPlataformas)}
+              detalle={`sobre neto − extracciones; impuestos ${formatearPesos(r.totales.impuestosComision)}`}
+            />
+            <Indicador titulo="Descuento a jugadores" valor={formatearPesos(r.totales.descuentoCargas)} detalle="cubre los impuestos sobre lo transferido" />
             <Indicador titulo="Cargas (ticket)" valor={formatearPesos(r.totales.cargas.acreditado)} detalle={`${r.totales.cargas.cantidad} · transferido ${formatearPesos(r.totales.cargas.transferido)}`} />
             <Indicador titulo="Retiros pagados" valor={formatearPesos(r.totales.retiros.pagado)} detalle={`${r.totales.retiros.cantidad} retiros`} />
             <Indicador titulo="Rechazados / en curso" valor={`${r.totales.rechazados} / ${r.totales.enCurso}`} detalle={`de ${r.totales.pedidos} pedidos`} />
@@ -95,8 +107,12 @@ export function Reportes() {
             titulo="Por plataforma (facturación)"
             desde={desde}
             hasta={hasta}
-            columnas={['Plataforma', 'Cargado', 'Retiene', 'Neto a facturar', 'Comisión para la agencia']}
-            filas={r.porPlataforma.map((p) => ({ clave: p.id, celdas: [p.nombre, formatearPesos(p.cargado), formatearPesos(p.retencion), formatearPesos(p.neto), formatearPesos(p.comision)], filtros: null }))}
+            columnas={['Plataforma', 'Cargado', 'Extracciones', ...(conRetencion ? ['Retiene'] : []), 'Comisión', 'Impuestos', 'Comisión neta']}
+            filas={r.porPlataforma.map((p) => ({
+              clave: p.id,
+              celdas: [p.nombre, formatearPesos(p.cargado), formatearPesos(p.extracciones), ...(conRetencion ? [formatearPesos(p.retencion)] : []), formatearPesos(p.comision), formatearPesos(p.impuestos), formatearPesos(p.comisionNeta)],
+              filtros: null,
+            }))}
           />
           <Desglose
             titulo="Por canal"

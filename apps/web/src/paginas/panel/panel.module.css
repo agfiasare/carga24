@@ -392,3 +392,35 @@
   height: 18px;
   accent-color: var(--color-primario);
 }
+
+/* Facturación de una plataforma: lista de impuestos sobre la comisión. */
+.impuestos {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.impuestos legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.impuesto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px auto;
+  gap: 8px;
+  align-items: end;
+}
+
+@media (max-width: 420px) {
+  .impuesto {
+    grid-template-columns: minmax(0, 1fr) 72px;
+  }
+
+  .impuesto > :last-child {
+    grid-column: 1 / -1;
+  }
+}

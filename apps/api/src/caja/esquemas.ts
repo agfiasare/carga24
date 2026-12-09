@@ -22,6 +22,8 @@ export const esquemaAjuste = z
   .refine((d) => d.tipo !== 'impuestos' || d.monto < 0, { message: 'Los impuestos restan: el monto va en negativo', path: ['monto'] });
 export const esquemaRendicion = z.object({
   monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').min(-100_000_000_000).max(100_000_000_000),
+  /** Lo que pagó la plataforma de comisión (si no se manda, la comisión neta calculada; 0 si dio negativa). */
+  comisionCobrada: z.number().int('El monto va en centavos enteros').min(0).max(100_000_000_000).optional(),
   nota: z.string().trim().max(300, 'La nota es muy larga').optional(),
 });
 

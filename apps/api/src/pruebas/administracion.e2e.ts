@@ -99,7 +99,12 @@ describe('Configuración, auditoría, reportes y exportación', () => {
         cargas: { cantidad: 3, acreditado: 3_500_000, transferido: 3_675_000 },
         retiros: { cantidad: 1, pagado: 800_000 },
         ganancia: 175_000,
+        descuentoCargas: 175_000,
+        comisionRetiros: 0,
         comisionPlataformas: 0,
+        impuestosComision: 0,
+        comisionPlataformasNeta: 0,
+        gananciaAgencia: 0,
         rechazados: 2,
         enCurso: 1,
       });

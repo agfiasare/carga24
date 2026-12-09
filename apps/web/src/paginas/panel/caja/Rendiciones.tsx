@@ -1,5 +1,5 @@
 import { formatearPesos } from '@carga24/shared';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { caja } from '../../../api/caja';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
@@ -43,14 +43,15 @@ function textoCortes(dias: number[]): string {
 /**
  * Lo que se le rinde a la plataforma: cargas netas − premios, con lo que quedó de la vez anterior.
  * Se rinde en los días de corte configurados (por defecto martes: hasta el lunes 23:59; viernes: hasta el jueves 23:59),
- * o libre, y sale de la caja porque se le transfiere desde el banco. Aparte, la facturación del período:
- * lo que retiene la plataforma y la comisión que le paga a la agencia.
+ * o libre, y sale de la caja porque se le transfiere desde el banco. Al rendir, la plataforma le paga a la agencia
+ * su comisión: (neto − extracciones) × %, menos los impuestos que le descuenta. Esa comisión entra a la caja.
  */
 export function Rendiciones() {
   const { tiene } = usePermisos();
   const { datos, setDatos, error } = useConsulta(caja.rendiciones, []);
   const [montoTexto, setMontoTexto] = useState('');
   const [nota, setNota] = useState('');
+  const [comisionTexto, setComisionTexto] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const [listo, setListo] = useState(false);
   const rendicion = useAccion(caja.rendir);
@@ -58,15 +59,18 @@ export function Rendiciones() {
   // Por defecto se propone rendir exactamente lo que corresponde.
   const monto = montoTexto.trim() ? leerPesos(montoTexto.replace(/^-/, '')) : (p?.correspondia ?? null);
   const montoFinal = montoTexto.trim().startsWith('-') && monto !== null ? -monto : monto;
+  // Por defecto, la comisión neta calculada (0 si dio negativa).
+  const comisionCobrada = comisionTexto.trim() ? leerPesos(comisionTexto) : (p?.comisionACobrar ?? null);
 
   async function rendir() {
-    if (montoFinal === null) return;
-    const r = await rendicion.ejecutar({ monto: montoFinal, ...(nota.trim() ? { nota: nota.trim() } : {}) });
+    if (montoFinal === null || comisionCobrada === null) return;
+    const r = await rendicion.ejecutar({ monto: montoFinal, comisionCobrada, ...(nota.trim() ? { nota: nota.trim() } : {}) });
     if (r) {
       setDatos(r.valor);
       setConfirmando(false);
       setMontoTexto('');
       setNota('');
+      setComisionTexto('');
       setListo(true);
     }
   }
@@ -105,19 +109,34 @@ export function Rendiciones() {
                 <dt className={clases.total}>A rendir</dt>
                 <dd className={clases.total}>{formatearPesos(p.correspondia)}</dd>
               </dl>
-              <Aviso tipo="ok">La ganancia con los jugadores ({formatearPesos(p.comision)}) no se rinde: queda en la agencia.</Aviso>
-              <h3 className={clases.subtitulo}>Facturación con la plataforma</h3>
-              <dl className={clases.balance} aria-label="Facturación con la plataforma">
-                <dt>Cargado (ventas)</dt>
-                <dd>{formatearPesos(p.cargasNetas)}</dd>
-                <dt>Retiene la plataforma</dt>
-                <dd className={p.retencion > 0 ? clases.negativo : undefined}>{formatearConSigno(-p.retencion)}</dd>
-                <dt>Neto a facturar</dt>
-                <dd>{formatearPesos(p.netoFacturar)}</dd>
-                <dt className={clases.total}>Comisión para la agencia</dt>
-                <dd className={`${clases.total} ${p.comisionPlataforma > 0 ? clases.positivo : ''}`}>{formatearPesos(p.comisionPlataforma)}</dd>
+              <Aviso tipo="ok">El descuento a los jugadores ({formatearPesos(p.comision)}) no se rinde: queda en la agencia para pagar los impuestos sobre lo transferido.</Aviso>
+              <h3 className={clases.subtitulo}>Comisión de la plataforma</h3>
+              <dl className={clases.balance} aria-label="Comisión de la plataforma">
+                {p.retencion > 0 ? (
+                  <>
+                    <dt>Retiene la plataforma</dt>
+                    <dd className={clases.negativo}>{formatearConSigno(-p.retencion)}</dd>
+                  </>
+                ) : null}
+                <dt>Sobre neto − extracciones</dt>
+                <dd>{formatearPesos(p.netoFacturar - p.premios)}</dd>
+                <dt>Comisión</dt>
+                <dd>{formatearPesos(p.comisionPlataforma)}</dd>
+                {p.impuestosComision.map((i) => (
+                  <Fragment key={i.nombre}>
+                    <dt>{i.nombre}</dt>
+                    <dd className={i.monto > 0 ? clases.negativo : undefined}>{formatearConSigno(-i.monto)}</dd>
+                  </Fragment>
+                ))}
+                <dt className={clases.total}>Ganancia de la agencia</dt>
+                <dd className={`${clases.total} ${p.comisionNeta > 0 ? clases.positivo : p.comisionNeta < 0 ? clases.negativo : ''}`}>{formatearPesos(p.comisionNeta)}</dd>
               </dl>
-              <p className={panel.explicacion}>Es aparte de la rendición: la plataforma se la paga a la agencia sobre el neto. Se configura en Configuración → Plataformas.</p>
+              {p.diferenciaComision < 0 ? (
+                <Aviso tipo="info">
+                  Salió más de lo que entró: la comisión da {formatearPesos(p.diferenciaComision)}. La plataforma no se la cobra a la agencia; queda como diferencia.
+                </Aviso>
+              ) : null}
+              <p className={panel.explicacion}>La plataforma la paga al rendir y entra a la caja. El porcentaje y los impuestos se configuran en Configuración → Plataformas → Facturación.</p>
             </section>
 
             {tiene('rendiciones.registrar') && p.disponible ? (
@@ -132,9 +151,18 @@ export function Rendiciones() {
                   onChange={(e) => setMontoTexto(e.target.value)}
                   error={montoTexto.trim() && monto === null ? 'Escribí un monto válido' : rendicion.error?.delCampo('monto')}
                 />
+                <CampoFormulario
+                  etiqueta="Comisión que pagó la plataforma"
+                  ayuda="Lo que entró de comisión, después de sus impuestos."
+                  inputMode="decimal"
+                  placeholder={formatearPesos(p.comisionACobrar)}
+                  value={comisionTexto}
+                  onChange={(e) => setComisionTexto(e.target.value)}
+                  error={comisionTexto.trim() && comisionCobrada === null ? 'Escribí un monto válido' : rendicion.error?.delCampo('comisionCobrada')}
+                />
                 <CampoFormulario etiqueta="Nota (opcional)" placeholder="Ej.: transferencia, operación 12345" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} />
-                <p className={panel.explicacion}>Lo rendido sale de la caja: se le transfiere a la plataforma desde el banco.</p>
-                <Boton onClick={() => setConfirmando(true)} disabled={montoFinal === null}>
+                <p className={panel.explicacion}>Lo rendido sale de la caja (se le transfiere a la plataforma desde el banco) y la comisión entra.</p>
+                <Boton onClick={() => setConfirmando(true)} disabled={montoFinal === null || comisionCobrada === null}>
                   Registrar rendición
                 </Boton>
               </section>
@@ -155,7 +183,7 @@ export function Rendiciones() {
                       <th scope="col" className={reportes.numero}>Correspondía</th>
                       <th scope="col" className={reportes.numero}>Rendido</th>
                       <th scope="col" className={reportes.numero}>Diferencia</th>
-                      <th scope="col" className={reportes.numero}>Comisión plataforma</th>
+                      <th scope="col" className={reportes.numero}>Comisión cobrada</th>
                       <th scope="col">Nota</th>
                       <th scope="col">Quién</th>
                     </tr>
@@ -172,7 +200,9 @@ export function Rendiciones() {
                             <strong>{formatearPesos(r.rendido)}</strong>
                           </td>
                           <td className={reportes.numero}>{diferencia === 0 ? '—' : `${formatearConSigno(diferencia)} a la siguiente`}</td>
-                          <td className={reportes.numero}>{r.comisionPlataforma ? formatearPesos(r.comisionPlataforma) : '—'}</td>
+                          <td className={reportes.numero}>
+                            {r.comisionCobrada ? formatearPesos(r.comisionCobrada) : r.comisionPlataforma < 0 ? `${formatearPesos(r.comisionPlataforma)} (diferencia)` : '—'}
+                          </td>
                           <td>{r.nota ?? '—'}</td>
                           <td>{r.creadoPor ?? '—'}</td>
                         </tr>
@@ -186,7 +216,7 @@ export function Rendiciones() {
         </>
       ) : null}
 
-      {confirmando && p && montoFinal !== null ? (
+      {confirmando && p && montoFinal !== null && comisionCobrada !== null ? (
         <ModalConfirmacion titulo="Registrar rendición" textoConfirmar="Registrar" cargando={rendicion.cargando} alCerrar={() => setConfirmando(false)} alConfirmar={() => void rendir()}>
           <dl className={clases.recuadro}>
             <dt>Período</dt>
@@ -201,6 +231,8 @@ export function Rendiciones() {
                 <dd>{formatearConSigno(p.correspondia - montoFinal)}</dd>
               </>
             ) : null}
+            <dt>Comisión (entra a la caja)</dt>
+            <dd>{formatearPesos(comisionCobrada)}</dd>
           </dl>
           {rendicion.error ? <Aviso tipo="error">{rendicion.error.message}</Aviso> : null}
         </ModalConfirmacion>

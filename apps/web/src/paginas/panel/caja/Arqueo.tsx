@@ -173,11 +173,11 @@ export function Arqueo() {
   );
 }
 
-/** Saldo inicial + cierres + sin turno ± ajustes − liquidaciones − rendiciones − impuestos = Tiene que haber. */
+/** Saldo inicial + cierres + sin turno ± ajustes − liquidaciones − rendiciones + comisiones − impuestos = Tiene que haber. */
 function PlanillaPeriodo({
   a,
 }: {
-  a: Pick<DatosArqueo, 'saldoInicial' | 'cierres' | 'sinTurno' | 'ajustes' | 'liquidaciones' | 'rendiciones' | 'impuestos' | 'esperado'> & { cantidades?: DatosArqueo['cantidades'] };
+  a: Pick<DatosArqueo, 'saldoInicial' | 'cierres' | 'sinTurno' | 'ajustes' | 'liquidaciones' | 'rendiciones' | 'comisiones' | 'impuestos' | 'esperado'> & { cantidades?: DatosArqueo['cantidades'] };
 }) {
   const n = (cantidad: number | undefined, uno: string, varios: string) => (cantidad === undefined ? '' : ` (${cantidad} ${cantidad === 1 ? uno : varios})`);
   return (
@@ -196,6 +196,12 @@ function PlanillaPeriodo({
         <>
           <dt>Rendiciones a la plataforma{n(a.cantidades?.rendiciones, 'rendición', 'rendiciones')}</dt>
           <dd className={signo(a.rendiciones)}>{formatearConSigno(a.rendiciones)}</dd>
+        </>
+      ) : null}
+      {a.comisiones !== 0 || a.cantidades?.comisiones ? (
+        <>
+          <dt>Comisiones de la plataforma</dt>
+          <dd className={signo(a.comisiones)}>{formatearConSigno(a.comisiones)}</dd>
         </>
       ) : null}
       {a.impuestos !== 0 || a.cantidades?.impuestos ? (

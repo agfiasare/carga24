@@ -78,13 +78,13 @@ export function Ticket({ t }: { t: Datos }) {
       <section className={clases.bloque} aria-label="Planilla">
         <Fila etiqueta="INICIO:" valor={formatearPesos(c.inicio)} />
         <Fila etiqueta={`TICKET (${t.cantidadCargas}):`} valor={formatearPesos(c.ticket)} />
-        {c.retencion > 0 || c.comisionPlataforma > 0 ? (
+        {c.retencion > 0 ? (
           <>
             <Fila etiqueta="retiene la plataforma" valor={formatearPesos(c.retencion)} sangria />
             <Fila etiqueta="neto a facturar" valor={formatearPesos(c.netoFacturar)} sangria />
-            <Fila etiqueta="comisión plataforma" valor={formatearPesos(c.comisionPlataforma)} sangria />
           </>
         ) : null}
+        {c.comisionPlataforma !== 0 ? <Fila etiqueta="comisión plataforma (antes de impuestos)" valor={formatearPesos(c.comisionPlataforma)} sangria /> : null}
         <Fila etiqueta="PORCENTAJE:" valor={formatearPesos(c.porcentaje)} />
         <Fila etiqueta="SALDO CTE:" valor={formatearPesos(c.saldoCte)} fuerte />
         <Fila etiqueta={`EXTRACCIONES (${t.cantidadRetiros}):`} valor={formatearPesos(c.extracciones)} />

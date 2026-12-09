@@ -1,3 +1,4 @@
+import { liquidarComision, type ImpuestoComision } from '@carga24/shared';
 import type { Prisma } from '../generated/prisma/client.js';
 import { fechaArgentina, inicioDeFecha } from '../reportes/fechas.js';
 
@@ -18,7 +19,7 @@ export interface Balance {
   retirosFichas: number;
   /** Lo que retiene la plataforma al facturar (no le saca fichas al jugador). */
   impuesto: number;
-  /** Comisión que la plataforma le paga a la agencia sobre el neto (ticket − retención). */
+  /** Comisión de la plataforma para la agencia, antes de impuestos: (neto − extracciones) × %. Puede ser negativa. */
   comisionPlataforma: number;
   /** ingresos − premios. */
   resultado: number;
@@ -46,9 +47,44 @@ export async function balance(tx: Pick<Tx, 'pedido'>, donde: Prisma.PedidoWhereI
     // En un retiro, lo pedido = lo transferido + la comisión de retiro.
     retirosFichas: premios + (retiro?._sum.ganancia ?? 0),
     impuesto: carga?._sum.impuesto ?? 0,
-    comisionPlataforma: carga?._sum.comisionPlataforma ?? 0,
+    comisionPlataforma: (carga?._sum.comisionPlataforma ?? 0) + (retiro?._sum.comisionPlataforma ?? 0),
     resultado: ingresos - premios,
   };
+}
+
+/** Lee los impuestos sobre la comisión guardados en una plataforma (JSON [{ nombre, pb }]). */
+export function impuestosDe(valor: unknown): ImpuestoComision[] {
+  if (!Array.isArray(valor)) return [];
+  return valor.filter((i): i is ImpuestoComision => typeof i?.nombre === 'string' && Number.isInteger(i?.pb) && i.pb >= 0);
+}
+
+export interface ComisionPeriodo {
+  /** (neto − extracciones) × % de cada plataforma, antes de impuestos. Puede ser negativa. */
+  bruta: number;
+  /** Impuestos sobre la comisión, sumados por nombre entre plataformas. */
+  impuestos: { nombre: string; monto: number }[];
+  totalImpuestos: number;
+  /** Ganancia de la agencia con las plataformas: bruta − impuestos. */
+  neta: number;
+}
+
+/** Comisión de las plataformas por los pedidos cerrados que cumplen el filtro, con los impuestos de cada una. */
+export async function comisionDelPeriodo(tx: Pick<Tx, 'pedido' | 'plataforma'>, donde: Prisma.PedidoWhereInput): Promise<ComisionPeriodo> {
+  const grupos = await tx.pedido.groupBy({ by: ['plataformaId'], where: { ...donde, estado: { in: ['acreditado', 'pagado'] } }, _sum: { comisionPlataforma: true } });
+  const plataformas = await tx.plataforma.findMany({ where: { id: { in: grupos.map((g) => g.plataformaId) } }, select: { id: true, impuestosComision: true } });
+  const total: ComisionPeriodo = { bruta: 0, impuestos: [], totalImpuestos: 0, neta: 0 };
+  for (const g of grupos) {
+    const l = liquidarComision(g._sum.comisionPlataforma ?? 0, impuestosDe(plataformas.find((p) => p.id === g.plataformaId)?.impuestosComision));
+    total.bruta += l.bruta;
+    total.totalImpuestos += l.totalImpuestos;
+    total.neta += l.neta;
+    for (const i of l.impuestos) {
+      const previo = total.impuestos.find((x) => x.nombre === i.nombre);
+      if (previo) previo.monto += i.monto;
+      else total.impuestos.push({ nombre: i.nombre, monto: i.monto });
+    }
+  }
+  return total;
 }
 
 /**

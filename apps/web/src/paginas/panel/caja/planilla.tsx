@@ -47,11 +47,15 @@ export function PlanillaTurno({ turno }: { turno: ResumenTurno }) {
       <dd className={signo(c.inicio)}>{formatearPesos(c.inicio)}</dd>
       <dt>Ticket ({plural(turno.cantidadCargas, 'carga', 'cargas')})</dt>
       <dd>{formatearPesos(c.ticket)}</dd>
-      {c.retencion > 0 || c.comisionPlataforma > 0 ? (
+      {c.retencion > 0 ? (
         <>
           <dt className={clases.desglose}>· neto a facturar (retiene la plataforma {formatearPesos(c.retencion)})</dt>
           <dd className={clases.desglose}>{formatearPesos(c.netoFacturar)}</dd>
-          <dt className={clases.desglose}>· comisión de la plataforma para la agencia</dt>
+        </>
+      ) : null}
+      {c.comisionPlataforma !== 0 ? (
+        <>
+          <dt className={clases.desglose}>· comisión de la plataforma (neto − extracciones, antes de impuestos; se cobra al rendir)</dt>
           <dd className={clases.desglose}>{formatearPesos(c.comisionPlataforma)}</dd>
         </>
       ) : null}

@@ -55,9 +55,21 @@ const esquemaConfiguracion = z
 type CambiosConfiguracion = z.infer<typeof esquemaConfiguracion>;
 
 const porcentaje = (nombre: string) => z.number().int().min(0).max(5_000, `${nombre} no puede superar el 50 %`);
-/** Cómo factura la plataforma: lo que retiene (incluido en lo cargado o calculado sobre lo cargado) y la comisión que paga. */
-const reglaPlataforma = { retencionPb: porcentaje('La retención'), retencionIncluida: z.boolean(), comisionPb: porcentaje('La comisión') };
-const esquemaPlataforma = z.object({ nombre: z.string().trim().min(2, 'El nombre es muy corto').max(60), ...reglaPlataforma }).partial({ retencionPb: true, retencionIncluida: true, comisionPb: true });
+/**
+ * Cómo factura la plataforma: lo que retiene (incluido en lo cargado o calculado sobre lo cargado), la comisión
+ * que paga sobre lo rendido y los impuestos que le descuenta a esa comisión.
+ */
+const reglaPlataforma = {
+  retencionPb: porcentaje('La retención'),
+  retencionIncluida: z.boolean(),
+  comisionPb: porcentaje('La comisión'),
+  impuestosComision: z
+    .array(z.object({ nombre: z.string({ error: 'Poné el nombre del impuesto' }).trim().min(1, 'Poné el nombre del impuesto').max(40, 'El nombre es muy largo'), pb: porcentaje('Un impuesto') }))
+    .max(10, 'Son demasiados impuestos'),
+};
+const esquemaPlataforma = z
+  .object({ nombre: z.string().trim().min(2, 'El nombre es muy corto').max(60), ...reglaPlataforma })
+  .partial({ retencionPb: true, retencionIncluida: true, comisionPb: true, impuestosComision: true });
 const esquemaEditarPlataforma = z
   .object({ nombre: z.string().trim().min(2).max(60), activa: z.boolean(), ...reglaPlataforma })
   .partial()

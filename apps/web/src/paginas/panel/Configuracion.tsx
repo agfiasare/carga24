@@ -1,4 +1,4 @@
-import { calcularCarga, calcularPlataforma, formatearPesos } from '@carga24/shared';
+import { aplicarPorcentaje, calcularCarga, formatearPesos, liquidarComision } from '@carga24/shared';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -394,24 +394,43 @@ function Plataformas() {
   );
 }
 
-const textoFacturacion = (p: Plataforma) =>
-  p.retencionPb === 0 && p.comisionPb === 0
-    ? 'sin retención ni comisión'
-    : `retiene ${porcentaje(p.retencionPb)} % ${p.retencionIncluida ? '(incluido)' : '(sobre lo cargado)'} · paga ${porcentaje(p.comisionPb)} % del neto`;
+const textoFacturacion = (p: Plataforma) => {
+  const partes = [
+    ...(p.retencionPb > 0 ? [`retiene ${porcentaje(p.retencionPb)} % ${p.retencionIncluida ? '(incluido)' : '(sobre lo cargado)'}`] : []),
+    ...(p.comisionPb > 0 ? [`paga ${porcentaje(p.comisionPb)} % de lo rendido`] : []),
+    ...(p.impuestosComision.length ? [`impuestos ${p.impuestosComision.map((i) => `${i.nombre} ${porcentaje(i.pb)} %`).join(', ')}`] : []),
+  ];
+  return partes.length ? partes.join(' · ') : 'sin retención ni comisión';
+};
 
-/** Cómo factura la plataforma lo cargado: retención y comisión para la agencia. Los pedidos ya hechos guardan la suya. */
+/** Ejemplo del modal: transfieren $ 100.000 con 3 % de descuento (neto $ 97.000) y se pagan $ 40.000 de premios. */
+const EJEMPLO = { neto: 9_700_000, extracciones: 4_000_000 };
+
+/**
+ * Cómo factura la plataforma: retención, comisión para la agencia sobre lo rendido (neto − extracciones) y los
+ * impuestos que le descuenta a esa comisión. Los pedidos ya hechos guardan la suya.
+ */
 function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Plataforma; alCerrar: () => void; alGuardar: () => void }) {
   const [retencion, setRetencion] = useState(porcentaje(plataforma.retencionPb));
   const [incluida, setIncluida] = useState(plataforma.retencionIncluida);
   const [comision, setComision] = useState(porcentaje(plataforma.comisionPb));
+  const [impuestos, setImpuestos] = useState(plataforma.impuestosComision.map((i) => ({ nombre: i.nombre, porcentaje: porcentaje(i.pb) })));
   const guardar = useAccion(administracion.editarPlataforma);
   const retencionPb = leerPorcentaje(retencion);
   const comisionPb = leerPorcentaje(comision);
-  const ejemplo = retencionPb !== null && comisionPb !== null ? calcularPlataforma(1_000_000, { retencionPb, retencionIncluida: incluida, comisionPb }) : null;
+  const impuestosPb = impuestos.map((i) => ({ nombre: i.nombre.trim(), pb: leerPorcentaje(i.porcentaje) }));
+  const impuestosValidos = impuestosPb.every((i) => i.nombre && i.pb !== null);
+  const valido = retencionPb !== null && comisionPb !== null && impuestosValidos;
+  const ejemplo =
+    comisionPb !== null && impuestosValidos
+      ? liquidarComision(aplicarPorcentaje(EJEMPLO.neto - EJEMPLO.extracciones, comisionPb), impuestosPb.map((i) => ({ nombre: i.nombre, pb: i.pb! })))
+      : null;
+  const cambiarImpuesto = (i: number, cambio: Partial<{ nombre: string; porcentaje: string }>) => setImpuestos((lista) => lista.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
 
   async function confirmar() {
-    if (retencionPb === null || comisionPb === null) return;
-    if (await guardar.ejecutar(plataforma.id, { retencionPb, retencionIncluida: incluida, comisionPb })) alGuardar();
+    if (!valido) return;
+    const datos = { retencionPb, retencionIncluida: incluida, comisionPb, impuestosComision: impuestosPb.map((i) => ({ nombre: i.nombre, pb: i.pb! })) };
+    if (await guardar.ejecutar(plataforma.id, datos)) alGuardar();
   }
 
   return (
@@ -419,41 +438,63 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
       titulo={`Facturación de ${plataforma.nombre}`}
       textoConfirmar="Guardar"
       cargando={guardar.cargando}
-      confirmarDeshabilitado={!ejemplo}
+      confirmarDeshabilitado={!valido}
       alCerrar={alCerrar}
       alConfirmar={() => void confirmar()}
     >
-      <p className={clases.explicacion}>Lo que retiene la plataforma no le saca fichas al jugador: recibe todo lo cargado. Los pedidos ya hechos no cambian.</p>
+      <p className={clases.explicacion}>Los pedidos ya hechos no cambian.</p>
       <CampoFormulario
-        etiqueta="Retención de la plataforma (%)"
-        ayuda="Palpitos: 2,5 (ley 27.346)."
-        inputMode="decimal"
-        value={retencion}
-        onChange={(e) => setRetencion(e.target.value)}
-        error={retencionPb === null ? 'Entre 0 y 50' : undefined}
-      />
-      <SelectorFormulario
-        etiqueta="Cómo la calcula"
-        opciones={[
-          { valor: 'incluida', texto: 'Incluida en lo cargado (neto = cargado ÷ (1 + %)), como Palpitos' },
-          { valor: 'sobre', texto: 'Sobre lo cargado (neto = cargado − el %)' },
-        ]}
-        value={incluida ? 'incluida' : 'sobre'}
-        onChange={(e) => setIncluida(e.target.value === 'incluida')}
-      />
-      <CampoFormulario
-        etiqueta="Comisión que le paga a la agencia (% del neto)"
-        ayuda="Palpitos: 3."
+        etiqueta="Comisión que le paga a la agencia (% de lo rendido)"
+        ayuda="Sobre neto − extracciones del período. Palpitos: 2,5."
         inputMode="decimal"
         value={comision}
         onChange={(e) => setComision(e.target.value)}
         error={comisionPb === null ? 'Entre 0 y 50' : undefined}
       />
+      <fieldset className={clases.impuestos}>
+        <legend>Impuestos que le descuenta a la comisión</legend>
+        {impuestos.length === 0 ? <p className={clases.explicacion}>Sin impuestos.</p> : null}
+        {impuestos.map((imp, i) => (
+          <div key={i} className={clases.impuesto}>
+            <CampoFormulario etiqueta="Impuesto" placeholder="Ej.: Ingresos Brutos" value={imp.nombre} maxLength={40} onChange={(e) => cambiarImpuesto(i, { nombre: e.target.value })} error={imp.nombre.trim() ? undefined : 'Poné el nombre'} />
+            <CampoFormulario etiqueta="%" inputMode="decimal" value={imp.porcentaje} onChange={(e) => cambiarImpuesto(i, { porcentaje: e.target.value })} error={leerPorcentaje(imp.porcentaje) === null ? 'Entre 0 y 50' : undefined} />
+            <Boton variante="secundario" onClick={() => setImpuestos((lista) => lista.filter((_, j) => j !== i))} aria-label={`Quitar ${imp.nombre || 'impuesto'}`}>
+              Quitar
+            </Boton>
+          </div>
+        ))}
+        {impuestos.length < 10 ? (
+          <Boton variante="secundario" onClick={() => setImpuestos((lista) => [...lista, { nombre: '', porcentaje: '0' }])}>
+            Agregar impuesto
+          </Boton>
+        ) : null}
+        <p className={clases.explicacion}>Palpitos: PyP 2,3 · Ingresos Brutos 6,5 · Provincia 1,5.</p>
+      </fieldset>
       {ejemplo ? (
         <p className={clases.explicacion}>
-          Ejemplo con {formatearPesos(1_000_000)} cargados: retiene {formatearPesos(ejemplo.retencion)}, neto a facturar <strong>{formatearPesos(ejemplo.neto)}</strong>, comisión
-          para la agencia <strong>{formatearPesos(ejemplo.comision)}</strong>.
+          Ejemplo: neto {formatearPesos(EJEMPLO.neto)} − extracciones {formatearPesos(EJEMPLO.extracciones)} = {formatearPesos(EJEMPLO.neto - EJEMPLO.extracciones)} rendidos → comisión{' '}
+          {formatearPesos(ejemplo.bruta)}
+          {ejemplo.totalImpuestos ? `, impuestos ${formatearPesos(ejemplo.totalImpuestos)}` : ''}, <strong>ganancia de la agencia {formatearPesos(ejemplo.neta)}</strong>.
         </p>
+      ) : null}
+      <CampoFormulario
+        etiqueta="Retención de la plataforma (%)"
+        ayuda="Si la plataforma se queda con un % de lo cargado. Palpitos: 0 (los impuestos sobre lo transferido los paga la agencia)."
+        inputMode="decimal"
+        value={retencion}
+        onChange={(e) => setRetencion(e.target.value)}
+        error={retencionPb === null ? 'Entre 0 y 50' : undefined}
+      />
+      {retencionPb ? (
+        <SelectorFormulario
+          etiqueta="Cómo la calcula"
+          opciones={[
+            { valor: 'incluida', texto: 'Incluida en lo cargado (neto = cargado ÷ (1 + %))' },
+            { valor: 'sobre', texto: 'Sobre lo cargado (neto = cargado − el %)' },
+          ]}
+          value={incluida ? 'incluida' : 'sobre'}
+          onChange={(e) => setIncluida(e.target.value === 'incluida')}
+        />
       ) : null}
       {guardar.error ? <Aviso tipo="error">{guardar.error.message}</Aviso> : null}
     </ModalConfirmacion>

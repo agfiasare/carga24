@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Get, Injectable, Module, Query, Res } from '@nestjs/common';
+import { liquidarComision } from '@carga24/shared';
 import ExcelJS from 'exceljs';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -6,6 +7,7 @@ import { SoloStaff } from '../auth/acceso.decorator.js';
 import { RequierePermisos } from '../auth/permisos.decorator.js';
 import { Validar } from '../comun/validacion.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { impuestosDe } from '../caja/balance.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { fechaArgentina, rangoDeFechas } from './fechas.js';
 
@@ -47,7 +49,7 @@ export class ReportesService {
       where: { creadoEn: rangoDeFechas(desde, hasta)! },
       select: {
         id: true, tipo: true, estado: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true, creadoEn: true,
-        plataforma: { select: { id: true, nombre: true } },
+        plataforma: { select: { id: true, nombre: true, impuestosComision: true } },
         tomadoPor: PERSONA,
         jugador: { select: { id: true, nombreUsuario: true, telefono: true } },
         telefono: true,
@@ -58,13 +60,23 @@ export class ReportesService {
       pedidos: pedidos.length,
       cargas: { cantidad: 0, acreditado: 0, transferido: 0 },
       retiros: { cantidad: 0, pagado: 0 },
+      /** Lo que se les cobra a los jugadores: descuento de las cargas + comisión de retiros. */
       ganancia: 0,
-      /** Lo que las plataformas le pagan a la agencia por lo cargado (aparte de la ganancia con los jugadores). */
+      /** Descuento de las cargas: cubre los impuestos sobre lo transferido (no es ganancia). */
+      descuentoCargas: 0,
+      /** Comisión de retiro (los que no cargaron con nosotros): ganancia de la agencia. */
+      comisionRetiros: 0,
+      /** Comisión de las plataformas sobre lo rendido (neto − extracciones), antes de impuestos. */
       comisionPlataformas: 0,
+      impuestosComision: 0,
+      comisionPlataformasNeta: 0,
+      /** Ganancia de la agencia: comisión neta de las plataformas + comisión de retiros. */
+      gananciaAgencia: 0,
       rechazados: 0,
       enCurso: 0,
     };
-    const porPlataforma = new Map<string, { id: string; nombre: string; cargado: number; retencion: number; neto: number; comision: number }>();
+    const porPlataforma = new Map<string, { id: string; nombre: string; cargado: number; extracciones: number; retencion: number; neto: number; comision: number; impuestos: number; comisionNeta: number }>();
+    const reglas = new Map<string, unknown>();
     const porCanal = new Map<string, { canal: string; cargas: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
     const porMedio = new Map<string, { medio: 'transferencia' | 'efectivo'; cargas: number; transferido: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
     const porOperador = new Map<string, { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number; rechazados: number }>();
@@ -104,15 +116,24 @@ export class ReportesService {
         totales.cargas.cantidad++;
         totales.cargas.acreditado += p.monto;
         totales.cargas.transferido += p.montoPagado ?? p.monto;
-        // Facturación con cada plataforma: lo cargado, lo que retiene y la comisión que le paga a la agencia.
-        const f = porPlataforma.get(p.plataforma.id) ?? { id: p.plataforma.id, nombre: p.plataforma.nombre, cargado: 0, retencion: 0, neto: 0, comision: 0 };
-        porPlataforma.set(p.plataforma.id, { ...f, cargado: f.cargado + p.monto, retencion: f.retencion + p.impuesto, neto: f.neto + p.monto - p.impuesto, comision: f.comision + p.comisionPlataforma });
-        totales.comisionPlataformas += p.comisionPlataforma;
+        totales.descuentoCargas += p.ganancia;
       } else {
         totales.retiros.cantidad++;
         totales.retiros.pagado += p.monto;
+        totales.comisionRetiros += p.ganancia;
       }
       totales.ganancia += p.ganancia;
+      // Facturación con cada plataforma: lo cargado, las extracciones (fichas), lo que retiene y la comisión.
+      const f = porPlataforma.get(p.plataforma.id) ?? { id: p.plataforma.id, nombre: p.plataforma.nombre, cargado: 0, extracciones: 0, retencion: 0, neto: 0, comision: 0, impuestos: 0, comisionNeta: 0 };
+      reglas.set(p.plataforma.id, p.plataforma.impuestosComision);
+      porPlataforma.set(p.plataforma.id, {
+        ...f,
+        cargado: f.cargado + carga,
+        extracciones: f.extracciones + (p.tipo === 'retiro' ? p.monto + p.ganancia : 0),
+        retencion: f.retencion + p.impuesto,
+        neto: f.neto + (p.tipo === 'carga' ? p.monto - p.impuesto : 0),
+        comision: f.comision + p.comisionPlataforma,
+      });
 
       const { medio, canal, operador, jugador, dia } = grupos(p);
       // En el desglose por medio, "transferido" es la plata que entró por cargas (Ticket + Porcentaje).
@@ -122,6 +143,16 @@ export class ReportesService {
       Object.assign(jugador, { pedidos: jugador.pedidos + 1, cargado: jugador.cargado + carga, retirado: jugador.retirado + retiro });
       Object.assign(dia, { pedidos: dia.pedidos + 1, cargas: dia.cargas + carga, retiros: dia.retiros + retiro, ganancia: dia.ganancia + p.ganancia });
     }
+
+    // Impuestos sobre la comisión de cada plataforma, sobre lo del período.
+    for (const f of porPlataforma.values()) {
+      const l = liquidarComision(f.comision, impuestosDe(reglas.get(f.id)));
+      Object.assign(f, { impuestos: l.totalImpuestos, comisionNeta: l.neta });
+      totales.comisionPlataformas += l.bruta;
+      totales.impuestosComision += l.totalImpuestos;
+      totales.comisionPlataformasNeta += l.neta;
+    }
+    totales.gananciaAgencia = totales.comisionPlataformasNeta + totales.comisionRetiros;
 
     return {
       desde,

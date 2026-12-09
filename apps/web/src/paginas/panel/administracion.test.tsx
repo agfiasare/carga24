@@ -29,8 +29,8 @@ afterEach(() => vi.unstubAllGlobals());
 const resumen: Resumen = {
   desde: hoy,
   hasta: hoy,
-  totales: { pedidos: 7, cargas: { cantidad: 3, acreditado: 3_500_000, transferido: 3_675_000 }, retiros: { cantidad: 1, pagado: 800_000 }, ganancia: 175_000, comisionPlataformas: 29_268, rechazados: 2, enCurso: 1 },
-  porPlataforma: [{ id: 'p1', nombre: 'Palpitos', cargado: 1_000_000, retencion: 24_390, neto: 975_610, comision: 29_268 }],
+  totales: { pedidos: 7, cargas: { cantidad: 3, acreditado: 3_500_000, transferido: 3_675_000 }, retiros: { cantidad: 1, pagado: 800_000 }, ganancia: 175_000, descuentoCargas: 175_000, comisionRetiros: 0, comisionPlataformas: 2_500, impuestosComision: 259, comisionPlataformasNeta: 2_241, gananciaAgencia: 2_241, rechazados: 2, enCurso: 1 },
+  porPlataforma: [{ id: 'p1', nombre: 'Palpitos', cargado: 1_000_000, extracciones: 900_000, retencion: 0, neto: 1_000_000, comision: 2_500, impuestos: 259, comisionNeta: 2_241 }],
   porMedio: [{ medio: 'efectivo', cargas: 0, transferido: 0, retiros: 0, ganancia: 0, pedidos: 0, rechazados: 0 }],
   porCanal: [{ canal: 'manual', cargas: 3_500_000, retiros: 800_000, ganancia: 175_000, pedidos: 4, rechazados: 2 }],
   porOperador: [{ id: 'l', nombre: 'Laura', pedidos: 4, acreditado: 3_500_000, pagado: 800_000, ganancia: 175_000, rechazados: 1 }],
@@ -53,9 +53,11 @@ describe('Reportes', () => {
       }),
     });
     montar('/panel/reportes', <Reportes />);
-    expect(await screen.findByText('Ganancia con jugadores', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText('Ganancia con jugadores', { selector: 'span' }).nextSibling).toHaveTextContent('1.750');
-    expect(screen.getByText('Comisión de plataformas', { selector: 'span' }).nextSibling).toHaveTextContent('292,68');
+    expect(await screen.findByText('Ganancia de la agencia', { selector: 'span' })).toBeInTheDocument();
+    // La ganancia es la comisión de la plataforma menos sus impuestos; el descuento a jugadores cubre impuestos.
+    expect(screen.getByText('Ganancia de la agencia', { selector: 'span' }).nextSibling).toHaveTextContent('22,41');
+    expect(screen.getByText('Comisión de plataformas', { selector: 'span' }).nextSibling).toHaveTextContent('25');
+    expect(screen.getByText('Descuento a jugadores', { selector: 'span' }).nextSibling).toHaveTextContent('1.750');
     // Los desgloses están plegados; una fila abierta trae sus pedidos.
     await userEvent.click(screen.getByText('Por operador'));
     await userEvent.click(screen.getByRole('button', { name: /Laura/ }));
@@ -75,7 +77,7 @@ describe('Reportes', () => {
       [`GET /reportes/pedidos?desde=${hoy}&hasta=${hoy}&pagina=1`]: respuesta(200, { total: 0, pagina: 1, porPagina: 50, pedidos: [] }),
     });
     montar('/panel/reportes', <Reportes />);
-    await screen.findByText('Ganancia con jugadores', { selector: 'span' });
+    await screen.findByText('Ganancia de la agencia', { selector: 'span' });
     expect(screen.queryByRole('link', { name: /Exportar/ })).not.toBeInTheDocument();
   });
 });

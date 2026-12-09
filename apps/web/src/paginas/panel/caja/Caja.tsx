@@ -21,6 +21,7 @@ const TIPOS: Record<MovimientoCaja['tipo'], string> = {
   pedido_sin_turno: 'Sin turno',
   rendicion: 'Rendición a la plataforma',
   impuestos: 'Impuestos del banco',
+  comision_plataforma: 'Comisión de la plataforma',
 };
 
 function detalleMovimiento(m: MovimientoCaja): string {

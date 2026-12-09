@@ -343,6 +343,7 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
   );
 
   // 11. Rendición a la plataforma hasta el último corte, por menos de lo que correspondía: la diferencia pasa a la siguiente.
+  // La plataforma paga su comisión (neto − extracciones × %, menos impuestos) y entra a la caja.
   const { pendiente } = await caja.rendiciones();
   if (pendiente.disponible && pendiente.correspondia > 0) {
     // Se paga desde el banco: la demo rinde a lo sumo lo que hay en la caja (si hay datos reales, el resto pasa a la siguiente).
@@ -350,7 +351,8 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
     await caja.rendir({ monto: rendido, nota: 'Rendición parcial (demo)' }, admin);
     await anotar(
       '11. El admin RINDE a la plataforma',
-      `correspondía ${formatearPesos(pendiente.correspondia)}, rinde ${formatearPesos(rendido)} (sale de la caja): ${formatearPesos(pendiente.correspondia - rendido)} pasan a la siguiente`,
+      `correspondía ${formatearPesos(pendiente.correspondia)}, rinde ${formatearPesos(rendido)} (sale de la caja): ${formatearPesos(pendiente.correspondia - rendido)} pasan a la siguiente; ` +
+        `comisión de la plataforma ${formatearPesos(pendiente.comisionPlataforma)} − impuestos ${formatearPesos(pendiente.totalImpuestosComision)} = ${formatearPesos(pendiente.comisionACobrar)} (entra a la caja)`,
     );
   } else {
     const motivo = pendiente.disponible ? 'no hay nada para rendir' : 'ese corte ya estaba rendido';

@@ -225,12 +225,15 @@ model Plataforma {
   id      String   @id @default(uuid())
   nombre  String   @unique
   activa  Boolean  @default(true)
-  /// Cómo factura lo cargado (cada plataforma puede hacerlo distinto): lo que retiene (Palpitos: 2,5 % de la
-  /// ley 27.346, incluido en lo cargado) y la comisión que le paga a la agencia sobre el neto (Palpitos: 3 %).
+  /// Cómo factura lo cargado (cada plataforma puede hacerlo distinto): lo que retiene (Palpitos: nada; los impuestos
+  /// sobre lo transferido los paga la agencia) y la comisión que le paga a la agencia sobre lo rendido
+  /// (neto − extracciones; Palpitos: 2,5 %), menos los impuestos que le descuenta a esa comisión.
   retencionPb       Int     @default(0) @map("retencion_pb")
   /// true: neto = cargado ÷ (1 + %); false: neto = cargado − cargado × %.
   retencionIncluida Boolean @default(true) @map("retencion_incluida")
   comisionPb        Int     @default(0) @map("comision_pb")
+  /// [{ nombre, pb }]: impuestos sobre la comisión (Palpitos: PyP 2,3 %, Ingresos Brutos 6,5 %, Provincia 1,5 %).
+  impuestosComision Json    @default("[]") @map("impuestos_comision")
   pedidos Pedido[]
   usuarios UsuarioEnPlataforma[]
 
@@ -459,6 +462,8 @@ enum TipoMovimientoCaja {
   rendicion
   /// Impuestos que descuenta el banco.
   impuestos
+  /// Comisión que la plataforma le paga a la agencia al rendir (entra al banco).
+  comision_plataforma
 }
 
 /// Turno de trabajo de una persona del staff. Sin turno abierto no se operan pedidos.
@@ -536,9 +541,12 @@ model Rendicion {
   premios      Int
   /// Diferencia que quedó de la rendición anterior (correspondía − rendido).
   arrastre     Int      @default(0)
-  /// Facturación del período con la plataforma: lo que retiene y la comisión que le paga a la agencia.
+  /// Facturación del período con la plataforma: lo que retiene y la comisión que le paga a la agencia
+  /// (bruta, puede ser negativa), los impuestos que le descuenta y lo que efectivamente cobró la agencia.
   retencion          Int @default(0)
   comisionPlataforma Int @default(0) @map("comision_plataforma")
+  impuestosComision  Int @default(0) @map("impuestos_comision")
+  comisionCobrada    Int @default(0) @map("comision_cobrada")
   correspondia Int
   rendido      Int
   nota         String?
@@ -568,7 +576,8 @@ model Arqueo {
   liquidaciones Int
   rendiciones   Int      @default(0)
   impuestos     Int      @default(0)
-  /// saldoInicial + cierres + sinTurno + ajustes + liquidaciones + rendiciones + impuestos.
+  comisiones    Int      @default(0)
+  /// saldoInicial + cierres + sinTurno + ajustes + liquidaciones + rendiciones + impuestos + comisiones.
   esperado      Int
   /// Fondo fijo de Mercado Pago para extracciones (configuración) y lo que había al contar.
   fondo         Int?

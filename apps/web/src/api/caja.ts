@@ -62,7 +62,7 @@ export interface ComprobanteTurno extends ResumenTurno {
 
 export interface MovimientoCaja {
   id: string;
-  tipo: 'cierre_turno' | 'liquidacion' | 'ajuste' | 'pedido_sin_turno' | 'rendicion' | 'impuestos';
+  tipo: 'cierre_turno' | 'liquidacion' | 'ajuste' | 'pedido_sin_turno' | 'rendicion' | 'impuestos' | 'comision_plataforma';
   monto: number;
   saldoPosterior: number;
   nota: string | null;
@@ -90,7 +90,10 @@ export interface Rendicion {
   arrastre: number;
   correspondia: number;
   retencion: number;
+  /** Comisión de la plataforma antes de impuestos (puede ser negativa), sus impuestos y lo que pagó. */
   comisionPlataforma: number;
+  impuestosComision: number;
+  comisionCobrada: number;
   rendido: number;
   nota: string | null;
   creadoEn: string;
@@ -110,10 +113,19 @@ export interface EstadoRendiciones {
     disponible: boolean;
     /** Días de corte (0 = domingo … 6 = sábado). */
     diasCorte: number[];
-    /** Facturación del período con la plataforma: lo que retiene, el neto (cargas − retención) y la comisión que le paga a la agencia. */
+    /** Facturación del período con la plataforma: lo que retiene y el neto (cargas − retención). */
     retencion: number;
     netoFacturar: number;
+    /** Comisión de la plataforma: (neto − extracciones) × %, antes de impuestos (puede ser negativa). */
     comisionPlataforma: number;
+    impuestosComision: { nombre: string; monto: number }[];
+    totalImpuestosComision: number;
+    /** Ganancia de la agencia con la plataforma en el período. */
+    comisionNeta: number;
+    /** Lo que paga la plataforma al rendir (0 si la comisión dio negativa). */
+    comisionACobrar: number;
+    /** Comisión negativa: la plataforma no se la cobra a la agencia. */
+    diferenciaComision: number;
     cargasNetas: number; premios: number; comision: number; cantidadPedidos: number; arrastre: number; correspondia: number };
   historial: Rendicion[];
 }
@@ -135,6 +147,7 @@ export interface ArqueoGuardado {
   liquidaciones: number;
   rendiciones: number;
   impuestos: number;
+  comisiones: number;
   esperado: number;
   contado: number;
   /** Lo que tenía que haber en el Mercado Pago de extracciones y lo que se contó (null si no se usa). */
@@ -161,7 +174,9 @@ export interface Arqueo {
   rendiciones: number;
   /** Impuestos del banco. */
   impuestos: number;
-  cantidades: { cierres: number; sinTurno: number; ajustes: number; liquidaciones: number; rendiciones: number; impuestos: number };
+  /** Comisiones que pagaron las plataformas al rendir (entran al banco). */
+  comisiones: number;
+  cantidades: { cierres: number; sinTurno: number; ajustes: number; liquidaciones: number; rendiciones: number; impuestos: number; comisiones: number };
   esperado: number;
   plataforma: { ticket: number; extracciones: number; rdoNeto: number; ganancia: number; ticketInformado: number | null; extraccionesInformadas: number | null };
   /** Sobra/falta que anotaron al cerrar los turnos del período (null si nadie anotó). */
@@ -191,5 +206,5 @@ export const caja = {
   arqueo: (desde: string, hasta: string) => api<Arqueo>('GET', `/caja/arqueo?desde=${desde}&hasta=${hasta}`),
   guardarArqueo: (datos: { desde: string; hasta: string; cuentas: CuentaContada[]; fondoContado?: number; nota?: string }) => api<Arqueo>('POST', '/caja/arqueos', datos),
   rendiciones: () => api<EstadoRendiciones>('GET', '/rendiciones'),
-  rendir: (datos: { monto: number; nota?: string }) => api<EstadoRendiciones>('POST', '/rendiciones', datos),
+  rendir: (datos: { monto: number; comisionCobrada?: number; nota?: string }) => api<EstadoRendiciones>('POST', '/rendiciones', datos),
 };

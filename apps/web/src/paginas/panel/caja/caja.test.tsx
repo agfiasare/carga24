@@ -193,8 +193,8 @@ describe('Caja', () => {
 describe('Rendiciones', () => {
   const estado: EstadoRendiciones = {
     // Martes 08/12 00:00 (se rinde hasta el lunes 07/12 23:59); la próxima, viernes 11/12 00:00.
-    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, diasCorte: [2, 5], retencion: 44_937_561, netoFacturar: 1_797_062_439, comisionPlataforma: 53_911_873, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
-    historial: [{ id: 'r1', desde: ahora, hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, retencion: 0, comisionPlataforma: 4_500_000, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
+    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, diasCorte: [2, 5], retencion: 0, netoFacturar: 1_842_000_000, comisionPlataforma: 16_225_000, impuestosComision: [{ nombre: 'PyP', monto: 373_175 }, { nombre: 'Ingresos Brutos', monto: 1_054_625 }, { nombre: 'Provincia', monto: 243_375 }], totalImpuestosComision: 1_671_175, comisionNeta: 14_553_825, comisionACobrar: 14_553_825, diferenciaComision: 0, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
+    historial: [{ id: 'r1', desde: ahora, hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, retencion: 0, comisionPlataforma: 4_500_000, impuestosComision: 463_500, comisionCobrada: 4_036_500, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
   };
 
   it('propone lo que corresponde y muestra cuánto pasa a la siguiente', async () => {
@@ -212,16 +212,22 @@ describe('Rendiciones', () => {
     expect(within(historial).getByText('jueves 03/12 23:59')).toBeInTheDocument();
     expect(screen.getByText(/sale de la caja/)).toBeInTheDocument();
     expect(within(pendiente).getByText(/El martes se rinde hasta el lunes 23:59 y el viernes, hasta el jueves 23:59\./)).toBeInTheDocument();
-    const factura = within(pendiente).getByLabelText('Facturación con la plataforma');
-    expect(within(factura).getByText('Neto a facturar').nextSibling).toHaveTextContent('$ 17.970.624,39');
-    expect(within(factura).getByText('Comisión para la agencia').nextSibling).toHaveTextContent('$ 539.118,73');
+    // Comisión: 2,5 % de neto − extracciones ($ 6.490.000), menos sus impuestos.
+    const comision = within(pendiente).getByLabelText('Comisión de la plataforma');
+    expect(within(comision).getByText('Sobre neto − extracciones').nextSibling).toHaveTextContent('$ 6.490.000');
+    expect(within(comision).getByText('Comisión').nextSibling).toHaveTextContent('$ 162.250');
+    expect(within(comision).getByText('Ingresos Brutos').nextSibling).toHaveTextContent('−$ 10.546,25');
+    expect(within(comision).getByText('Ganancia de la agencia').nextSibling).toHaveTextContent('$ 145.538,25');
+    expect(within(comision).queryByText('Retiene la plataforma')).not.toBeInTheDocument();
+    expect(within(historial).getByText('$ 40.365')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Monto rendido'), '6.400.000');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar rendición' }));
     const modal = screen.getByRole('dialog', { name: 'Registrar rendición' });
     expect(within(modal).getByText('Pasa a la siguiente').nextSibling).toHaveTextContent('+$ 90.000');
+    expect(within(modal).getByText('Comisión (entra a la caja)').nextSibling).toHaveTextContent('$ 145.538,25');
     await userEvent.click(within(modal).getByRole('button', { name: 'Registrar' }));
-    expect(api.enviado('POST /rendiciones')).toEqual([{ monto: 640_000_000 }]);
+    expect(api.enviado('POST /rendiciones')).toEqual([{ monto: 640_000_000, comisionCobrada: 14_553_825 }]);
     expect(await screen.findByText('Rendición registrada.')).toBeInTheDocument();
   });
 
@@ -246,6 +252,16 @@ describe('Rendiciones', () => {
     const pendiente = await screen.findByRole('region', { name: 'A rendir hasta ahora' });
     expect(within(pendiente).getByText(/Rendición libre/)).toBeInTheDocument();
     expect(screen.getByLabelText('Monto rendido')).toBeInTheDocument();
+  });
+
+  it('si la comisión da negativa, avisa que queda como diferencia y no propone cobrar nada', async () => {
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /rendiciones': respuesta(200, { ...estado, pendiente: { ...estado.pendiente, comisionPlataforma: -500_000, impuestosComision: [], totalImpuestosComision: 0, comisionNeta: -500_000, comisionACobrar: 0, diferenciaComision: -500_000 } }),
+    });
+    montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
+    expect(await screen.findByText(/la comisión da -\$ 5\.000\. La plataforma no se la cobra a la agencia; queda como diferencia\./)).toBeInTheDocument();
+    expect(screen.getByLabelText('Comisión que pagó la plataforma')).toHaveAttribute('placeholder', expect.stringMatching(/^\$\s0$/));
   });
 
   it('una rendición de antes de los cortes fijos muestra su hora real', () => {
@@ -291,7 +307,7 @@ describe('Comprobante de turno', () => {
     // Facturación con la plataforma: el jugador recibe los $ 10.000; Palpitos retiene $ 243,90 y paga el 3 % del neto.
     expect(renglon('retiene la plataforma')).toHaveTextContent('$ 243,90');
     expect(renglon('neto a facturar')).toHaveTextContent('$ 9.756,10');
-    expect(renglon('comisión plataforma')).toHaveTextContent('$ 292,68');
+    expect(renglon('comisión plataforma (antes de impuestos)')).toHaveTextContent('$ 292,68');
     expect(renglon('PORCENTAJE:')).toHaveTextContent('$ 300');
     expect(renglon('SALDO CTE:')).toHaveTextContent('$ 10.300');
     expect(renglon('EXTRACCIONES (1):')).toHaveTextContent('$ 10.000');
@@ -325,7 +341,8 @@ describe('Arqueo', () => {
     liquidaciones: -20_000_000,
     rendiciones: 0,
     impuestos: 0,
-    cantidades: { cierres: 2, sinTurno: 0, ajustes: 1, liquidaciones: 1, rendiciones: 0, impuestos: 0 },
+    comisiones: 0,
+    cantidades: { cierres: 2, sinTurno: 0, ajustes: 1, liquidaciones: 1, rendiciones: 0, impuestos: 0, comisiones: 0 },
     esperado: 59_000_000,
     plataforma: { ticket: 110_556_200, extracciones: 89_400_000, rdoNeto: 21_156_200, ganancia: 3_316_686, ticketInformado: null, extraccionesInformadas: null },
     diferenciaTurnos: null,

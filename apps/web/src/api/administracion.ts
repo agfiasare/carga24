@@ -27,11 +27,20 @@ export interface Plataforma {
   id: string;
   nombre: string;
   activa: boolean;
-  /** Cómo factura: lo que retiene (incluido en lo cargado o calculado sobre lo cargado) y la comisión que le paga a la agencia sobre el neto. */
+  /**
+   * Cómo factura: lo que retiene (incluido en lo cargado o calculado sobre lo cargado), la comisión que le paga
+   * a la agencia sobre lo rendido (neto − extracciones) y los impuestos que le descuenta a esa comisión.
+   */
   retencionPb: number;
   retencionIncluida: boolean;
   comisionPb: number;
+  impuestosComision: ImpuestoComision[];
   _count: { pedidos: number };
+}
+
+export interface ImpuestoComision {
+  nombre: string;
+  pb: number;
 }
 
 export interface Resumen {
@@ -41,14 +50,22 @@ export interface Resumen {
     pedidos: number;
     cargas: { cantidad: number; acreditado: number; transferido: number };
     retiros: { cantidad: number; pagado: number };
+    /** Lo que se les cobra a los jugadores: descuento de las cargas + comisión de retiros. */
     ganancia: number;
-    /** Lo que las plataformas le pagan a la agencia por lo cargado (aparte de la ganancia con los jugadores). */
+    /** Descuento de las cargas: cubre los impuestos sobre lo transferido (no es ganancia). */
+    descuentoCargas: number;
+    comisionRetiros: number;
+    /** Comisión de las plataformas sobre neto − extracciones, sus impuestos y lo que queda. */
     comisionPlataformas: number;
+    impuestosComision: number;
+    comisionPlataformasNeta: number;
+    /** Comisión neta de las plataformas + comisión de retiros. */
+    gananciaAgencia: number;
     rechazados: number;
     enCurso: number;
   };
   /** Facturación con cada plataforma: lo cargado, lo que retiene, el neto y la comisión para la agencia. */
-  porPlataforma: { id: string; nombre: string; cargado: number; retencion: number; neto: number; comision: number }[];
+  porPlataforma: { id: string; nombre: string; cargado: number; extracciones: number; retencion: number; neto: number; comision: number; impuestos: number; comisionNeta: number }[];
   /** En cada desglose, `pedidos` y los montos cuentan solo los cerrados con éxito; `rechazados` va aparte. */
   porCanal: { canal: 'web' | 'manual'; cargas: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }[];
   porOperador: { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number; rechazados: number }[];
@@ -106,7 +123,7 @@ export const administracion = {
   guardarConfiguracion: (cambios: Partial<Omit<Configuracion, 'actualizadoEn'>>) => api<Configuracion>('PUT', '/configuracion', cambios),
   plataformas: () => api<Plataforma[]>('GET', '/plataformas'),
   crearPlataforma: (nombre: string) => api<Plataforma>('POST', '/plataformas', { nombre }),
-  editarPlataforma: (id: string, datos: Partial<Pick<Plataforma, 'nombre' | 'activa' | 'retencionPb' | 'retencionIncluida' | 'comisionPb'>>) => api<Plataforma>('PATCH', `/plataformas/${encodeURIComponent(id)}`, datos),
+  editarPlataforma: (id: string, datos: Partial<Pick<Plataforma, 'nombre' | 'activa' | 'retencionPb' | 'retencionIncluida' | 'comisionPb' | 'impuestosComision'>>) => api<Plataforma>('PATCH', `/plataformas/${encodeURIComponent(id)}`, datos),
   resumen: (desde: string, hasta: string) => api<Resumen>('GET', `/reportes/resumen?${consulta({ desde, hasta })}`),
   pedidos: (filtros: FiltrosPedidos) => api<{ total: number; pagina: number; porPagina: number; pedidos: FilaReporte[] }>('GET', `/reportes/pedidos?${consulta(filtros)}`),
   urlExcel: (filtros: FiltrosPedidos) => `/api/v1/reportes/pedidos.xlsx?${consulta({ ...filtros, pagina: undefined })}`,
