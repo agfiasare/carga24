@@ -424,8 +424,7 @@ export class CajaService {
    * hasta el último corte (por defecto martes 00:00 = hasta el lunes 23:59 y viernes 00:00 = hasta el jueves 23:59;
    * se configura, y sin días de corte es hasta este momento), más lo que quedó pendiente.
    * `disponible` es false si ese corte ya está rendido. Aparte, la facturación del período: lo que retiene
-   * la plataforma y la comisión que le paga a la agencia al rendir: (neto − extracciones) × %, menos los impuestos
-   * que le descuenta. Si da negativa, la plataforma no le cobra a la agencia: queda como diferencia.
+   * la plataforma y la comisión que le paga a la agencia al rendir: neto × %, menos los impuestos que le descuenta.
    */
   private async pendiente(tx: Pick<Tx, 'rendicion' | 'pedido' | 'configuracion' | 'plataforma'>, ahora = new Date()) {
     const fila = await tx.configuracion.findUnique({ where: { clave: 'rendicion.dias_corte' } });
@@ -453,7 +452,7 @@ export class CajaService {
       arrastre,
       correspondia: b.cargasNetas - b.retirosFichas + arrastre,
       diasCorte: dias,
-      // Facturación con la plataforma: neto = cargas − lo que retiene; la comisión es sobre neto − extracciones.
+      // Facturación con la plataforma: neto = cargas − lo que retiene; la comisión es sobre el neto.
       retencion: b.impuesto,
       netoFacturar: b.cargasNetas - b.impuesto,
       comisionPlataforma: c.bruta,
@@ -461,10 +460,8 @@ export class CajaService {
       totalImpuestosComision: c.totalImpuestos,
       /** Ganancia de la agencia con la plataforma en el período. */
       comisionNeta: c.neta,
-      /** Lo que la plataforma paga al rendir (nada si la comisión dio negativa). */
+      /** Lo que la plataforma paga al rendir. */
       comisionACobrar: Math.max(c.neta, 0),
-      /** Comisión negativa: la plataforma no se la cobra a la agencia (a confirmar si se compensa después). */
-      diferenciaComision: Math.min(c.neta, 0),
     };
   }
 

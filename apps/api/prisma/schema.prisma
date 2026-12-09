@@ -226,8 +226,8 @@ model Plataforma {
   nombre  String   @unique
   activa  Boolean  @default(true)
   /// Cómo factura lo cargado (cada plataforma puede hacerlo distinto): lo que retiene (Palpitos: nada; los impuestos
-  /// sobre lo transferido los paga la agencia) y la comisión que le paga a la agencia sobre lo rendido
-  /// (neto − extracciones; Palpitos: 2,5 %), menos los impuestos que le descuenta a esa comisión.
+  /// sobre lo transferido los paga la agencia) y la comisión que le paga a la agencia sobre el neto cargado
+  /// (Palpitos: 2,5 %), menos los impuestos que le descuenta a esa comisión.
   retencionPb       Int     @default(0) @map("retencion_pb")
   /// true: neto = cargado ÷ (1 + %); false: neto = cargado − cargado × %.
   retencionIncluida Boolean @default(true) @map("retencion_incluida")

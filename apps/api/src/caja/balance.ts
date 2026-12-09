@@ -19,7 +19,7 @@ export interface Balance {
   retirosFichas: number;
   /** Lo que retiene la plataforma al facturar (no le saca fichas al jugador). */
   impuesto: number;
-  /** Comisión de la plataforma para la agencia, antes de impuestos: (neto − extracciones) × %. Puede ser negativa. */
+  /** Comisión de la plataforma para la agencia, antes de impuestos: neto × %. */
   comisionPlataforma: number;
   /** ingresos − premios. */
   resultado: number;
@@ -59,7 +59,7 @@ export function impuestosDe(valor: unknown): ImpuestoComision[] {
 }
 
 export interface ComisionPeriodo {
-  /** (neto − extracciones) × % de cada plataforma, antes de impuestos. Puede ser negativa. */
+  /** Neto × % de cada plataforma, antes de impuestos. */
   bruta: number;
   /** Impuestos sobre la comisión, sumados por nombre entre plataformas. */
   impuestos: { nombre: string; monto: number }[];

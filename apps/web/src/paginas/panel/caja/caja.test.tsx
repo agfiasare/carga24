@@ -193,7 +193,7 @@ describe('Caja', () => {
 describe('Rendiciones', () => {
   const estado: EstadoRendiciones = {
     // Martes 08/12 00:00 (se rinde hasta el lunes 07/12 23:59); la próxima, viernes 11/12 00:00.
-    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, diasCorte: [2, 5], retencion: 0, netoFacturar: 1_842_000_000, comisionPlataforma: 16_225_000, impuestosComision: [{ nombre: 'PyP', monto: 373_175 }, { nombre: 'Ingresos Brutos', monto: 1_054_625 }, { nombre: 'Provincia', monto: 243_375 }], totalImpuestosComision: 1_671_175, comisionNeta: 14_553_825, comisionACobrar: 14_553_825, diferenciaComision: 0, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
+    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, diasCorte: [2, 5], retencion: 0, netoFacturar: 1_842_000_000, comisionPlataforma: 46_050_000, impuestosComision: [{ nombre: 'PyP', monto: 1_059_150 }, { nombre: 'Ingresos Brutos', monto: 2_993_250 }, { nombre: 'Provincia', monto: 690_750 }], totalImpuestosComision: 4_743_150, comisionNeta: 41_306_850, comisionACobrar: 41_306_850, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
     historial: [{ id: 'r1', desde: ahora, hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, retencion: 0, comisionPlataforma: 4_500_000, impuestosComision: 463_500, comisionCobrada: 4_036_500, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
   };
 
@@ -212,12 +212,12 @@ describe('Rendiciones', () => {
     expect(within(historial).getByText('jueves 03/12 23:59')).toBeInTheDocument();
     expect(screen.getByText(/sale de la caja/)).toBeInTheDocument();
     expect(within(pendiente).getByText(/El martes se rinde hasta el lunes 23:59 y el viernes, hasta el jueves 23:59\./)).toBeInTheDocument();
-    // Comisión: 2,5 % de neto − extracciones ($ 6.490.000), menos sus impuestos.
+    // Comisión: 2,5 % del neto ($ 18.420.000), menos sus impuestos.
     const comision = within(pendiente).getByLabelText('Comisión de la plataforma');
-    expect(within(comision).getByText('Sobre neto − extracciones').nextSibling).toHaveTextContent('$ 6.490.000');
-    expect(within(comision).getByText('Comisión').nextSibling).toHaveTextContent('$ 162.250');
-    expect(within(comision).getByText('Ingresos Brutos').nextSibling).toHaveTextContent('−$ 10.546,25');
-    expect(within(comision).getByText('Ganancia de la agencia').nextSibling).toHaveTextContent('$ 145.538,25');
+    expect(within(comision).getByText('Sobre el neto cargado').nextSibling).toHaveTextContent('$ 18.420.000');
+    expect(within(comision).getByText('Comisión').nextSibling).toHaveTextContent('$ 460.500');
+    expect(within(comision).getByText('Ingresos Brutos').nextSibling).toHaveTextContent('−$ 29.932,50');
+    expect(within(comision).getByText('Ganancia de la agencia').nextSibling).toHaveTextContent('$ 413.068,50');
     expect(within(comision).queryByText('Retiene la plataforma')).not.toBeInTheDocument();
     expect(within(historial).getByText('$ 40.365')).toBeInTheDocument();
 
@@ -225,9 +225,9 @@ describe('Rendiciones', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Registrar rendición' }));
     const modal = screen.getByRole('dialog', { name: 'Registrar rendición' });
     expect(within(modal).getByText('Pasa a la siguiente').nextSibling).toHaveTextContent('+$ 90.000');
-    expect(within(modal).getByText('Comisión (entra a la caja)').nextSibling).toHaveTextContent('$ 145.538,25');
+    expect(within(modal).getByText('Comisión (entra a la caja)').nextSibling).toHaveTextContent('$ 413.068,50');
     await userEvent.click(within(modal).getByRole('button', { name: 'Registrar' }));
-    expect(api.enviado('POST /rendiciones')).toEqual([{ monto: 640_000_000, comisionCobrada: 14_553_825 }]);
+    expect(api.enviado('POST /rendiciones')).toEqual([{ monto: 640_000_000, comisionCobrada: 41_306_850 }]);
     expect(await screen.findByText('Rendición registrada.')).toBeInTheDocument();
   });
 
@@ -252,16 +252,6 @@ describe('Rendiciones', () => {
     const pendiente = await screen.findByRole('region', { name: 'A rendir hasta ahora' });
     expect(within(pendiente).getByText(/Rendición libre/)).toBeInTheDocument();
     expect(screen.getByLabelText('Monto rendido')).toBeInTheDocument();
-  });
-
-  it('si la comisión da negativa, avisa que queda como diferencia y no propone cobrar nada', async () => {
-    apiFalsa({
-      'GET /auth/staff/yo': respuesta(200, yo()),
-      'GET /rendiciones': respuesta(200, { ...estado, pendiente: { ...estado.pendiente, comisionPlataforma: -500_000, impuestosComision: [], totalImpuestosComision: 0, comisionNeta: -500_000, comisionACobrar: 0, diferenciaComision: -500_000 } }),
-    });
-    montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
-    expect(await screen.findByText(/la comisión da -\$ 5\.000\. La plataforma no se la cobra a la agencia; queda como diferencia\./)).toBeInTheDocument();
-    expect(screen.getByLabelText('Comisión que pagó la plataforma')).toHaveAttribute('placeholder', expect.stringMatching(/^\$\s0$/));
   });
 
   it('una rendición de antes de los cortes fijos muestra su hora real', () => {

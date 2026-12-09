@@ -397,17 +397,17 @@ function Plataformas() {
 const textoFacturacion = (p: Plataforma) => {
   const partes = [
     ...(p.retencionPb > 0 ? [`retiene ${porcentaje(p.retencionPb)} % ${p.retencionIncluida ? '(incluido)' : '(sobre lo cargado)'}`] : []),
-    ...(p.comisionPb > 0 ? [`paga ${porcentaje(p.comisionPb)} % de lo rendido`] : []),
+    ...(p.comisionPb > 0 ? [`paga ${porcentaje(p.comisionPb)} % del neto`] : []),
     ...(p.impuestosComision.length ? [`impuestos ${p.impuestosComision.map((i) => `${i.nombre} ${porcentaje(i.pb)} %`).join(', ')}`] : []),
   ];
   return partes.length ? partes.join(' · ') : 'sin retención ni comisión';
 };
 
-/** Ejemplo del modal: transfieren $ 100.000 con 3 % de descuento (neto $ 97.000) y se pagan $ 40.000 de premios. */
-const EJEMPLO = { neto: 9_700_000, extracciones: 4_000_000 };
+/** Ejemplo del modal: transfieren $ 100.000 con 3 % de descuento (neto $ 97.000). */
+const EJEMPLO_NETO = 9_700_000;
 
 /**
- * Cómo factura la plataforma: retención, comisión para la agencia sobre lo rendido (neto − extracciones) y los
+ * Cómo factura la plataforma: retención, comisión para la agencia sobre el neto cargado y los
  * impuestos que le descuenta a esa comisión. Los pedidos ya hechos guardan la suya.
  */
 function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Plataforma; alCerrar: () => void; alGuardar: () => void }) {
@@ -423,7 +423,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
   const valido = retencionPb !== null && comisionPb !== null && impuestosValidos;
   const ejemplo =
     comisionPb !== null && impuestosValidos
-      ? liquidarComision(aplicarPorcentaje(EJEMPLO.neto - EJEMPLO.extracciones, comisionPb), impuestosPb.map((i) => ({ nombre: i.nombre, pb: i.pb! })))
+      ? liquidarComision(aplicarPorcentaje(EJEMPLO_NETO, comisionPb), impuestosPb.map((i) => ({ nombre: i.nombre, pb: i.pb! })))
       : null;
   const cambiarImpuesto = (i: number, cambio: Partial<{ nombre: string; porcentaje: string }>) => setImpuestos((lista) => lista.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
 
@@ -444,8 +444,8 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
     >
       <p className={clases.explicacion}>Los pedidos ya hechos no cambian.</p>
       <CampoFormulario
-        etiqueta="Comisión que le paga a la agencia (% de lo rendido)"
-        ayuda="Sobre neto − extracciones del período. Palpitos: 2,5."
+        etiqueta="Comisión que le paga a la agencia (% del neto)"
+        ayuda="Sobre el neto cargado (las extracciones no la cambian). Palpitos: 2,5."
         inputMode="decimal"
         value={comision}
         onChange={(e) => setComision(e.target.value)}
@@ -472,7 +472,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
       </fieldset>
       {ejemplo ? (
         <p className={clases.explicacion}>
-          Ejemplo: neto {formatearPesos(EJEMPLO.neto)} − extracciones {formatearPesos(EJEMPLO.extracciones)} = {formatearPesos(EJEMPLO.neto - EJEMPLO.extracciones)} rendidos → comisión{' '}
+          Ejemplo: neto {formatearPesos(EJEMPLO_NETO)} → comisión{' '}
           {formatearPesos(ejemplo.bruta)}
           {ejemplo.totalImpuestos ? `, impuestos ${formatearPesos(ejemplo.totalImpuestos)}` : ''}, <strong>ganancia de la agencia {formatearPesos(ejemplo.neta)}</strong>.
         </p>

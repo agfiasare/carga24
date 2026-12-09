@@ -66,7 +66,7 @@ export class ReportesService {
       descuentoCargas: 0,
       /** Comisión de retiro (los que no cargaron con nosotros): ganancia de la agencia. */
       comisionRetiros: 0,
-      /** Comisión de las plataformas sobre lo rendido (neto − extracciones), antes de impuestos. */
+      /** Comisión de las plataformas sobre el neto cargado, antes de impuestos. */
       comisionPlataformas: 0,
       impuestosComision: 0,
       comisionPlataformasNeta: 0,

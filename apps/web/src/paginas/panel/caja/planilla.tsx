@@ -55,7 +55,7 @@ export function PlanillaTurno({ turno }: { turno: ResumenTurno }) {
       ) : null}
       {c.comisionPlataforma !== 0 ? (
         <>
-          <dt className={clases.desglose}>· comisión de la plataforma (neto − extracciones, antes de impuestos; se cobra al rendir)</dt>
+          <dt className={clases.desglose}>· comisión de la plataforma (sobre el neto, antes de impuestos; se cobra al rendir)</dt>
           <dd className={clases.desglose}>{formatearPesos(c.comisionPlataforma)}</dd>
         </>
       ) : null}

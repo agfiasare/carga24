@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarPorcentaje, calcularCarga, calcularPlataforma, comisionOperador, comisionPorExtraccion, formatearPesos, liquidarComision, pesosACentavos } from './dinero.js';
+import { aplicarPorcentaje, calcularCarga, calcularPlataforma, comisionOperador, formatearPesos, liquidarComision, pesosACentavos } from './dinero.js';
 
 describe('calcularCarga', () => {
   it('recargo: carga $10.000, paga $10.500 con 5 %', () => {
@@ -70,24 +70,21 @@ describe('comisión de la plataforma (reunión con el cliente, 09/12)', () => {
     { nombre: 'Provincia', pb: 150 },
   ];
 
-  it('2,5 % de (neto − extracciones): transfieren $ 100.000 (neto $ 97.000), premios $ 40.000 → $ 1.425', () => {
+  it('2,5 % del neto: transfieren $ 100.000 (neto $ 97.000) → $ 2.425, sin importar las extracciones', () => {
     const neto = calcularCarga(10_000_000, 300, 'descuento').ticket;
     expect(neto).toBe(9_700_000);
-    const bruta = calcularPlataforma(neto, palpitos).comision + comisionPorExtraccion(4_000_000, palpitos);
-    expect(bruta).toBe(142_500);
+    expect(calcularPlataforma(neto, palpitos).comision).toBe(242_500);
   });
 
   it('impuestos sobre la comisión: queda la ganancia de la agencia', () => {
-    const l = liquidarComision(142_500, impuestos);
-    expect(l.impuestos.map((i) => i.monto)).toEqual([3_278, 9_263, 2_138]);
-    expect(l.totalImpuestos).toBe(14_679);
-    expect(l.neta).toBe(127_821);
+    const l = liquidarComision(242_500, impuestos);
+    expect(l.impuestos.map((i) => i.monto)).toEqual([5_578, 15_763, 3_638]);
+    expect(l.totalImpuestos).toBe(24_979);
+    expect(l.neta).toBe(217_521);
   });
 
-  it('si salió más de lo que entró, la comisión es negativa y sin impuestos', () => {
-    const l = liquidarComision(-50_000, impuestos);
-    expect(l.totalImpuestos).toBe(0);
-    expect(l.neta).toBe(-50_000);
+  it('sin comisión no hay impuestos', () => {
+    expect(liquidarComision(0, impuestos)).toMatchObject({ totalImpuestos: 0, neta: 0 });
   });
 
   it('sin impuestos configurados, la neta es la bruta', () => {

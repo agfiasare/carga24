@@ -343,7 +343,7 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
   );
 
   // 11. Rendición a la plataforma hasta el último corte, por menos de lo que correspondía: la diferencia pasa a la siguiente.
-  // La plataforma paga su comisión (neto − extracciones × %, menos impuestos) y entra a la caja.
+  // La plataforma paga su comisión (neto × %, menos impuestos) y entra a la caja.
   const { pendiente } = await caja.rendiciones();
   if (pendiente.disponible && pendiente.correspondia > 0) {
     // Se paga desde el banco: la demo rinde a lo sumo lo que hay en la caja (si hay datos reales, el resto pasa a la siguiente).

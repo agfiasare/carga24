@@ -88,7 +88,7 @@ export function Reportes() {
             <Indicador
               titulo="Comisión de plataformas"
               valor={formatearPesos(r.totales.comisionPlataformas)}
-              detalle={`sobre neto − extracciones; impuestos ${formatearPesos(r.totales.impuestosComision)}`}
+              detalle={`sobre el neto cargado; impuestos ${formatearPesos(r.totales.impuestosComision)}`}
             />
             <Indicador titulo="Descuento a jugadores" valor={formatearPesos(r.totales.descuentoCargas)} detalle="cubre los impuestos sobre lo transferido" />
             <Indicador titulo="Cargas (ticket)" valor={formatearPesos(r.totales.cargas.acreditado)} detalle={`${r.totales.cargas.cantidad} · transferido ${formatearPesos(r.totales.cargas.transferido)}`} />

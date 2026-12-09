@@ -317,7 +317,7 @@ describe('Turnos, caja y rendiciones', () => {
       { nombre: 'Ingresos Brutos', pb: 650 },
       { nombre: 'Provincia', pb: 150 },
     ];
-    it('es un % de neto − extracciones, menos sus impuestos, y entra a la caja al rendir; si da negativa queda como diferencia', async () => {
+    it('es un % del neto (las extracciones no la cambian), menos sus impuestos, y entra a la caja al rendir', async () => {
       await admin.patch(`${API}/plataformas/${plataformaId}`).send({ impuestosComision: [{ nombre: 'X', pb: 6_000 }] }).expect(400);
       await admin.patch(`${API}/plataformas/${plataformaId}`).send({ comisionPb: 250, impuestosComision }).expect(200);
       await admin.put(`${API}/configuracion`).send({ rendicion: { diasCorte: [] } }).expect(200);
@@ -326,28 +326,27 @@ describe('Turnos, caja y rendiciones', () => {
         const previa = (await admin.get(`${API}/rendiciones`).expect(200)).body.pendiente;
         await admin.post(`${API}/rendiciones`).send({ monto: previa.correspondia }).expect(201);
 
-        // Ticket $ 100.000 suma $ 2.500; extracción de $ 40.000 resta $ 1.000 → $ 1.500 antes de impuestos.
+        // Ticket $ 100.000 → comisión $ 2.500; la extracción de $ 40.000 no la toca.
         await completar(admin, 'carga', 10_000_000);
         await completar(admin, 'retiro', 4_000_000);
         const { pendiente } = (await admin.get(`${API}/rendiciones`).expect(200)).body;
-        expect(pendiente).toMatchObject({ cargasNetas: 10_000_000, premios: 4_000_000, correspondia: 6_000_000, comisionPlataforma: 150_000, totalImpuestosComision: 15_450, comisionNeta: 134_550, comisionACobrar: 134_550, diferenciaComision: 0 });
+        expect(pendiente).toMatchObject({ cargasNetas: 10_000_000, premios: 4_000_000, correspondia: 6_000_000, comisionPlataforma: 250_000, totalImpuestosComision: 25_750, comisionNeta: 224_250, comisionACobrar: 224_250 });
         expect(pendiente.impuestosComision).toEqual([
-          { nombre: 'PyP', monto: 3_450 },
-          { nombre: 'Ingresos Brutos', monto: 9_750 },
-          { nombre: 'Provincia', monto: 2_250 },
+          { nombre: 'PyP', monto: 5_750 },
+          { nombre: 'Ingresos Brutos', monto: 16_250 },
+          { nombre: 'Provincia', monto: 3_750 },
         ]);
 
         const cajaAntes = (await admin.get(`${API}/caja`).expect(200)).body.saldo;
         const rendida = (await admin.post(`${API}/rendiciones`).send({ monto: 6_000_000 }).expect(201)).body;
-        expect(rendida.historial[0]).toMatchObject({ comisionPlataforma: 150_000, impuestosComision: 15_450, comisionCobrada: 134_550, rendido: 6_000_000 });
+        expect(rendida.historial[0]).toMatchObject({ comisionPlataforma: 250_000, impuestosComision: 25_750, comisionCobrada: 224_250, rendido: 6_000_000 });
         // Sale la rendición y entra la comisión.
-        expect((await admin.get(`${API}/caja`).expect(200)).body.saldo).toBe(cajaAntes - 6_000_000 + 134_550);
-        expect(await prisma.movimientoCaja.count({ where: { tipo: 'comision_plataforma', monto: 134_550 } })).toBe(1);
+        expect((await admin.get(`${API}/caja`).expect(200)).body.saldo).toBe(cajaAntes - 6_000_000 + 224_250);
+        expect(await prisma.movimientoCaja.count({ where: { tipo: 'comision_plataforma', monto: 224_250 } })).toBe(1);
 
-        // Solo extracciones: la comisión da negativa, la plataforma no paga y no entra nada a la caja.
+        // Solo extracciones: no hay comisión y no entra nada a la caja.
         await completar(admin, 'retiro', 2_000_000);
-        const negativa = (await admin.get(`${API}/rendiciones`).expect(200)).body.pendiente;
-        expect(negativa).toMatchObject({ comisionPlataforma: -50_000, totalImpuestosComision: 0, comisionNeta: -50_000, comisionACobrar: 0, diferenciaComision: -50_000 });
+        expect((await admin.get(`${API}/rendiciones`).expect(200)).body.pendiente).toMatchObject({ comisionPlataforma: 0, comisionACobrar: 0 });
         const movimientos = await prisma.movimientoCaja.count({ where: { tipo: 'comision_plataforma' } });
         await admin.post(`${API}/rendiciones`).send({ monto: -2_000_000 }).expect(201);
         expect(await prisma.movimientoCaja.count({ where: { tipo: 'comision_plataforma' } })).toBe(movimientos);

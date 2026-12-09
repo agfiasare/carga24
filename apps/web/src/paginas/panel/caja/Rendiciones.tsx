@@ -44,7 +44,7 @@ function textoCortes(dias: number[]): string {
  * Lo que se le rinde a la plataforma: cargas netas − premios, con lo que quedó de la vez anterior.
  * Se rinde en los días de corte configurados (por defecto martes: hasta el lunes 23:59; viernes: hasta el jueves 23:59),
  * o libre, y sale de la caja porque se le transfiere desde el banco. Al rendir, la plataforma le paga a la agencia
- * su comisión: (neto − extracciones) × %, menos los impuestos que le descuenta. Esa comisión entra a la caja.
+ * su comisión: neto × %, menos los impuestos que le descuenta. Esa comisión entra a la caja.
  */
 export function Rendiciones() {
   const { tiene } = usePermisos();
@@ -118,8 +118,8 @@ export function Rendiciones() {
                     <dd className={clases.negativo}>{formatearConSigno(-p.retencion)}</dd>
                   </>
                 ) : null}
-                <dt>Sobre neto − extracciones</dt>
-                <dd>{formatearPesos(p.netoFacturar - p.premios)}</dd>
+                <dt>Sobre el neto cargado</dt>
+                <dd>{formatearPesos(p.netoFacturar)}</dd>
                 <dt>Comisión</dt>
                 <dd>{formatearPesos(p.comisionPlataforma)}</dd>
                 {p.impuestosComision.map((i) => (
@@ -131,11 +131,6 @@ export function Rendiciones() {
                 <dt className={clases.total}>Ganancia de la agencia</dt>
                 <dd className={`${clases.total} ${p.comisionNeta > 0 ? clases.positivo : p.comisionNeta < 0 ? clases.negativo : ''}`}>{formatearPesos(p.comisionNeta)}</dd>
               </dl>
-              {p.diferenciaComision < 0 ? (
-                <Aviso tipo="info">
-                  Salió más de lo que entró: la comisión da {formatearPesos(p.diferenciaComision)}. La plataforma no se la cobra a la agencia; queda como diferencia.
-                </Aviso>
-              ) : null}
               <p className={panel.explicacion}>La plataforma la paga al rendir y entra a la caja. El porcentaje y los impuestos se configuran en Configuración → Plataformas → Facturación.</p>
             </section>
 
@@ -201,7 +196,7 @@ export function Rendiciones() {
                           </td>
                           <td className={reportes.numero}>{diferencia === 0 ? '—' : `${formatearConSigno(diferencia)} a la siguiente`}</td>
                           <td className={reportes.numero}>
-                            {r.comisionCobrada ? formatearPesos(r.comisionCobrada) : r.comisionPlataforma < 0 ? `${formatearPesos(r.comisionPlataforma)} (diferencia)` : '—'}
+                            {r.comisionCobrada ? formatearPesos(r.comisionCobrada) : '—'}
                           </td>
                           <td>{r.nota ?? '—'}</td>
                           <td>{r.creadoPor ?? '—'}</td>

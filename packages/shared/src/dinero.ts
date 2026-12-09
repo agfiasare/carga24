@@ -58,10 +58,7 @@ export interface ReglaPlataforma {
   retencionPb: PuntosBasicos;
   /** true: la retención está incluida en lo cargado (neto = cargado ÷ (1 + %), como Palpitos); false: se calcula sobre lo cargado (neto = cargado − cargado × %). */
   retencionIncluida: boolean;
-  /**
-   * Comisión que la plataforma le paga a la agencia sobre lo que se le rinde: neto − extracciones.
-   * Cada carga suma neto × % y cada extracción resta fichas × %, así la suma de un período es su comisión.
-   */
+  /** Comisión que la plataforma le paga a la agencia sobre el neto cargado (Palpitos: 2,5 %). Las extracciones no la cambian. */
   comisionPb: PuntosBasicos;
   /** Impuestos que la plataforma le descuenta a esa comisión (en Palpitos: PyP 2,3 %, Ingresos Brutos 6,5 %, Provincia 1,5 %). */
   impuestosComision?: readonly ImpuestoComision[];
@@ -94,13 +91,8 @@ export function calcularPlataforma(cargado: Centavos, regla: ReglaPlataforma): C
   return { retencion: cargado - neto, neto, comision: aplicarPorcentaje(neto, regla.comisionPb) };
 }
 
-/** Lo que resta de la comisión de la plataforma una extracción: fichas × % (en negativo). */
-export function comisionPorExtraccion(fichas: Centavos, regla: Pick<ReglaPlataforma, 'comisionPb'>): Centavos {
-  return -aplicarPorcentaje(fichas, regla.comisionPb);
-}
-
 export interface LiquidacionComision {
-  /** Comisión antes de impuestos (negativa si salió más de lo que entró). */
+  /** Comisión antes de impuestos. */
   bruta: Centavos;
   impuestos: { nombre: string; pb: PuntosBasicos; monto: Centavos }[];
   totalImpuestos: Centavos;
@@ -109,9 +101,8 @@ export interface LiquidacionComision {
 }
 
 /**
- * Impuestos sobre la comisión de la plataforma, cada uno sobre la comisión bruta. Si la comisión es
- * negativa o cero no hay impuestos (la plataforma no le cobra a la agencia: queda como diferencia).
- * Ej. Palpitos: rendición $ 57.000 × 2,5 % = $ 1.425; PyP $ 32,78, IIBB $ 92,63, Provincia $ 21,38 → neta $ 1.278,21.
+ * Impuestos sobre la comisión de la plataforma, cada uno sobre la comisión bruta (si es cero o menos, no hay).
+ * Ej. Palpitos: neto $ 97.000 × 2,5 % = $ 2.425; PyP $ 55,78, IIBB $ 157,63, Provincia $ 36,38 → neta $ 2.175,21.
  */
 export function liquidarComision(bruta: Centavos, impuestos: readonly ImpuestoComision[] = []): LiquidacionComision {
   if (!Number.isInteger(bruta)) throw new RangeError(`La comisión debe ser un entero (recibido: ${bruta})`);

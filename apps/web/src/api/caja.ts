@@ -90,7 +90,7 @@ export interface Rendicion {
   arrastre: number;
   correspondia: number;
   retencion: number;
-  /** Comisión de la plataforma antes de impuestos (puede ser negativa), sus impuestos y lo que pagó. */
+  /** Comisión de la plataforma antes de impuestos, sus impuestos y lo que pagó. */
   comisionPlataforma: number;
   impuestosComision: number;
   comisionCobrada: number;
@@ -116,16 +116,14 @@ export interface EstadoRendiciones {
     /** Facturación del período con la plataforma: lo que retiene y el neto (cargas − retención). */
     retencion: number;
     netoFacturar: number;
-    /** Comisión de la plataforma: (neto − extracciones) × %, antes de impuestos (puede ser negativa). */
+    /** Comisión de la plataforma: neto × %, antes de impuestos. */
     comisionPlataforma: number;
     impuestosComision: { nombre: string; monto: number }[];
     totalImpuestosComision: number;
     /** Ganancia de la agencia con la plataforma en el período. */
     comisionNeta: number;
-    /** Lo que paga la plataforma al rendir (0 si la comisión dio negativa). */
+    /** Lo que paga la plataforma al rendir. */
     comisionACobrar: number;
-    /** Comisión negativa: la plataforma no se la cobra a la agencia. */
-    diferenciaComision: number;
     cargasNetas: number; premios: number; comision: number; cantidadPedidos: number; arrastre: number; correspondia: number };
   historial: Rendicion[];
 }

@@ -29,7 +29,7 @@ export interface Plataforma {
   activa: boolean;
   /**
    * Cómo factura: lo que retiene (incluido en lo cargado o calculado sobre lo cargado), la comisión que le paga
-   * a la agencia sobre lo rendido (neto − extracciones) y los impuestos que le descuenta a esa comisión.
+   * a la agencia sobre el neto cargado y los impuestos que le descuenta a esa comisión.
    */
   retencionPb: number;
   retencionIncluida: boolean;
@@ -55,7 +55,7 @@ export interface Resumen {
     /** Descuento de las cargas: cubre los impuestos sobre lo transferido (no es ganancia). */
     descuentoCargas: number;
     comisionRetiros: number;
-    /** Comisión de las plataformas sobre neto − extracciones, sus impuestos y lo que queda. */
+    /** Comisión de las plataformas sobre el neto, sus impuestos y lo que queda. */
     comisionPlataformas: number;
     impuestosComision: number;
     comisionPlataformasNeta: number;
