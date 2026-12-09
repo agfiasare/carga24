@@ -59,7 +59,7 @@ describe('Pedidos: alta manual, cola y cambios de estado', () => {
   it('da los parámetros para el formulario', async () => {
     const { body } = await staff.laura!.get(`${API}/pedidos/parametros`).expect(200);
     expect(body).toMatchObject({ comision: { modo: 'recargo', porcentajePb: 500 }, montos: { cargaMinima: 100_000 } });
-    expect(body.plataformas).toEqual([{ id: plataformaId, nombre: 'Plataforma principal' }]);
+    expect(body.plataformas).toEqual([{ id: plataformaId, nombre: 'Plataforma principal', retiro: { comisionPb: 0, diasSinCarga: 0 }, impuestosCarga: [], impuestosExtraccion: [] }]);
   });
 
   describe('alta manual', () => {

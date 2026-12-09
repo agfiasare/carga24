@@ -111,6 +111,16 @@ export function liquidarComision(bruta: Centavos, impuestos: readonly ImpuestoCo
   return { bruta, impuestos: detalle, totalImpuestos, neta: bruta - totalImpuestos };
 }
 
+/**
+ * Impuestos de una etapa sobre un importe: los del banco sobre lo transferido en una carga o una extracción,
+ * los de una liquidación. Cada impuesto se redondea por separado; sobre un importe ≤ 0 no hay impuestos.
+ * Ej.: carga de $ 100.000 transferidos con 2,5 % y 0,6 % → $ 2.500 + $ 600 = $ 3.100.
+ */
+export function calcularImpuestos(base: Centavos, impuestos: readonly ImpuestoComision[] = []): { impuestos: { nombre: string; pb: PuntosBasicos; monto: Centavos }[]; total: Centavos } {
+  const l = liquidarComision(base, impuestos);
+  return { impuestos: l.impuestos, total: l.totalImpuestos };
+}
+
 /** Comisión del operador = ganancia del pedido × porcentaje del operador. */
 export function comisionOperador(ganancia: Centavos, porcentaje: PuntosBasicos): Centavos {
   return aplicarPorcentaje(ganancia, porcentaje);

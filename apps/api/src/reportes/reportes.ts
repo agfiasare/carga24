@@ -48,7 +48,7 @@ export class ReportesService {
     const pedidos = await this.prisma.pedido.findMany({
       where: { creadoEn: rangoDeFechas(desde, hasta)! },
       select: {
-        id: true, tipo: true, estado: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true, creadoEn: true,
+        id: true, tipo: true, estado: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true, impuestosOperacion: true, creadoEn: true,
         plataforma: { select: { id: true, nombre: true, impuestosComision: true } },
         tomadoPor: PERSONA,
         jugador: { select: { id: true, nombreUsuario: true, telefono: true } },
@@ -62,15 +62,21 @@ export class ReportesService {
       retiros: { cantidad: 0, pagado: 0 },
       /** Lo que se les cobra a los jugadores: descuento de las cargas + comisión de retiros. */
       ganancia: 0,
-      /** Descuento de las cargas: cubre los impuestos sobre lo transferido (no es ganancia). */
+      /** Descuento de las cargas: cubre los impuestos del banco sobre lo transferido. */
       descuentoCargas: 0,
+      /** Impuestos del banco sobre lo transferido por los jugadores (se descuentan al recibir la transferencia). */
+      impuestosCargas: 0,
+      /** Descuento − impuestos de las cargas: negativo es lo que pone la agencia (Palpitos: 3 % − 3,1 % = −0,1 %). */
+      diferenciaCargas: 0,
+      /** Impuestos del banco sobre lo que se les transfirió por retiros. */
+      impuestosExtracciones: 0,
       /** Comisión de retiro (los que no cargaron con nosotros): ganancia de la agencia. */
       comisionRetiros: 0,
       /** Comisión de las plataformas sobre el neto cargado, antes de impuestos. */
       comisionPlataformas: 0,
       impuestosComision: 0,
       comisionPlataformasNeta: 0,
-      /** Ganancia de la agencia: comisión neta de las plataformas + comisión de retiros. */
+      /** Ganancia de la agencia: comisión neta de las plataformas + comisión de retiros + (descuento − impuestos de las cargas) − impuestos de las extracciones. */
       gananciaAgencia: 0,
       rechazados: 0,
       enCurso: 0,
@@ -117,10 +123,12 @@ export class ReportesService {
         totales.cargas.acreditado += p.monto;
         totales.cargas.transferido += p.montoPagado ?? p.monto;
         totales.descuentoCargas += p.ganancia;
+        totales.impuestosCargas += p.impuestosOperacion;
       } else {
         totales.retiros.cantidad++;
         totales.retiros.pagado += p.monto;
         totales.comisionRetiros += p.ganancia;
+        totales.impuestosExtracciones += p.impuestosOperacion;
       }
       totales.ganancia += p.ganancia;
       // Facturación con cada plataforma: lo cargado, las extracciones (fichas), lo que retiene y la comisión.
@@ -152,7 +160,8 @@ export class ReportesService {
       totales.impuestosComision += l.totalImpuestos;
       totales.comisionPlataformasNeta += l.neta;
     }
-    totales.gananciaAgencia = totales.comisionPlataformasNeta + totales.comisionRetiros;
+    totales.diferenciaCargas = totales.descuentoCargas - totales.impuestosCargas;
+    totales.gananciaAgencia = totales.comisionPlataformasNeta + totales.comisionRetiros + totales.diferenciaCargas - totales.impuestosExtracciones;
 
     return {
       desde,

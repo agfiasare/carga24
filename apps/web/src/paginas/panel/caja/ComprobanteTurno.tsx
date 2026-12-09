@@ -90,6 +90,15 @@ export function Ticket({ t }: { t: Datos }) {
         <Fila etiqueta={`EXTRACCIONES (${t.cantidadRetiros}):`} valor={formatearPesos(c.extracciones)} />
         <Fila etiqueta="DEV. EXTRACCIÓN:" valor={formatearConSigno(-c.devExtraccion)} />
         {c.comisionRetiros > 0 ? <Fila etiqueta="comisión de retiro" valor={formatearPesos(c.comisionRetiros)} sangria /> : null}
+        {c.impuestosBanco > 0 ? (
+          <>
+            <Fila etiqueta="IMPUESTOS BANCO:" valor={formatearConSigno(-c.impuestosBanco)} />
+            {c.impuestosCargas > 0 ? <Fila etiqueta="de las cargas" valor={formatearPesos(c.impuestosCargas)} sangria /> : null}
+            {c.impuestosCargas > 0 && c.poneLaAgencia > 0 ? <Fila etiqueta="cubre el porcentaje" valor={formatearPesos(c.impuestosCargas - c.poneLaAgencia)} sangria /> : null}
+            {c.impuestosCargas > 0 && c.poneLaAgencia > 0 ? <Fila etiqueta="pone la agencia" valor={formatearPesos(c.poneLaAgencia)} sangria /> : null}
+            {c.impuestosExtracciones > 0 ? <Fila etiqueta="de las extracciones" valor={formatearPesos(c.impuestosExtracciones)} sangria /> : null}
+          </>
+        ) : null}
         <Fila etiqueta="SALDO CIERRE:" valor={formatearPesos(c.saldoCierre)} fuerte />
         {t.saldoInformado !== null ? (
           <>
@@ -102,9 +111,10 @@ export function Ticket({ t }: { t: Datos }) {
       <section className={clases.bloque} aria-label="Resultado">
         <Fila etiqueta="GANANCIA:" valor={formatearPesos(c.ganancia)} />
         <Fila etiqueta="RDO NETO:" valor={formatearConSigno(c.rdoNeto)} fuerte />
-        <Fila etiqueta="SUMA A LA CAJA:" valor={formatearConSigno(t.resultado)} />
+        <Fila etiqueta="SUMA A LA CAJA:" valor={formatearConSigno(c.sumaALaCaja)} />
         <Fila etiqueta="en efectivo" valor={formatearConSigno(c.efectivoNeto)} sangria />
         <Fila etiqueta="por transferencia" valor={formatearConSigno(c.transferenciaNeto)} sangria />
+        {c.impuestosBanco > 0 ? <Fila etiqueta="impuestos del banco" valor={formatearConSigno(-c.impuestosBanco)} sangria /> : null}
         {t.nota ? <p className={clases.nota}>NOTA: {t.nota}</p> : null}
       </section>
 
@@ -159,7 +169,7 @@ function Movimientos({ t }: { t: Datos }) {
                 <th scope="col">Medio</th>
                 <th scope="col" className={reportes.numero}>Dinero</th>
                 <th scope="col" className={reportes.numero}>Fichas</th>
-                <th scope="col" className={reportes.numero}>Retiene plataforma</th>
+                <th scope="col" className={reportes.numero}>Impuestos banco</th>
                 <th scope="col" className={reportes.numero}>Ganancia</th>
                 {tiene('pedidos.ver') ? <ColumnaVer /> : null}
               </tr>
@@ -176,7 +186,7 @@ function Movimientos({ t }: { t: Datos }) {
                     <td>{p.medioPago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</td>
                     <td className={reportes.numero}>{formatearConSigno(transferido(p))}</td>
                     <td className={reportes.numero}>{formatearConSigno(fichas(p))}</td>
-                    <td className={reportes.numero}>{p.impuesto ? formatearPesos(p.impuesto) : '—'}</td>
+                    <td className={reportes.numero}>{p.impuestosOperacion ? formatearPesos(p.impuestosOperacion) : '—'}</td>
                     <td className={reportes.numero}>{p.ganancia ? formatearPesos(p.ganancia) : '—'}</td>
                     {tiene('pedidos.ver') ? (
                       <td>
@@ -197,7 +207,7 @@ function Movimientos({ t }: { t: Datos }) {
                   <strong>{formatearConSigno(total(fichas))}</strong>
                 </td>
                 <td className={reportes.numero}>
-                  <strong>{formatearPesos(total((p) => p.impuesto))}</strong>
+                  <strong>{formatearPesos(total((p) => p.impuestosOperacion))}</strong>
                 </td>
                 <td className={reportes.numero}>
                   <strong>{formatearPesos(total((p) => p.ganancia))}</strong>

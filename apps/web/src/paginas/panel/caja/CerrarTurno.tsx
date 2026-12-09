@@ -196,7 +196,8 @@ export function CerrarTurno() {
       {confirmando && turno ? (
         <ModalConfirmacion titulo="¿Cerrar el turno?" textoConfirmar="Cerrar turno" cargando={cierre.cargando} alCerrar={() => setConfirmando(false)} alConfirmar={() => void cerrar()}>
           <p>
-            Saldo cierre: {formatearPesos(turno.cajaAlCerrar ?? 0)} (el turno suma {formatearConSigno(turno.resultado)} a la caja).
+            Saldo cierre: {formatearPesos(turno.cajaAlCerrar ?? 0)} (el turno suma {formatearConSigno(turno.resultado - turno.impuestosCargas - turno.impuestosExtracciones)} a la caja
+            {turno.impuestosCargas + turno.impuestosExtracciones > 0 ? `, después de ${formatearPesos(turno.impuestosCargas + turno.impuestosExtracciones)} de impuestos del banco` : ''}).
             {diferencia !== null ? ` Contado: ${textoSobraFalta(diferencia).toLowerCase()}.` : ''}
             {turno.tomados.length === 1 ? ' Se libera el pedido tomado.' : turno.tomados.length > 1 ? ` Se liberan los ${turno.tomados.length} pedidos tomados.` : ''}
           </p>

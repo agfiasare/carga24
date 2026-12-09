@@ -21,6 +21,10 @@ export interface Balance {
   impuesto: number;
   /** Comisión de la plataforma para la agencia, antes de impuestos: neto × %. */
   comisionPlataforma: number;
+  /** Impuestos del banco sobre lo que transfirieron los jugadores (salen de la caja aparte del resultado). */
+  impuestosCargas: number;
+  /** Impuestos del banco sobre lo que se les transfirió por retiros. */
+  impuestosExtracciones: number;
   /** ingresos − premios. */
   resultado: number;
 }
@@ -31,7 +35,7 @@ export async function balance(tx: Pick<Tx, 'pedido'>, donde: Prisma.PedidoWhereI
     by: ['tipo'],
     where: { ...donde, estado: { in: ['acreditado', 'pagado'] } },
     _count: { _all: true },
-    _sum: { monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true },
+    _sum: { monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true, impuestosOperacion: true },
   });
   const carga = grupos.find((g) => g.tipo === 'carga');
   const retiro = grupos.find((g) => g.tipo === 'retiro');
@@ -48,6 +52,8 @@ export async function balance(tx: Pick<Tx, 'pedido'>, donde: Prisma.PedidoWhereI
     retirosFichas: premios + (retiro?._sum.ganancia ?? 0),
     impuesto: carga?._sum.impuesto ?? 0,
     comisionPlataforma: (carga?._sum.comisionPlataforma ?? 0) + (retiro?._sum.comisionPlataforma ?? 0),
+    impuestosCargas: carga?._sum.impuestosOperacion ?? 0,
+    impuestosExtracciones: retiro?._sum.impuestosOperacion ?? 0,
     resultado: ingresos - premios,
   };
 }
@@ -135,3 +141,6 @@ export function cortesRendicion(ahora = new Date(), dias: readonly number[] = DI
   while (!esCorte(siguiente)) siguiente = new Date(siguiente.getTime() + DIA_MS);
   return { ultimo, siguiente };
 }
+
+/** Impuestos del banco de las transferencias de un turno (o de un balance): cargas + extracciones. */
+export const impuestosDelTurno = (b: { impuestosCargas: number; impuestosExtracciones: number }) => b.impuestosCargas + b.impuestosExtracciones;

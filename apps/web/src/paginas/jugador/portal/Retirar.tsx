@@ -23,6 +23,8 @@ export function Retirar() {
   const cuentaElegida = cuentaId || (verificadas.length === 1 ? verificadas[0]!.id : '');
   const bajo = monto && parametros ? monto < parametros.montos.retiroMinimo : false;
   const plataforma = plataformaElegida(parametros?.plataformas ?? [], plataformaId);
+  // La comisión de retiro es de cada plataforma.
+  const retiro = parametros?.plataformas.find((p) => p.id === plataforma)?.retiro;
   const conAprobacion = monto && parametros ? monto >= parametros.montos.retiroConAprobacionDesde : false;
 
   async function enviar(evento: FormEvent) {
@@ -59,10 +61,10 @@ export function Retirar() {
               value={cuentaElegida}
               onChange={(e) => setCuentaId(e.target.value)}
             />
-            {parametros.retiro?.aplica && monto ? (
+            {retiro?.aplica && monto ? (
               <Aviso tipo="info">
-                Como no cargaste con nosotros, este retiro tiene una comisión del {String(parametros.retiro.comisionPb / 100).replace('.', ',')} %: te transferimos{' '}
-                <strong>{formatearPesos(monto - Math.round((monto * parametros.retiro.comisionPb) / 10_000))}</strong>.
+                Como no cargaste con nosotros, este retiro tiene una comisión del {String(retiro.comisionPb / 100).replace('.', ',')} %: te transferimos{' '}
+                <strong>{formatearPesos(monto - Math.round((monto * retiro.comisionPb) / 10_000))}</strong>.
               </Aviso>
             ) : null}
             {conAprobacion ? <Aviso tipo="info">Por el monto, un supervisor tiene que aprobarlo. Puede tardar un poco más.</Aviso> : null}

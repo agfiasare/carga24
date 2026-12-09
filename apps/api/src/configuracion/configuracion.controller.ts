@@ -13,6 +13,12 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const centavos = z.number().int('Los montos van en centavos enteros').min(0).max(100_000_000_000);
 const texto = (max: number) => z.string().trim().max(max);
 
+const porcentaje = (nombre: string) => z.number().int().min(0).max(5_000, `${nombre} no puede superar el 50 %`);
+/** Lista de impuestos de una etapa: [{ nombre, pb }]. */
+const listaImpuestos = z
+  .array(z.object({ nombre: z.string({ error: 'Poné el nombre del impuesto' }).trim().min(1, 'Poné el nombre del impuesto').max(40, 'El nombre es muy largo'), pb: porcentaje('Un impuesto') }))
+  .max(10, 'Son demasiados impuestos');
+
 const esquemaConfiguracion = z
   .object({
     comision: z
@@ -31,12 +37,6 @@ const esquemaConfiguracion = z
         inactividadJugador: z.number().int().min(0).max(10080, 'Hasta 7 días'),
       })
       .partial(),
-    retiro: z
-      .object({
-        comisionPb: z.number().int().min(0).max(5_000, 'La comisión no puede superar el 50 %'),
-        diasSinCarga: z.number().int().min(0).max(365, 'Hasta 365 días'),
-      })
-      .partial(),
     /** Fondo fijo de Mercado Pago para pagar extracciones (0 = no se usa). */
     caja: z.object({ fondoExtracciones: centavos }).partial(),
     /** Días de corte de la rendición (0 = domingo … 6 = sábado, a las 00:00). Vacío: se rinde cuando se quiere, hasta ese momento. */
@@ -48,28 +48,31 @@ const esquemaConfiguracion = z
           .transform((dias) => [...new Set(dias)].sort((a, b) => a - b)),
       })
       .partial(),
+    /** Impuestos al liquidar la caja (sobre lo que se saca). Por ahora, ninguno. */
+    liquidacion: z.object({ impuestos: listaImpuestos }).partial(),
     horario: texto(120),
     whatsapp: z.string().trim().regex(/^(\d{10,15})?$/, 'El WhatsApp va con código de país, solo números (ej.: 5491155550000)'),
   })
   .partial();
 type CambiosConfiguracion = z.infer<typeof esquemaConfiguracion>;
 
-const porcentaje = (nombre: string) => z.number().int().min(0).max(5_000, `${nombre} no puede superar el 50 %`);
 /**
- * Cómo factura la plataforma: lo que retiene (incluido en lo cargado o calculado sobre lo cargado), la comisión
- * que paga sobre lo rendido y los impuestos que le descuenta a esa comisión.
+ * Reglas de la plataforma por etapa. Carga: los impuestos del banco sobre lo transferido. Extracción: la
+ * comisión de retiro (ingreso de la agencia) y los impuestos del banco sobre lo que se transfiere. Rendición:
+ * lo que retiene, la comisión que paga sobre el neto y los impuestos que le descuenta a esa comisión.
  */
 const reglaPlataforma = {
+  impuestosCarga: listaImpuestos,
+  comisionRetiroPb: porcentaje('La comisión de retiro'),
+  retiroDiasSinCarga: z.number().int().min(0).max(365, 'Hasta 365 días'),
+  impuestosExtraccion: listaImpuestos,
   retencionPb: porcentaje('La retención'),
   retencionIncluida: z.boolean(),
   comisionPb: porcentaje('La comisión'),
-  impuestosComision: z
-    .array(z.object({ nombre: z.string({ error: 'Poné el nombre del impuesto' }).trim().min(1, 'Poné el nombre del impuesto').max(40, 'El nombre es muy largo'), pb: porcentaje('Un impuesto') }))
-    .max(10, 'Son demasiados impuestos'),
+  impuestosComision: listaImpuestos,
 };
 const esquemaPlataforma = z
-  .object({ nombre: z.string().trim().min(2, 'El nombre es muy corto').max(60), ...reglaPlataforma })
-  .partial({ retencionPb: true, retencionIncluida: true, comisionPb: true, impuestosComision: true });
+  .object({ nombre: z.string().trim().min(2, 'El nombre es muy corto').max(60), ...z.object(reglaPlataforma).partial().shape });
 const esquemaEditarPlataforma = z
   .object({ nombre: z.string().trim().min(2).max(60), activa: z.boolean(), ...reglaPlataforma })
   .partial()
@@ -89,10 +92,9 @@ const CLAVES = {
   'seguridad.sesiones_staff': ['seguridad', 'sesionesStaff'],
   'seguridad.inactividad_staff': ['seguridad', 'inactividadStaff'],
   'seguridad.inactividad_jugador': ['seguridad', 'inactividadJugador'],
-  'retiro.comision_pb': ['retiro', 'comisionPb'],
-  'retiro.dias_sin_carga': ['retiro', 'diasSinCarga'],
   'caja.fondo_extracciones': ['caja', 'fondoExtracciones'],
   'rendicion.dias_corte': ['rendicion', 'diasCorte'],
+  'liquidacion.impuestos': ['liquidacion', 'impuestos'],
   'atencion.horario': ['horario'],
   'atencion.whatsapp': ['whatsapp'],
 } as const;

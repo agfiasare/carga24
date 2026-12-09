@@ -1,8 +1,8 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PromocionesService } from '../promociones/promociones.js';
-import { aplicarPorcentaje, calcularCarga, calcularPlataforma, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
+import { aplicarPorcentaje, calcularCarga, calcularImpuestos, calcularPlataforma, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
-import { saldoCaja } from '../caja/balance.js';
+import { impuestosDe, saldoCaja } from '../caja/balance.js';
 import { bloquearCaja, SIN_TURNO, turnoAbiertoDe } from '../caja/candado.js';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import { normalizarTelefono } from '../comun/telefono.js';
@@ -87,9 +87,22 @@ export class PedidosService {
   async parametros() {
     const [parametros, plataformas] = await Promise.all([
       this.configuracion.parametrosPedidos(),
-      this.prisma.plataforma.findMany({ where: { activa: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } }),
+      this.prisma.plataforma.findMany({
+        where: { activa: true },
+        select: { id: true, nombre: true, comisionRetiroPb: true, retiroDiasSinCarga: true, impuestosCarga: true, impuestosExtraccion: true },
+        orderBy: { nombre: 'asc' },
+      }),
     ]);
-    return { ...parametros, plataformas };
+    return {
+      ...parametros,
+      plataformas: plataformas.map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        retiro: { comisionPb: p.comisionRetiroPb, diasSinCarga: p.retiroDiasSinCarga },
+        impuestosCarga: impuestosDe(p.impuestosCarga),
+        impuestosExtraccion: impuestosDe(p.impuestosExtraccion),
+      })),
+    };
   }
 
   /** Pedidos abiertos y los que se cerraron hoy. */
@@ -198,7 +211,8 @@ export class PedidosService {
       if (datos.monto < montos.retiroMinimo) throw new BadRequestException(`El retiro mínimo es de ${formatearPesos(montos.retiroMinimo)}`);
       // Comisión de retiro: solo para quien no cargó con nosotros (nunca, o en los últimos N días).
       // `montoPagado` = las fichas que pide; `monto` = lo que se le transfiere.
-      const { retiro } = parametros;
+      // Cada plataforma tiene su comisión de retiro (ingreso de la agencia).
+      const retiro = { comisionPb: plataforma.comisionRetiroPb, diasSinCarga: plataforma.retiroDiasSinCarga };
       // La comisión de la plataforma es sobre el neto cargado: las extracciones no la tocan.
       const comisionPlataforma = 0;
       const cobra = retiro.comisionPb > 0 && !(await this.cargoAntes(jugador?.id ?? null, telefono, retiro.diasSinCarga));
@@ -210,6 +224,12 @@ export class PedidosService {
         importes = { monto: datos.monto, montoPagado: null, ganancia: 0, comisionPb: 0, impuesto: 0, comisionPlataforma };
       }
     }
+
+    // Impuestos del banco de la etapa (carga: sobre lo transferido; extracción: sobre lo que se le transfiere).
+    // En efectivo no pasa por el banco.
+    const base = datos.tipo === 'carga' ? (importes.montoPagado ?? importes.monto) : importes.monto;
+    const impuestos =
+      datos.medioPago === 'efectivo' ? { impuestos: [], total: 0 } : calcularImpuestos(base, impuestosDe(datos.tipo === 'carga' ? plataforma.impuestosCarga : plataforma.impuestosExtraccion));
 
     const canal = extra.canal ?? 'manual';
     const pedido = await this.prisma.$transaction(async (tx) => {
@@ -227,6 +247,8 @@ export class PedidosService {
           codigoPromo: promo?.codigo ?? null,
           promocionId: promo?.id ?? null,
           ...importes,
+          impuestosOperacion: impuestos.total,
+          impuestosDetalle: impuestos.impuestos,
         },
       });
       const notaInicial = canal === 'web' ? 'Pedido desde la web' : 'Registrado desde el panel';
@@ -347,6 +369,19 @@ export class PedidosService {
           await tx.movimientoCaja.create({
             data: { tipo: 'pedido_sin_turno', monto, saldoPosterior: saldo + monto, pedidoId: id, nota: `${pedido.tipo === 'carga' ? 'Carga' : 'Retiro'} #${id} sin turno`, creadoPorId: actor.id, creadoEn: ahora },
           });
+          // Los impuestos del banco de esa transferencia salen enseguida, en un movimiento aparte.
+          if (pedido.impuestosOperacion > 0) {
+            await tx.movimientoCaja.create({
+              data: {
+                tipo: 'impuestos',
+                monto: -pedido.impuestosOperacion,
+                saldoPosterior: saldo + monto - pedido.impuestosOperacion,
+                nota: `Impuestos del banco de la ${pedido.tipo === 'carga' ? 'carga' : 'extracción'} #${id}`,
+                creadoPorId: actor.id,
+                creadoEn: ahora,
+              },
+            });
+          }
         }
 
         // El primer pago confirmado desde una cuenta pendiente la verifica.
@@ -424,6 +459,9 @@ export class PedidosService {
       ganancia: p.ganancia,
       comisionPb: p.comisionPb,
       modoComision: p.modoComision,
+      // Impuestos del banco de esta transferencia (no los paga el jugador: salen de la caja).
+      impuestosOperacion: p.impuestosOperacion,
+      impuestosDetalle: p.impuestosDetalle,
       referenciaMovimiento: p.referenciaMovimiento,
       motivoRechazo: p.motivoRechazo,
       telefono: p.telefono,

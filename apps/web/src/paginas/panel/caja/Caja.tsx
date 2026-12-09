@@ -1,4 +1,4 @@
-import { formatearPesos } from '@carga24/shared';
+import { calcularImpuestos, formatearPesos } from '@carga24/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { caja, type EstadoCaja, type MovimientoCaja, type Turno } from '../../../api/caja';
@@ -95,7 +95,7 @@ export function Caja() {
         </>
       ) : null}
 
-      {modal === 'liquidar' && datos ? <ModalLiquidar saldo={datos.saldo} alCerrar={() => setModal(null)} alTerminar={(e) => { setDatos(e); setModal(null); }} /> : null}
+      {modal === 'liquidar' && datos ? <ModalLiquidar saldo={datos.saldo} impuestos={datos.impuestosLiquidacion ?? []} alCerrar={() => setModal(null)} alTerminar={(e) => { setDatos(e); setModal(null); }} /> : null}
       {modal === 'ajustar' && datos ? <ModalAjuste saldo={datos.saldo} alCerrar={() => setModal(null)} alTerminar={(e) => { setDatos(e); setModal(null); }} /> : null}
     </PaginaPanel>
   );
@@ -143,6 +143,10 @@ export function TablaMovimientos({ movimientos, vacio }: { movimientos: Movimien
 export function TablaTurnos({ turnos, vacio = 'No hay turnos cerrados sin liquidar.' }: { turnos: Turno[]; vacio?: string }) {
   if (turnos.length === 0) return <p className={panel.vacio}>{vacio}</p>;
   const total = turnos.reduce((suma, t) => suma + t.resultado, 0);
+  // Impuestos del banco de las transferencias: salen de la caja con cada turno.
+  const impuestos = (t: Turno) => t.impuestosCargas + t.impuestosExtracciones;
+  const conImpuestos = turnos.some((t) => impuestos(t) > 0);
+  const totalImpuestos = turnos.reduce((suma, t) => suma + impuestos(t), 0);
   return (
     <div className={panel.envoltorioTabla}>
       <table className={panel.tabla}>
@@ -154,6 +158,11 @@ export function TablaTurnos({ turnos, vacio = 'No hay turnos cerrados sin liquid
             <th scope="col" className={reportes.numero}>Ganancia</th>
             <th scope="col" className={reportes.numero}>Dev. extracción</th>
             <th scope="col" className={reportes.numero}>Resultado</th>
+            {conImpuestos ? (
+              <th scope="col" className={reportes.numero}>
+                Impuestos banco
+              </th>
+            ) : null}
             <ColumnaVer />
           </tr>
         </thead>
@@ -170,6 +179,7 @@ export function TablaTurnos({ turnos, vacio = 'No hay turnos cerrados sin liquid
               <td className={`${reportes.numero} ${signo(t.resultado) ?? ''}`}>
                 <strong>{formatearConSigno(t.resultado)}</strong>
               </td>
+              {conImpuestos ? <td className={reportes.numero}>{impuestos(t) ? formatearConSigno(-impuestos(t)) : '—'}</td> : null}
               <td>
                 <BotonVer que={`el turno de ${t.usuario.nombre} del ${formatearFecha(t.abiertoEn)}`} a={`/panel/turnos/${t.id}`} />
               </td>
@@ -182,6 +192,11 @@ export function TablaTurnos({ turnos, vacio = 'No hay turnos cerrados sin liquid
             <td className={reportes.numero}>
               <strong>{formatearConSigno(total)}</strong>
             </td>
+            {conImpuestos ? (
+              <td className={reportes.numero}>
+                <strong>{formatearConSigno(-totalImpuestos)}</strong>
+              </td>
+            ) : null}
             <td />
           </tr>
         </tbody>
@@ -196,12 +211,16 @@ interface ModalCajaProps {
   alTerminar: (estado: EstadoCaja) => void;
 }
 
-function ModalLiquidar({ saldo, alCerrar, alTerminar }: ModalCajaProps) {
-  const [montoTexto, setMontoTexto] = useState(formatearPesos(saldo).replace(/\$\s?/, ''));
+function ModalLiquidar({ saldo, impuestos, alCerrar, alTerminar }: ModalCajaProps & { impuestos: { nombre: string; pb: number }[] }) {
+  // Con impuestos de la liquidación, lo propuesto es lo máximo que se puede sacar pagándolos.
+  const tasa = impuestos.reduce((n, i) => n + i.pb, 0);
+  const maximo = Math.floor((saldo * 10_000) / (10_000 + tasa));
+  const [montoTexto, setMontoTexto] = useState(formatearPesos(maximo).replace(/\$\s?/, ''));
   const [nota, setNota] = useState('');
   const liquidacion = useAccion(caja.liquidar);
   const monto = leerPesos(montoTexto);
-  const excede = monto !== null && monto > saldo;
+  const deImpuestos = monto ? calcularImpuestos(monto, impuestos).total : 0;
+  const excede = monto !== null && monto + deImpuestos > saldo;
 
   async function confirmar() {
     if (!monto) return;
@@ -221,12 +240,17 @@ function ModalLiquidar({ saldo, alCerrar, alTerminar }: ModalCajaProps) {
         inputMode="decimal"
         value={montoTexto}
         onChange={(e) => setMontoTexto(e.target.value)}
-        error={montoTexto && !monto ? 'Escribí un monto válido' : excede ? 'No puede ser más que el saldo de la caja' : liquidacion.error?.delCampo('monto')}
+        error={montoTexto && !monto ? 'Escribí un monto válido' : excede ? (deImpuestos ? 'Con los impuestos supera el saldo de la caja' : 'No puede ser más que el saldo de la caja') : liquidacion.error?.delCampo('monto')}
       />
       <CampoFormulario etiqueta="Nota (opcional)" placeholder="Ej.: a caja de ahorro, operación 90127" value={nota} onChange={(e) => setNota(e.target.value)} maxLength={300} />
       {monto && !excede ? (
         <p className={panel.explicacion}>
-          Queda en la caja: <strong>{formatearPesos(saldo - monto)}</strong>
+          {deImpuestos ? (
+            <>
+              Impuestos de la liquidación ({impuestos.map((i) => i.nombre).join(', ')}): <strong>{formatearPesos(deImpuestos)}</strong>.{' '}
+            </>
+          ) : null}
+          Queda en la caja: <strong>{formatearPesos(saldo - monto - deImpuestos)}</strong>
         </p>
       ) : null}
       {liquidacion.error && !liquidacion.error.delCampo('monto') ? <Aviso tipo="error">{liquidacion.error.message}</Aviso> : null}

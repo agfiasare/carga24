@@ -100,11 +100,15 @@ describe('Configuración, auditoría, reportes y exportación', () => {
         retiros: { cantidad: 1, pagado: 800_000 },
         ganancia: 175_000,
         descuentoCargas: 175_000,
+        // En efectivo no hay impuestos del banco: el porcentaje queda entero.
+        impuestosCargas: 0,
+        diferenciaCargas: 175_000,
+        impuestosExtracciones: 0,
         comisionRetiros: 0,
         comisionPlataformas: 0,
         impuestosComision: 0,
         comisionPlataformasNeta: 0,
-        gananciaAgencia: 0,
+        gananciaAgencia: 175_000,
         rechazados: 2,
         enCurso: 1,
       });

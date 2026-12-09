@@ -234,6 +234,15 @@ model Plataforma {
   comisionPb        Int     @default(0) @map("comision_pb")
   /// [{ nombre, pb }]: impuestos sobre la comisión (Palpitos: PyP 2,3 %, Ingresos Brutos 6,5 %, Provincia 1,5 %).
   impuestosComision Json    @default("[]") @map("impuestos_comision")
+  /// [{ nombre, pb }]: impuestos del banco sobre lo que transfiere el jugador al cargar (Palpitos: 2,5 % y 0,6 %).
+  /// Se descuentan al recibir la transferencia; las cargas en efectivo no los tienen.
+  impuestosCarga      Json @default("[]") @map("impuestos_carga")
+  /// [{ nombre, pb }]: impuestos del banco sobre lo que se le transfiere al jugador en una extracción.
+  impuestosExtraccion Json @default("[]") @map("impuestos_extraccion")
+  /// Comisión de retiro (ingreso de la agencia) a quien retira sin haber cargado con nosotros
+  /// en los últimos `retiroDiasSinCarga` días (0 = nunca).
+  comisionRetiroPb    Int  @default(0) @map("comision_retiro_pb")
+  retiroDiasSinCarga  Int  @default(0) @map("retiro_dias_sin_carga")
   pedidos Pedido[]
   usuarios UsuarioEnPlataforma[]
 
@@ -279,6 +288,11 @@ model Pedido {
   impuesto              Int           @default(0)
   /// Cargas: la comisión que la plataforma le paga a la agencia (sobre el ticket − la retención).
   comisionPlataforma    Int           @default(0) @map("comision_plataforma")
+  /// Impuestos del banco sobre esta operación (carga: sobre lo transferido; retiro: sobre lo que se le
+  /// transfiere), con la regla de la plataforma al crearlo. En efectivo, 0. Salen de la caja con el turno.
+  impuestosOperacion    Int           @default(0) @map("impuestos_operacion")
+  /// Foto del detalle: [{ nombre, pb, monto }].
+  impuestosDetalle      Json          @default("[]") @map("impuestos_detalle")
   /// Foto del cálculo: porcentaje y modo con que se calculó.
   comisionPb            Int           @map("comision_pb")
   modoComision          ModoComision  @map("modo_comision")
@@ -490,6 +504,9 @@ model Turno {
   retirosFichas   Int       @default(0) @map("retiros_fichas")
   /// Retención de la plataforma sobre las cargas del turno (para la facturación; no le saca fichas al jugador).
   impuesto        Int       @default(0)
+  /// Impuestos del banco sobre las transferencias del turno (salen de la caja al cerrarlo, aparte del resultado).
+  impuestosCargas       Int @default(0) @map("impuestos_cargas")
+  impuestosExtracciones Int @default(0) @map("impuestos_extracciones")
   /// ingresos − premios.
   resultado       Int       @default(0)
   cajaAlCerrar    Int?      @map("caja_al_cerrar")

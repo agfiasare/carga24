@@ -364,7 +364,8 @@
   color: var(--color-texto);
 }
 
-.pestana[aria-current='page'] {
+.pestana[aria-current='page'],
+.pestana[aria-selected='true'] {
   border-bottom-color: var(--color-texto);
   color: var(--color-texto);
 }

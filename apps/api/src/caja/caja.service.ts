@@ -1,11 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { formatearPesos } from '@carga24/shared';
+import { calcularImpuestos, formatearPesos } from '@carga24/shared';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { balance, comisionDelPeriodo, cortesRendicion, DIAS_CORTE_POR_DEFECTO, efectivo, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
+import { balance, comisionDelPeriodo, cortesRendicion, DIAS_CORTE_POR_DEFECTO, efectivo, impuestosDe, impuestosDelTurno, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
 import { bloquearCaja, turnoAbiertoDe } from './candado.js';
 import type { DatosAjuste, DatosArqueo, DatosCierre, DatosLiquidacion, DatosPeriodo, DatosRendicion } from './esquemas.js';
 import { inicioDeFecha } from '../reportes/fechas.js';
@@ -86,7 +86,7 @@ export class CajaService {
     const comisionPlataforma = async () =>
       (await this.prisma.pedido.aggregate({ where: { turnoId: t.id, estado: { in: ['acreditado', 'pagado'] } }, _sum: { comisionPlataforma: true } }))._sum.comisionPlataforma ?? 0;
     const b: Balance = t.cerradoEn
-      ? { cantidadCargas: t.cantidadCargas, cantidadRetiros: t.cantidadRetiros, ingresos: t.ingresos, comision: t.comision, cargasNetas: t.cargasNetas, premios: t.premios, retirosFichas: t.retirosFichas, impuesto: t.impuesto, comisionPlataforma: await comisionPlataforma(), resultado: t.resultado }
+      ? { cantidadCargas: t.cantidadCargas, cantidadRetiros: t.cantidadRetiros, ingresos: t.ingresos, comision: t.comision, cargasNetas: t.cargasNetas, premios: t.premios, retirosFichas: t.retirosFichas, impuesto: t.impuesto, comisionPlataforma: await comisionPlataforma(), impuestosCargas: t.impuestosCargas, impuestosExtracciones: t.impuestosExtracciones, resultado: t.resultado }
       : await balance(this.prisma, { turnoId: t.id });
     return this.presentarTurno(t, { ...b, ...(await efectivo(this.prisma, { turnoId: t.id })) });
   }
@@ -141,9 +141,9 @@ export class CajaService {
     ]);
     return {
       ...presentado,
-      // Si se cerrara ahora: la caja actual más el resultado del turno.
-      cajaAlCerrar: turno.cerradoEn ? turno.cajaAlCerrar : caja + presentado.resultado,
-      cajaAntes: turno.cerradoEn ? (turno.cajaAlCerrar ?? 0) - turno.resultado : caja,
+      // Si se cerrara ahora: la caja actual más el resultado del turno, menos los impuestos del banco.
+      cajaAlCerrar: turno.cerradoEn ? turno.cajaAlCerrar : caja + presentado.resultado - impuestosDelTurno(presentado),
+      cajaAntes: turno.cerradoEn ? (turno.cajaAlCerrar ?? 0) - turno.resultado + impuestosDelTurno(turno) : caja,
       tomados,
       pedidosAbiertos: abiertos,
     };
@@ -156,7 +156,7 @@ export class CajaService {
       where: { turnoId: id, estado: { in: ['acreditado', 'pagado'] } },
       orderBy: { ejecutadoEn: 'asc' },
       select: {
-        id: true, tipo: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, ejecutadoEn: true,
+        id: true, tipo: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, impuestosOperacion: true, ejecutadoEn: true,
         jugador: { select: { nombreUsuario: true, telefono: true } },
         telefono: true,
       },
@@ -194,7 +194,10 @@ export class CajaService {
       }
 
       const b = await balance(tx, { turnoId: id });
-      const cajaAlCerrar = (await saldoCaja(tx)) + b.resultado;
+      const saldo = await saldoCaja(tx);
+      // Los impuestos del banco de las transferencias del turno salen de la caja en un movimiento aparte.
+      const impuestos = impuestosDelTurno(b);
+      const cajaAlCerrar = saldo + b.resultado - impuestos;
       const ahora = new Date();
       const { count } = await tx.turno.updateMany({
         where: { id, cerradoEn: null },
@@ -211,7 +214,21 @@ export class CajaService {
         },
       });
       if (count === 0) throw new ConflictException('Ese turno ya está cerrado');
-      await tx.movimientoCaja.create({ data: { tipo: 'cierre_turno', monto: b.resultado, saldoPosterior: cajaAlCerrar, turnoId: id, creadoPorId: actor.id, creadoEn: ahora } });
+      await tx.movimientoCaja.create({ data: { tipo: 'cierre_turno', monto: b.resultado, saldoPosterior: saldo + b.resultado, turnoId: id, creadoPorId: actor.id, creadoEn: ahora } });
+      if (impuestos > 0) {
+        const quien = await tx.usuario.findUnique({ where: { id: turno.usuarioId }, select: PERSONA.select });
+        await tx.movimientoCaja.create({
+          data: {
+            tipo: 'impuestos',
+            monto: -impuestos,
+            saldoPosterior: cajaAlCerrar,
+            nota: `Impuestos del banco de las transferencias del turno de ${quien ? nombreDe(quien) : 'alguien'}`,
+            creadoPorId: actor.id,
+            // Un instante después del cierre, para que quede debajo en la lista.
+            creadoEn: new Date(ahora.getTime() + 1),
+          },
+        });
+      }
       await this.auditoria.registrar(
         {
           actorId: actor.id,
@@ -239,7 +256,7 @@ export class CajaService {
 
   async caja() {
     const ultimaLiquidacion = await this.prisma.movimientoCaja.findFirst({ where: { tipo: 'liquidacion' }, orderBy: { creadoEn: 'desc' } });
-    const [saldo, abiertos, sinLiquidar, semana, movimientos] = await Promise.all([
+    const [saldo, abiertos, sinLiquidar, semana, movimientos, impuestosLiquidacion] = await Promise.all([
       saldoCaja(this.prisma),
       this.prisma.turno.findMany({ where: { cerradoEn: null }, include: { usuario: PERSONA, cerradoPor: PERSONA }, orderBy: { abiertoEn: 'asc' } }),
       this.prisma.turno.findMany({
@@ -249,9 +266,12 @@ export class CajaService {
       }),
       this.prisma.pedido.aggregate({ where: { estado: { in: ['acreditado', 'pagado'] }, ejecutadoEn: { gte: inicioDeSemana() } }, _sum: { ganancia: true } }),
       this.prisma.movimientoCaja.findMany({ include: { creadoPor: PERSONA, turno: { include: { usuario: PERSONA } } }, orderBy: { creadoEn: 'desc' }, take: 50 }),
+      this.prisma.configuracion.findUnique({ where: { clave: 'liquidacion.impuestos' } }),
     ]);
     return {
       saldo,
+      // Para mostrar al liquidar cuánto sale con los impuestos.
+      impuestosLiquidacion: impuestosDe(impuestosLiquidacion?.valor),
       ultimaLiquidacion: ultimaLiquidacion?.creadoEn ?? null,
       gananciaSemana: semana._sum.ganancia ?? 0,
       turnosAbiertos: await Promise.all(abiertos.map((t) => this.conBalance(t))),
@@ -396,9 +416,34 @@ export class CajaService {
       await bloquearCaja(tx);
       const saldo = await saldoCaja(tx);
       if (saldo <= 0) throw new ConflictException('No hay saldo para liquidar');
-      if (datos.monto > saldo) throw new BadRequestException(`No podés liquidar más que el saldo de la caja (${formatearPesos(saldo)})`);
-      const movimiento = await tx.movimientoCaja.create({ data: { tipo: 'liquidacion', monto: -datos.monto, saldoPosterior: saldo - datos.monto, nota: datos.nota || null, creadoPorId: actor.id } });
-      await this.auditoria.registrar({ actorId: actor.id, accion: 'caja.liquidar', entidad: 'caja', entidadId: movimiento.id, datos: { monto: datos.monto, saldoAnterior: saldo }, ip }, tx);
+      // Impuestos de la liquidación (configurables; por ahora ninguno), sobre lo que se saca.
+      const config = await tx.configuracion.findUnique({ where: { clave: 'liquidacion.impuestos' } });
+      const impuestos = calcularImpuestos(datos.monto, impuestosDe(config?.valor));
+      if (datos.monto + impuestos.total > saldo) {
+        throw new BadRequestException(
+          impuestos.total > 0
+            ? `No alcanza el saldo de la caja (${formatearPesos(saldo)}): con los impuestos de la liquidación salen ${formatearPesos(datos.monto + impuestos.total)}`
+            : `No podés liquidar más que el saldo de la caja (${formatearPesos(saldo)})`,
+        );
+      }
+      const ahora = new Date();
+      const movimiento = await tx.movimientoCaja.create({ data: { tipo: 'liquidacion', monto: -datos.monto, saldoPosterior: saldo - datos.monto, nota: datos.nota || null, creadoPorId: actor.id, creadoEn: ahora } });
+      if (impuestos.total > 0) {
+        await tx.movimientoCaja.create({
+          data: {
+            tipo: 'impuestos',
+            monto: -impuestos.total,
+            saldoPosterior: saldo - datos.monto - impuestos.total,
+            nota: `Impuestos de la liquidación: ${impuestos.impuestos.filter((i) => i.monto > 0).map((i) => `${i.nombre} ${formatearPesos(i.monto)}`).join(', ')}`,
+            creadoPorId: actor.id,
+            creadoEn: new Date(ahora.getTime() + 1),
+          },
+        });
+      }
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: 'caja.liquidar', entidad: 'caja', entidadId: movimiento.id, datos: { monto: datos.monto, impuestos: impuestos.total, saldoAnterior: saldo }, ip },
+        tx,
+      );
     });
     return this.caja();
   }

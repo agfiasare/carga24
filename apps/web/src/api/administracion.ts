@@ -12,8 +12,8 @@ export interface Configuracion {
     inactividadStaff: number | null;
     inactividadJugador: number | null;
   } | null;
-  /** Comisión a quien retira sin haber cargado (en los últimos `diasSinCarga` días; 0 = nunca). */
-  retiro: { comisionPb: number; diasSinCarga: number } | null;
+  /** Impuestos al liquidar la caja (sobre lo que se saca). */
+  liquidacion?: { impuestos?: ImpuestoComision[] | null } | null;
   /** Fondo fijo del Mercado Pago con el que se pagan las extracciones (0: no se usa). */
   caja?: { fondoExtracciones?: number } | null;
   /** Días de corte de la rendición (0 = domingo … 6 = sábado, a las 00:00). Vacío: libre. */
@@ -27,8 +27,14 @@ export interface Plataforma {
   id: string;
   nombre: string;
   activa: boolean;
+  /** Carga: impuestos del banco sobre lo que transfiere el jugador. */
+  impuestosCarga: ImpuestoComision[];
+  /** Extracción: comisión de retiro (ingreso de la agencia) e impuestos del banco sobre lo que se transfiere. */
+  comisionRetiroPb: number;
+  retiroDiasSinCarga: number;
+  impuestosExtraccion: ImpuestoComision[];
   /**
-   * Cómo factura: lo que retiene (incluido en lo cargado o calculado sobre lo cargado), la comisión que le paga
+   * Rendición: lo que retiene (incluido en lo cargado o calculado sobre lo cargado), la comisión que le paga
    * a la agencia sobre el neto cargado y los impuestos que le descuenta a esa comisión.
    */
   retencionPb: number;
@@ -52,14 +58,20 @@ export interface Resumen {
     retiros: { cantidad: number; pagado: number };
     /** Lo que se les cobra a los jugadores: descuento de las cargas + comisión de retiros. */
     ganancia: number;
-    /** Descuento de las cargas: cubre los impuestos sobre lo transferido (no es ganancia). */
+    /** Descuento de las cargas: cubre los impuestos del banco sobre lo transferido. */
     descuentoCargas: number;
+    /** Impuestos del banco sobre lo transferido por los jugadores. */
+    impuestosCargas: number;
+    /** Descuento − impuestos de las cargas: negativo es lo que pone la agencia. */
+    diferenciaCargas: number;
+    /** Impuestos del banco sobre lo transferido por retiros. */
+    impuestosExtracciones: number;
     comisionRetiros: number;
     /** Comisión de las plataformas sobre el neto, sus impuestos y lo que queda. */
     comisionPlataformas: number;
     impuestosComision: number;
     comisionPlataformasNeta: number;
-    /** Comisión neta de las plataformas + comisión de retiros. */
+    /** Comisión neta de las plataformas + comisión de retiros + (descuento − impuestos de las cargas) − impuestos de las extracciones. */
     gananciaAgencia: number;
     rechazados: number;
     enCurso: number;
@@ -123,7 +135,7 @@ export const administracion = {
   guardarConfiguracion: (cambios: Partial<Omit<Configuracion, 'actualizadoEn'>>) => api<Configuracion>('PUT', '/configuracion', cambios),
   plataformas: () => api<Plataforma[]>('GET', '/plataformas'),
   crearPlataforma: (nombre: string) => api<Plataforma>('POST', '/plataformas', { nombre }),
-  editarPlataforma: (id: string, datos: Partial<Pick<Plataforma, 'nombre' | 'activa' | 'retencionPb' | 'retencionIncluida' | 'comisionPb' | 'impuestosComision'>>) => api<Plataforma>('PATCH', `/plataformas/${encodeURIComponent(id)}`, datos),
+  editarPlataforma: (id: string, datos: Partial<Omit<Plataforma, 'id' | '_count'>>) => api<Plataforma>('PATCH', `/plataformas/${encodeURIComponent(id)}`, datos),
   resumen: (desde: string, hasta: string) => api<Resumen>('GET', `/reportes/resumen?${consulta({ desde, hasta })}`),
   pedidos: (filtros: FiltrosPedidos) => api<{ total: number; pagina: number; porPagina: number; pedidos: FilaReporte[] }>('GET', `/reportes/pedidos?${consulta(filtros)}`),
   urlExcel: (filtros: FiltrosPedidos) => `/api/v1/reportes/pedidos.xlsx?${consulta({ ...filtros, pagina: undefined })}`,

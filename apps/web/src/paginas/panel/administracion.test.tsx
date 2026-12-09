@@ -29,7 +29,7 @@ afterEach(() => vi.unstubAllGlobals());
 const resumen: Resumen = {
   desde: hoy,
   hasta: hoy,
-  totales: { pedidos: 7, cargas: { cantidad: 3, acreditado: 3_500_000, transferido: 3_675_000 }, retiros: { cantidad: 1, pagado: 800_000 }, ganancia: 175_000, descuentoCargas: 175_000, comisionRetiros: 0, comisionPlataformas: 2_500, impuestosComision: 259, comisionPlataformasNeta: 2_241, gananciaAgencia: 2_241, rechazados: 2, enCurso: 1 },
+  totales: { pedidos: 7, cargas: { cantidad: 3, acreditado: 3_500_000, transferido: 3_675_000 }, retiros: { cantidad: 1, pagado: 800_000 }, ganancia: 175_000, descuentoCargas: 175_000, impuestosCargas: 175_000, diferenciaCargas: 0, impuestosExtracciones: 0, comisionRetiros: 0, comisionPlataformas: 2_500, impuestosComision: 259, comisionPlataformasNeta: 2_241, gananciaAgencia: 2_241, rechazados: 2, enCurso: 1 },
   porPlataforma: [{ id: 'p1', nombre: 'Palpitos', cargado: 1_000_000, extracciones: 900_000, retencion: 0, neto: 1_000_000, comision: 2_500, impuestos: 259, comisionNeta: 2_241 }],
   porMedio: [{ medio: 'efectivo', cargas: 0, transferido: 0, retiros: 0, ganancia: 0, pedidos: 0, rechazados: 0 }],
   porCanal: [{ canal: 'manual', cargas: 3_500_000, retiros: 800_000, ganancia: 175_000, pedidos: 4, rechazados: 2 }],
@@ -86,7 +86,7 @@ const config: Config = {
   comision: { modo: 'recargo', porcentajePb: 500 },
   montos: { cargaMinima: 100_000, cargaMaxima: 50_000_000, retiroMinimo: 200_000, retiroConAprobacionDesde: 10_000_000 },
   cuentasPendientesMaximas: 3,
-  retiro: { comisionPb: 0, diasSinCarga: 0 },
+  liquidacion: { impuestos: [] },
   horario: '',
   whatsapp: '',
   seguridad: { sesionesStaff: 1, inactividadStaff: 30, inactividadJugador: 0 },
@@ -94,6 +94,57 @@ const config: Config = {
 };
 
 describe('Configuración', () => {
+  it('cada plataforma tiene sus impuestos y comisiones por etapa, en pestañas', async () => {
+    const plataforma = {
+      id: 'pl1',
+      nombre: 'Palpitos',
+      activa: true,
+      impuestosCarga: [{ nombre: 'Impuesto 2,5 %', pb: 250 }],
+      comisionRetiroPb: 0,
+      retiroDiasSinCarga: 0,
+      impuestosExtraccion: [],
+      retencionPb: 0,
+      retencionIncluida: true,
+      comisionPb: 250,
+      impuestosComision: [],
+      _count: { pedidos: 3 },
+    };
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo(['configuracion.editar', 'plataformas.gestionar'])),
+      'GET /configuracion': respuesta(200, config),
+      'GET /plataformas': respuesta(200, [plataforma]),
+      'PATCH /plataformas/pl1': (cuerpo) => respuesta(200, { ...plataforma, ...(cuerpo as object) }),
+    });
+    montar('/panel/configuracion?seccion=plataformas', <Configuracion />);
+    expect(await screen.findByText(/carga: Impuesto 2,5 % 2,5 %/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Impuestos y comisiones' }));
+    const modal = screen.getByRole('dialog');
+    // Carga: se agrega el 0,6 % y el ejemplo muestra lo que descuenta el banco.
+    await userEvent.click(within(modal).getByRole('button', { name: 'Agregar impuesto' }));
+    await userEvent.type(within(modal).getAllByRole('textbox', { name: 'Impuesto' })[1]!, 'Impuesto 0,6 %');
+    const pct = within(modal).getAllByRole('textbox', { name: '%' })[1]!;
+    await userEvent.clear(pct);
+    await userEvent.type(pct, '0,6');
+    expect(within(modal).getByText(/el banco descuenta/)).toHaveTextContent('$ 3.100');
+    // Extracción: la comisión de retiro (antes estaba en Comisiones).
+    await userEvent.click(within(modal).getByRole('tab', { name: 'Extracción' }));
+    expect(within(modal).queryByText(/el banco descuenta/)).not.toBeInTheDocument();
+    await userEvent.clear(within(modal).getByLabelText(/Comisión de retiro/));
+    await userEvent.type(within(modal).getByLabelText(/Comisión de retiro/), '1,5');
+    await userEvent.click(within(modal).getByRole('tab', { name: 'Rendición' }));
+    expect(within(modal).getByLabelText(/Comisión que le paga/)).toHaveValue('2,5');
+    await userEvent.click(within(modal).getByRole('button', { name: 'Guardar' }));
+    expect(api.enviado('PATCH /plataformas/pl1')[0]).toMatchObject({
+      impuestosCarga: [
+        { nombre: 'Impuesto 2,5 %', pb: 250 },
+        { nombre: 'Impuesto 0,6 %', pb: 60 },
+      ],
+      comisionRetiroPb: 150,
+      impuestosExtraccion: [],
+      comisionPb: 250,
+    });
+  });
+
   it('cambiar la comisión pide confirmación y guarda los valores en centavos y puntos básicos', async () => {
     const api = apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo(['configuracion.editar'])),

@@ -33,18 +33,23 @@ export interface PedidoJugador {
 
 export type PedidoJugadorDetalle = PedidoJugador & { historial: { a: EstadoPedido; creadoEn: string }[] };
 
+export interface PlataformaPortal {
+  id: string;
+  nombre: string;
+  retiro?: { comisionPb: number; aplica: boolean };
+}
+
 export interface ParametrosPortal {
   comision: { modo: ModoComision; porcentajePb: number };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
   cuentasPendientesMaximas: number;
-  /** Comisión de retiro y si le corresponde a este jugador (no cargó con nosotros). */
-  retiro?: { comisionPb: number; aplica: boolean };
   /** Dónde transferir: las cuentas de cobro activas (puede haber una de respaldo). Vacío = hoy no se reciben transferencias. */
   cuentasCobro: { id: string; alias: string; titular: string | null; banco: string | null }[];
   horario: string;
   whatsapp: string;
-  plataformas: { id: string; nombre: string }[];
-  plataforma: { id: string; nombre: string } | null;
+  /** Cada una con su comisión de retiro y si le corresponde a este jugador (no cargó con nosotros). */
+  plataformas: PlataformaPortal[];
+  plataforma: PlataformaPortal | null;
 }
 
 export interface Avisos {

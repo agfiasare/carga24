@@ -31,6 +31,9 @@ export interface Turno {
   impuesto: number;
   /** Comisión que la plataforma le paga a la agencia sobre el neto. */
   comisionPlataforma: number;
+  /** Impuestos del banco sobre las transferencias del turno: salen de la caja al cerrarlo, aparte del resultado. */
+  impuestosCargas: number;
+  impuestosExtracciones: number;
   /** ingresos − premios. */
   resultado: number;
   /** Lo que se cobró en efectivo por cargas y lo que se pagó en efectivo por retiros; el resto fue por transferencia. */
@@ -57,7 +60,7 @@ export interface ResumenTurno extends Turno {
 
 /** Comprobante del turno (estilo ticket): el resumen y cada pedido acreditado o pagado. */
 export interface ComprobanteTurno extends ResumenTurno {
-  pedidos: { id: number; tipo: 'carga' | 'retiro'; canal: 'web' | 'manual'; medioPago: 'cuenta_registrada' | 'otra_cuenta' | 'efectivo' | null; monto: number; montoPagado: number | null; ganancia: number; impuesto: number; ejecutadoEn: string; jugador: string | null }[];
+  pedidos: { id: number; tipo: 'carga' | 'retiro'; canal: 'web' | 'manual'; medioPago: 'cuenta_registrada' | 'otra_cuenta' | 'efectivo' | null; monto: number; montoPagado: number | null; ganancia: number; impuesto: number; impuestosOperacion: number; ejecutadoEn: string; jugador: string | null }[];
 }
 
 export interface MovimientoCaja {
@@ -74,6 +77,8 @@ export interface MovimientoCaja {
 
 export interface EstadoCaja {
   saldo: number;
+  /** Impuestos al liquidar (sobre lo que se saca). */
+  impuestosLiquidacion: { nombre: string; pb: number }[];
   ultimaLiquidacion: string | null;
   gananciaSemana: number;
   turnosAbiertos: Turno[];

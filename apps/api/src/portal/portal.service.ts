@@ -69,29 +69,32 @@ export class PortalService {
     const [parametros, atencion, plataformas, cuentasCobro] = await Promise.all([
       this.configuracion.parametrosPedidos(),
       this.prisma.configuracion.findMany({ where: { clave: { in: ['atencion.horario', 'atencion.whatsapp'] } } }),
-      this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true } }),
+      this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true, comisionRetiroPb: true, retiroDiasSinCarga: true } }),
       this.cuentasCobro.activas(),
     ]);
     const valor = (clave: string) => {
       const v = atencion.find((f) => f.clave === clave)?.valor;
       return typeof v === 'string' ? v : '';
     };
+    // Comisión de retiro de cada plataforma: si a este jugador le corresponde (no cargó con nosotros).
+    const conRetiro = await Promise.all(
+      plataformas.map(async (p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        retiro: { comisionPb: p.comisionRetiroPb, aplica: p.comisionRetiroPb > 0 && !(await this.pedidos.cargoAntes(jugadorId, null, p.retiroDiasSinCarga)) },
+      })),
+    );
     return {
       comision: parametros.comision,
       montos: parametros.montos,
       cuentasPendientesMaximas: parametros.cuentasPendientesMaximas,
-      // Comisión de retiro: si a este jugador le corresponde (no cargó con nosotros).
-      retiro: {
-        comisionPb: parametros.retiro.comisionPb,
-        aplica: parametros.retiro.comisionPb > 0 && !(await this.pedidos.cargoAntes(jugadorId, null, parametros.retiro.diasSinCarga)),
-      },
       // Dónde transferir: las cuentas de cobro activas (puede haber una de respaldo).
       cuentasCobro,
       horario: valor('atencion.horario'),
       whatsapp: valor('atencion.whatsapp'),
-      plataformas,
+      plataformas: conRetiro,
       // La primera, para pantallas que muestran una sola.
-      plataforma: plataformas[0] ?? null,
+      plataforma: conRetiro[0] ?? null,
     };
   }
 
@@ -108,7 +111,7 @@ export class PortalService {
   /** Cuentas ilimitadas, pero como mucho N pendientes: cada una se verifica con el primer pago confirmado desde ella. */
   async usuariosEnPlataformas(jugadorId: string) {
     const [plataformas, propios] = await Promise.all([
-      this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true } }),
+      this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true, comisionRetiroPb: true, retiroDiasSinCarga: true } }),
       this.prisma.usuarioEnPlataforma.findMany({ where: { jugadorId } }),
     ]);
     return plataformas.map((p) => ({ plataformaId: p.id, plataforma: p.nombre, usuario: propios.find((u) => u.plataformaId === p.id)?.usuario ?? null }));

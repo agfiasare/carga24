@@ -32,6 +32,8 @@ afterEach(() => vi.unstubAllGlobals());
 const turno: ResumenTurno = {
   id: 't1',
   comisionPlataforma: 0,
+  impuestosCargas: 0,
+  impuestosExtracciones: 0,
   usuario: { id: 'laura', nombre: 'Laura' },
   abiertoEn: ahora,
   cerradoEn: null,
@@ -112,6 +114,7 @@ describe('Cerrar turno', () => {
 
 const estadoCaja: EstadoCaja = {
   saldo: 95_000_000,
+  impuestosLiquidacion: [],
   ultimaLiquidacion: null,
   gananciaSemana: 81_240_000,
   turnosAbiertos: [],

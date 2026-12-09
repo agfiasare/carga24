@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarPorcentaje, calcularCarga, calcularPlataforma, comisionOperador, formatearPesos, liquidarComision, pesosACentavos } from './dinero.js';
+import { aplicarPorcentaje, calcularCarga, calcularPlataforma, comisionOperador, formatearPesos, calcularImpuestos, liquidarComision, pesosACentavos } from './dinero.js';
 
 describe('calcularCarga', () => {
   it('recargo: carga $10.000, paga $10.500 con 5 %', () => {
@@ -89,5 +89,21 @@ describe('comisión de la plataforma (reunión con el cliente, 09/12)', () => {
 
   it('sin impuestos configurados, la neta es la bruta', () => {
     expect(liquidarComision(142_500).neta).toBe(142_500);
+  });
+});
+
+describe('calcularImpuestos', () => {
+  it('suma los impuestos del banco sobre lo transferido', () => {
+    const r = calcularImpuestos(10_000_000, [
+      { nombre: 'Impuesto 2,5 %', pb: 250 },
+      { nombre: 'Impuesto 0,6 %', pb: 60 },
+    ]);
+    expect(r.impuestos.map((i) => i.monto)).toEqual([250_000, 60_000]);
+    expect(r.total).toBe(310_000);
+  });
+
+  it('sin impuestos o sin importe no hay nada', () => {
+    expect(calcularImpuestos(10_000_000).total).toBe(0);
+    expect(calcularImpuestos(0, [{ nombre: 'X', pb: 250 }]).total).toBe(0);
   });
 });

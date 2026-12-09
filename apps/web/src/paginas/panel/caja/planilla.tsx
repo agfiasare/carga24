@@ -5,13 +5,15 @@ import clases from './caja.module.css';
 
 /**
  * Los números del turno con los mismos renglones que la planilla de caja de la agencia:
- *   Inicio + Ticket + Porcentaje = Saldo Cte;  Saldo Cte − Dev. extracción = Saldo cierre.
+ *   Inicio + Ticket + Porcentaje = Saldo Cte;  Saldo Cte − Dev. extracción − impuestos del banco = Saldo cierre.
  * Ticket y Extracciones son los mismos que informa el ticket de la plataforma (RDO neto = Ticket − Extracciones).
  */
 export function cuentasDelTurno(t: ResumenTurno) {
   const porcentaje = t.ingresos - t.cargasNetas;
   const saldoCte = t.cajaAntes + t.ingresos;
-  const saldoCierre = saldoCte - t.premios;
+  // Los impuestos del banco de las transferencias salen de la caja con el turno.
+  const impuestosBanco = t.impuestosCargas + t.impuestosExtracciones;
+  const saldoCierre = saldoCte - t.premios - impuestosBanco;
   return {
     inicio: t.cajaAntes,
     ticket: t.cargasNetas,
@@ -26,6 +28,12 @@ export function cuentasDelTurno(t: ResumenTurno) {
     comisionRetiros: t.retirosFichas - t.premios,
     // Lo pagado por transferencia sale del Mercado Pago de extracciones: al cerrar se le devuelve desde el banco.
     devolverMp: t.premios - t.efectivoPagado,
+    impuestosBanco,
+    impuestosCargas: t.impuestosCargas,
+    impuestosExtracciones: t.impuestosExtracciones,
+    // Porcentaje − impuestos de las cargas: negativo = lo que pone la agencia (3 % de descuento contra 3,1 % del banco).
+    poneLaAgencia: t.impuestosCargas - porcentaje,
+    sumaALaCaja: t.resultado - impuestosBanco,
     saldoCierre,
     rdoNeto: t.cargasNetas - t.retirosFichas,
     ganancia: t.comision,
@@ -79,6 +87,13 @@ export function PlanillaTurno({ turno }: { turno: ResumenTurno }) {
           <dd className={clases.desglose}>{formatearPesos(c.devolverMp)}</dd>
         </>
       ) : null}
+      {c.impuestosBanco > 0 ? (
+        <>
+          <dt>Impuestos del banco (transferencias)</dt>
+          <dd className={clases.negativo}>{formatearConSigno(-c.impuestosBanco)}</dd>
+          <DesgloseImpuestos c={c} />
+        </>
+      ) : null}
       <dt className={clases.total}>Saldo cierre</dt>
       <dd className={`${clases.total} ${signo(c.saldoCierre) ?? ''}`}>{formatearPesos(c.saldoCierre)}</dd>
     </dl>
@@ -100,9 +115,40 @@ export function MedioTurno({ turno }: { turno: ResumenTurno }) {
       ) : null}
       <dt>Por transferencia</dt>
       <dd className={signo(c.transferenciaNeto)}>{formatearConSigno(c.transferenciaNeto)}</dd>
+      {c.impuestosBanco > 0 ? (
+        <>
+          <dt>Impuestos del banco</dt>
+          <dd className={clases.negativo}>{formatearConSigno(-c.impuestosBanco)}</dd>
+        </>
+      ) : null}
       <dt className={clases.total}>Suma a la caja</dt>
-      <dd className={`${clases.total} ${signo(turno.resultado) ?? ''}`}>{formatearConSigno(turno.resultado)}</dd>
+      <dd className={`${clases.total} ${signo(c.sumaALaCaja) ?? ''}`}>{formatearConSigno(c.sumaALaCaja)}</dd>
     </dl>
+  );
+}
+
+/** De dónde salen los impuestos del banco: de las cargas (y cuánto cubre el porcentaje) y de las extracciones. */
+function DesgloseImpuestos({ c }: { c: ReturnType<typeof cuentasDelTurno> }) {
+  return (
+    <>
+      {c.impuestosCargas > 0 ? (
+        <>
+          <dt className={clases.desglose}>
+            · de las cargas
+            {c.poneLaAgencia > 0
+              ? ` (el porcentaje cubre ${formatearPesos(c.impuestosCargas - c.poneLaAgencia)}; pone la agencia ${formatearPesos(c.poneLaAgencia)})`
+              : ' (los cubre el porcentaje)'}
+          </dt>
+          <dd className={clases.desglose}>{formatearPesos(c.impuestosCargas)}</dd>
+        </>
+      ) : null}
+      {c.impuestosExtracciones > 0 ? (
+        <>
+          <dt className={clases.desglose}>· de las extracciones</dt>
+          <dd className={clases.desglose}>{formatearPesos(c.impuestosExtracciones)}</dd>
+        </>
+      ) : null}
+    </>
   );
 }
 

@@ -59,8 +59,14 @@ export type PedidoDetalle = Pedido & { eventos: EventoPedido[] };
 export interface ParametrosPedidos {
   comision: { modo: ModoComision; porcentajePb: number };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
-  retiro?: { comisionPb: number; diasSinCarga: number };
-  plataformas: { id: string; nombre: string }[];
+  /** Cada plataforma con su comisión de retiro y los impuestos del banco de cada etapa. */
+  plataformas: {
+    id: string;
+    nombre: string;
+    retiro?: { comisionPb: number; diasSinCarga: number };
+    impuestosCarga?: { nombre: string; pb: number }[];
+    impuestosExtraccion?: { nombre: string; pb: number }[];
+  }[];
 }
 
 export interface NuevoPedido {

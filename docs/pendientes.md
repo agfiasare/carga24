@@ -45,5 +45,5 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - Avisar comprobantes repetidos.
 - Cuentas de cobro: hecho (varios alias, activar/desactivar). A futuro: guardar en cada carga a qué cuenta transfirió el jugador (para el arqueo por banco) y que el jugador elija la cuenta si hay más de una activa.
 - Liquidación de comisiones a operadoras (definir reglas con el cliente).
-- Impuestos configurables por etapa (carga, rendición, liquidación…): propuesta del usuario del 09/12, a definir (ver handoff).
+- Impuestos por etapa: hecho (carga, extracción y rendición por plataforma; liquidación global). Falta: mostrarle al jugador por qué se le carga menos (descuento e impuestos) y confirmar con el cliente qué impuesto es cada uno (2,5 % y 0,6 %).
 - Avisos por WhatsApp (API oficial).

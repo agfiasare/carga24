@@ -1,8 +1,8 @@
-import { aplicarPorcentaje, calcularCarga, formatearPesos, liquidarComision } from '@carga24/shared';
+import { aplicarPorcentaje, calcularCarga, calcularImpuestos, formatearPesos, liquidarComision } from '@carga24/shared';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { administracion, type Configuracion as Config, type Plataforma } from '../../api/administracion';
+import { administracion, type Configuracion as Config, type ImpuestoComision, type Plataforma } from '../../api/administracion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
 import { formatearFecha, formatearHora, leerPesos } from '../../comun/formato';
@@ -65,8 +65,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   });
   const [pendientes, setPendientes] = useState(String(config.cuentasPendientesMaximas));
   const [fondo, setFondo] = useState(pesos(config.caja?.fondoExtracciones ?? 0));
-  const [retiroPct, setRetiroPct] = useState(porcentaje(config.retiro?.comisionPb ?? 0));
-  const [retiroDias, setRetiroDias] = useState(String(config.retiro?.diasSinCarga ?? 0));
+  const [impLiquidacion, setImpLiquidacion] = useState(aFilas(config.liquidacion?.impuestos ?? []));
   const [horario, setHorario] = useState(config.horario);
   const [whatsapp, setWhatsapp] = useState(config.whatsapp ?? '');
   const [sesionesStaff, setSesionesStaff] = useState(String(config.seguridad?.sesionesStaff ?? 1));
@@ -78,13 +77,11 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const guardar = useAccion(administracion.guardarConfiguracion);
 
   const pb = leerPorcentaje(pct);
-  const retiroPb = leerPorcentaje(retiroPct);
-  const diasSinCarga = Number(retiroDias);
-  const diasInvalidos = !Number.isInteger(diasSinCarga) || diasSinCarga < 0 || diasSinCarga > 365;
+  const impuestosLiquidacion = leerImpuestos(impLiquidacion);
   const montosLeidos = Object.fromEntries(Object.entries(montos).map(([k, v]) => [k, leerPesos(v)])) as Record<keyof typeof montos, number | null>;
   const cantidadPendientes = Number(pendientes);
   const fondoLeido = leerPesos(fondo);
-  const invalido = fondoLeido === null || pb === null || retiroPb === null || diasInvalidos || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
+  const invalido = fondoLeido === null || pb === null || !impuestosLiquidacion || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
   const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo;
   const ejemplo = pb !== null ? calcularCarga(1_000_000, pb, modo) : null;
 
@@ -95,7 +92,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
       rendicion: { diasCorte },
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
-      retiro: { comisionPb: retiroPb!, diasSinCarga },
+      liquidacion: { impuestos: impuestosLiquidacion! },
       caja: { fondoExtracciones: fondoLeido! },
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
@@ -157,27 +154,6 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
         ) : null}
       </section>
 
-      <section className={clases.tarjeta} aria-labelledby="t-retiro">
-        <h2 id="t-retiro">Comisión de retiro</h2>
-        <p className={clases.explicacion}>Se cobra a quien pide un retiro sin haber cargado con ustedes y se descuenta de lo que se le transfiere. Con 0 % no se cobra.</p>
-        <div className={clases.dosCampos}>
-          <CampoFormulario etiqueta="Porcentaje de retiro" inputMode="decimal" value={retiroPct} onChange={(e) => setRetiroPct(e.target.value)} error={retiroPb === null ? 'Entre 0 y 50' : undefined} />
-          <CampoFormulario
-            etiqueta="Sin cargas en los últimos (días)"
-            ayuda="0 = solo si nunca cargó con ustedes."
-            inputMode="numeric"
-            value={retiroDias}
-            onChange={(e) => setRetiroDias(e.target.value)}
-            error={diasInvalidos ? 'Entre 0 y 365' : undefined}
-          />
-        </div>
-        {retiroPb ? (
-          <p className={clases.explicacion}>
-            Ejemplo: pide {formatearPesos(1_000_000)}, se le transfieren <strong>{formatearPesos(1_000_000 - Math.round((1_000_000 * retiroPb) / 10_000))}</strong>.
-          </p>
-        ) : null}
-      </section>
-
       <section className={clases.tarjeta} aria-labelledby="t-rendicion">
         <h2 id="t-rendicion">Rendición a la plataforma</h2>
         <p className={clases.explicacion}>
@@ -195,6 +171,15 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
         <p className={clases.explicacion}>
           {diasCorte.length === 0 ? 'Rendición libre: no hay días fijos.' : `Corta ${new Intl.ListFormat('es', { type: 'conjunction' }).format(diasCorte.map((d) => `el ${DIAS_SEMANA[d]!.toLowerCase()}`))} a las 00:00.`}
         </p>
+      </section>
+
+      <section className={clases.tarjeta} aria-labelledby="t-liquidacion">
+        <h2 id="t-liquidacion">Impuestos de la liquidación</h2>
+        <p className={clases.explicacion}>
+          La liquidación es de toda la caja (no de una plataforma), por eso sus impuestos van acá. Se calculan sobre lo que se saca y salen de la caja en un movimiento aparte.
+          Por ahora no hay ninguno. Los de la carga, la extracción y la rendición son de cada plataforma (Plataformas → Impuestos y comisiones).
+        </p>
+        <EditorImpuestos titulo="Impuestos al liquidar" filas={impLiquidacion} alCambiar={setImpLiquidacion} placeholder="Ej.: Débitos y créditos" />
       </section>
 
         </>
@@ -348,8 +333,8 @@ function Plataformas() {
     <section className={clases.tarjeta} aria-labelledby="t-plataformas">
       <h2 id="t-plataformas">Plataformas</h2>
       <p className={clases.explicacion}>
-        Donde se carga el saldo. Siempre tiene que quedar al menos una activa. Cada una factura a su manera: lo que retiene de lo cargado y la comisión que le paga a la
-        agencia sobre el neto.
+        Donde se carga el saldo. Siempre tiene que quedar al menos una activa. Cada una tiene sus impuestos y comisiones por etapa: carga (impuestos del banco),
+        extracción (comisión de retiro e impuestos) y rendición (la comisión que le paga a la agencia y sus impuestos).
       </p>
       {fallo ? <Aviso tipo="error">{fallo.message}</Aviso> : null}
       {datos?.map((p) => (
@@ -361,7 +346,7 @@ function Plataformas() {
           <span className={clases.filaBotones}>
             {p.activa ? <Etiqueta tono="ok">Activa</Etiqueta> : <Etiqueta>Inactiva</Etiqueta>}
             <Boton variante="secundario" onClick={() => setEditando(p)}>
-              Facturación
+              Impuestos y comisiones
             </Boton>
             <Boton variante="secundario" onClick={() => (p.activa ? setDesactivar(p) : void cambiarEstado(p))}>
               {p.activa ? 'Desactivar' : 'Activar'}
@@ -394,107 +379,233 @@ function Plataformas() {
   );
 }
 
+const listaImpuestos = (lista: ImpuestoComision[]) => lista.map((i) => `${i.nombre} ${porcentaje(i.pb)} %`).join(', ');
+
 const textoFacturacion = (p: Plataforma) => {
   const partes = [
+    ...(p.impuestosCarga.length ? [`carga: ${listaImpuestos(p.impuestosCarga)}`] : []),
+    ...(p.comisionRetiroPb > 0 ? [`comisión de retiro ${porcentaje(p.comisionRetiroPb)} %`] : []),
+    ...(p.impuestosExtraccion.length ? [`extracción: ${listaImpuestos(p.impuestosExtraccion)}`] : []),
     ...(p.retencionPb > 0 ? [`retiene ${porcentaje(p.retencionPb)} % ${p.retencionIncluida ? '(incluido)' : '(sobre lo cargado)'}`] : []),
     ...(p.comisionPb > 0 ? [`paga ${porcentaje(p.comisionPb)} % del neto`] : []),
-    ...(p.impuestosComision.length ? [`impuestos ${p.impuestosComision.map((i) => `${i.nombre} ${porcentaje(i.pb)} %`).join(', ')}`] : []),
+    ...(p.impuestosComision.length ? [`impuestos de la comisión: ${listaImpuestos(p.impuestosComision)}`] : []),
   ];
-  return partes.length ? partes.join(' · ') : 'sin retención ni comisión';
+  return partes.length ? partes.join(' · ') : 'sin impuestos ni comisiones';
 };
 
 /** Ejemplo del modal: transfieren $ 100.000 con 3 % de descuento (neto $ 97.000). */
+const EJEMPLO_TRANSFERIDO = 10_000_000;
 const EJEMPLO_NETO = 9_700_000;
 
+type FilaImpuesto = { nombre: string; porcentaje: string };
+const aFilas = (lista: ImpuestoComision[]): FilaImpuesto[] => lista.map((i) => ({ nombre: i.nombre, porcentaje: porcentaje(i.pb) }));
+/** Lee las filas del editor; null si alguna está mal. */
+function leerImpuestos(filas: FilaImpuesto[]): ImpuestoComision[] | null {
+  const lista = filas.map((i) => ({ nombre: i.nombre.trim(), pb: leerPorcentaje(i.porcentaje) }));
+  return lista.every((i) => i.nombre && i.pb !== null) ? lista.map((i) => ({ nombre: i.nombre, pb: i.pb! })) : null;
+}
+
+/** Lista editable de impuestos de una etapa (nombre y %). */
+function EditorImpuestos({ titulo, filas, alCambiar, ayuda, placeholder }: { titulo: string; filas: FilaImpuesto[]; alCambiar: (f: FilaImpuesto[]) => void; ayuda?: string; placeholder: string }) {
+  const cambiar = (i: number, cambio: Partial<FilaImpuesto>) => alCambiar(filas.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
+  return (
+    <fieldset className={clases.impuestos}>
+      <legend>{titulo}</legend>
+      {filas.length === 0 ? <p className={clases.explicacion}>Sin impuestos.</p> : null}
+      {filas.map((imp, i) => (
+        <div key={i} className={clases.impuesto}>
+          <CampoFormulario etiqueta="Impuesto" placeholder={placeholder} value={imp.nombre} maxLength={40} onChange={(e) => cambiar(i, { nombre: e.target.value })} error={imp.nombre.trim() ? undefined : 'Poné el nombre'} />
+          <CampoFormulario etiqueta="%" inputMode="decimal" value={imp.porcentaje} onChange={(e) => cambiar(i, { porcentaje: e.target.value })} error={leerPorcentaje(imp.porcentaje) === null ? 'Entre 0 y 50' : undefined} />
+          <Boton variante="secundario" onClick={() => alCambiar(filas.filter((_, j) => j !== i))} aria-label={`Quitar ${imp.nombre || 'impuesto'}`}>
+            Quitar
+          </Boton>
+        </div>
+      ))}
+      {filas.length < 10 ? (
+        <Boton variante="secundario" onClick={() => alCambiar([...filas, { nombre: '', porcentaje: '0' }])}>
+          Agregar impuesto
+        </Boton>
+      ) : null}
+      {ayuda ? <p className={clases.explicacion}>{ayuda}</p> : null}
+    </fieldset>
+  );
+}
+
+const ETAPAS = [
+  { clave: 'carga', texto: 'Carga' },
+  { clave: 'extraccion', texto: 'Extracción' },
+  { clave: 'rendicion', texto: 'Rendición' },
+] as const;
+type Etapa = (typeof ETAPAS)[number]['clave'];
+
 /**
- * Cómo factura la plataforma: retención, comisión para la agencia sobre el neto cargado y los
- * impuestos que le descuenta a esa comisión. Los pedidos ya hechos guardan la suya.
+ * Reglas de la plataforma por etapa. Carga: impuestos del banco sobre lo transferido. Extracción: comisión de
+ * retiro e impuestos del banco sobre lo que se transfiere. Rendición: comisión para la agencia sobre el neto,
+ * sus impuestos y la retención. Los pedidos ya hechos guardan los suyos.
  */
 function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Plataforma; alCerrar: () => void; alGuardar: () => void }) {
+  const [etapa, setEtapa] = useState<Etapa>('carga');
+  const [impCarga, setImpCarga] = useState(aFilas(plataforma.impuestosCarga));
+  const [retiroPct, setRetiroPct] = useState(porcentaje(plataforma.comisionRetiroPb));
+  const [retiroDias, setRetiroDias] = useState(String(plataforma.retiroDiasSinCarga));
+  const [impExtraccion, setImpExtraccion] = useState(aFilas(plataforma.impuestosExtraccion));
   const [retencion, setRetencion] = useState(porcentaje(plataforma.retencionPb));
   const [incluida, setIncluida] = useState(plataforma.retencionIncluida);
   const [comision, setComision] = useState(porcentaje(plataforma.comisionPb));
-  const [impuestos, setImpuestos] = useState(plataforma.impuestosComision.map((i) => ({ nombre: i.nombre, porcentaje: porcentaje(i.pb) })));
+  const [impComision, setImpComision] = useState(aFilas(plataforma.impuestosComision));
   const guardar = useAccion(administracion.editarPlataforma);
+
+  const impuestosCarga = leerImpuestos(impCarga);
+  const comisionRetiroPb = leerPorcentaje(retiroPct);
+  const diasSinCarga = Number(retiroDias);
+  const diasValidos = Number.isInteger(diasSinCarga) && diasSinCarga >= 0 && diasSinCarga <= 365;
+  const impuestosExtraccion = leerImpuestos(impExtraccion);
   const retencionPb = leerPorcentaje(retencion);
   const comisionPb = leerPorcentaje(comision);
-  const impuestosPb = impuestos.map((i) => ({ nombre: i.nombre.trim(), pb: leerPorcentaje(i.porcentaje) }));
-  const impuestosValidos = impuestosPb.every((i) => i.nombre && i.pb !== null);
-  const valido = retencionPb !== null && comisionPb !== null && impuestosValidos;
-  const ejemplo =
-    comisionPb !== null && impuestosValidos
-      ? liquidarComision(aplicarPorcentaje(EJEMPLO_NETO, comisionPb), impuestosPb.map((i) => ({ nombre: i.nombre, pb: i.pb! })))
-      : null;
-  const cambiarImpuesto = (i: number, cambio: Partial<{ nombre: string; porcentaje: string }>) => setImpuestos((lista) => lista.map((x, j) => (j === i ? { ...x, ...cambio } : x)));
+  const impuestosComision = leerImpuestos(impComision);
+  const errores: Record<Etapa, boolean> = {
+    carga: !impuestosCarga,
+    extraccion: comisionRetiroPb === null || !diasValidos || !impuestosExtraccion,
+    rendicion: retencionPb === null || comisionPb === null || !impuestosComision,
+  };
+  const valido = !Object.values(errores).some(Boolean);
+
+  // Ejemplo de la carga: el banco descuenta sus impuestos de lo transferido; el descuento al jugador los cubre (o no).
+  const ejemploCarga = impuestosCarga ? calcularImpuestos(EJEMPLO_TRANSFERIDO, impuestosCarga).total : null;
+  const ejemploComision = comisionPb !== null && impuestosComision ? liquidarComision(aplicarPorcentaje(EJEMPLO_NETO, comisionPb), impuestosComision) : null;
 
   async function confirmar() {
     if (!valido) return;
-    const datos = { retencionPb, retencionIncluida: incluida, comisionPb, impuestosComision: impuestosPb.map((i) => ({ nombre: i.nombre, pb: i.pb! })) };
+    const datos = {
+      impuestosCarga: impuestosCarga!,
+      comisionRetiroPb: comisionRetiroPb!,
+      retiroDiasSinCarga: diasSinCarga,
+      impuestosExtraccion: impuestosExtraccion!,
+      retencionPb: retencionPb!,
+      retencionIncluida: incluida,
+      comisionPb: comisionPb!,
+      impuestosComision: impuestosComision!,
+    };
     if (await guardar.ejecutar(plataforma.id, datos)) alGuardar();
   }
 
   return (
     <ModalConfirmacion
-      titulo={`Facturación de ${plataforma.nombre}`}
+      titulo={`Impuestos y comisiones de ${plataforma.nombre}`}
       textoConfirmar="Guardar"
       cargando={guardar.cargando}
       confirmarDeshabilitado={!valido}
       alCerrar={alCerrar}
       alConfirmar={() => void confirmar()}
     >
-      <p className={clases.explicacion}>Los pedidos ya hechos no cambian.</p>
-      <CampoFormulario
-        etiqueta="Comisión que le paga a la agencia (% del neto)"
-        ayuda="Sobre el neto cargado (las extracciones no la cambian). Palpitos: 2,5."
-        inputMode="decimal"
-        value={comision}
-        onChange={(e) => setComision(e.target.value)}
-        error={comisionPb === null ? 'Entre 0 y 50' : undefined}
-      />
-      <fieldset className={clases.impuestos}>
-        <legend>Impuestos que le descuenta a la comisión</legend>
-        {impuestos.length === 0 ? <p className={clases.explicacion}>Sin impuestos.</p> : null}
-        {impuestos.map((imp, i) => (
-          <div key={i} className={clases.impuesto}>
-            <CampoFormulario etiqueta="Impuesto" placeholder="Ej.: Ingresos Brutos" value={imp.nombre} maxLength={40} onChange={(e) => cambiarImpuesto(i, { nombre: e.target.value })} error={imp.nombre.trim() ? undefined : 'Poné el nombre'} />
-            <CampoFormulario etiqueta="%" inputMode="decimal" value={imp.porcentaje} onChange={(e) => cambiarImpuesto(i, { porcentaje: e.target.value })} error={leerPorcentaje(imp.porcentaje) === null ? 'Entre 0 y 50' : undefined} />
-            <Boton variante="secundario" onClick={() => setImpuestos((lista) => lista.filter((_, j) => j !== i))} aria-label={`Quitar ${imp.nombre || 'impuesto'}`}>
-              Quitar
-            </Boton>
-          </div>
+      <div className={clases.pestanas} role="tablist" aria-label="Etapas">
+        {ETAPAS.map((e) => (
+          <button
+            key={e.clave}
+            type="button"
+            role="tab"
+            id={`etapa-${e.clave}`}
+            aria-selected={etapa === e.clave}
+            aria-controls={`panel-${e.clave}`}
+            className={clases.pestana}
+            onClick={() => setEtapa(e.clave)}
+          >
+            {e.texto}
+            {errores[e.clave] ? ' (revisar)' : ''}
+          </button>
         ))}
-        {impuestos.length < 10 ? (
-          <Boton variante="secundario" onClick={() => setImpuestos((lista) => [...lista, { nombre: '', porcentaje: '0' }])}>
-            Agregar impuesto
-          </Boton>
-        ) : null}
-        <p className={clases.explicacion}>Palpitos: PyP 2,3 · Ingresos Brutos 6,5 · Provincia 1,5.</p>
-      </fieldset>
-      {ejemplo ? (
-        <p className={clases.explicacion}>
-          Ejemplo: neto {formatearPesos(EJEMPLO_NETO)} → comisión{' '}
-          {formatearPesos(ejemplo.bruta)}
-          {ejemplo.totalImpuestos ? `, impuestos ${formatearPesos(ejemplo.totalImpuestos)}` : ''}, <strong>ganancia de la agencia {formatearPesos(ejemplo.neta)}</strong>.
-        </p>
+      </div>
+      <p className={clases.explicacion}>Los pedidos ya hechos no cambian: cada uno guarda los suyos.</p>
+
+      {etapa === 'carga' ? (
+        <div role="tabpanel" id="panel-carga" aria-labelledby="etapa-carga" className={clases.pila}>
+          <EditorImpuestos
+            titulo="Impuestos del banco sobre lo que transfiere el jugador"
+            filas={impCarga}
+            alCambiar={setImpCarga}
+            placeholder="Ej.: Débitos y créditos"
+            ayuda="Se descuentan al recibir la transferencia y salen de la caja con el turno (o con la carga, si es sin turno). Las cargas en efectivo no los tienen. Palpitos: 2,5 y 0,6."
+          />
+          {ejemploCarga ? (
+            <p className={clases.explicacion}>
+              Ejemplo: transfieren {formatearPesos(EJEMPLO_TRANSFERIDO)} → el banco descuenta <strong>{formatearPesos(ejemploCarga)}</strong>.
+            </p>
+          ) : null}
+        </div>
       ) : null}
-      <CampoFormulario
-        etiqueta="Retención de la plataforma (%)"
-        ayuda="Si la plataforma se queda con un % de lo cargado. Palpitos: 0 (los impuestos sobre lo transferido los paga la agencia)."
-        inputMode="decimal"
-        value={retencion}
-        onChange={(e) => setRetencion(e.target.value)}
-        error={retencionPb === null ? 'Entre 0 y 50' : undefined}
-      />
-      {retencionPb ? (
-        <SelectorFormulario
-          etiqueta="Cómo la calcula"
-          opciones={[
-            { valor: 'incluida', texto: 'Incluida en lo cargado (neto = cargado ÷ (1 + %))' },
-            { valor: 'sobre', texto: 'Sobre lo cargado (neto = cargado − el %)' },
-          ]}
-          value={incluida ? 'incluida' : 'sobre'}
-          onChange={(e) => setIncluida(e.target.value === 'incluida')}
-        />
+
+      {etapa === 'extraccion' ? (
+        <div role="tabpanel" id="panel-extraccion" aria-labelledby="etapa-extraccion" className={clases.pila}>
+          <div className={clases.dosCampos}>
+            <CampoFormulario
+              etiqueta="Comisión de retiro (%)"
+              ayuda="Ingreso de la agencia: se cobra a quien retira sin haber cargado con ustedes y se descuenta de lo que se le transfiere. Con 0 no se cobra."
+              inputMode="decimal"
+              value={retiroPct}
+              onChange={(e) => setRetiroPct(e.target.value)}
+              error={comisionRetiroPb === null ? 'Entre 0 y 50' : undefined}
+            />
+            <CampoFormulario
+              etiqueta="Sin cargas en los últimos (días)"
+              ayuda="0 = solo si nunca cargó con ustedes."
+              inputMode="numeric"
+              value={retiroDias}
+              onChange={(e) => setRetiroDias(e.target.value)}
+              error={diasValidos ? undefined : 'Entre 0 y 365'}
+            />
+          </div>
+          {comisionRetiroPb ? (
+            <p className={clases.explicacion}>
+              Ejemplo: pide {formatearPesos(1_000_000)}, se le transfieren <strong>{formatearPesos(1_000_000 - aplicarPorcentaje(1_000_000, comisionRetiroPb))}</strong>.
+            </p>
+          ) : null}
+          <EditorImpuestos
+            titulo="Impuestos del banco sobre lo que se le transfiere"
+            filas={impExtraccion}
+            alCambiar={setImpExtraccion}
+            placeholder="Ej.: Débitos y créditos"
+            ayuda="Salen de la caja con el turno. Los retiros en efectivo no los tienen."
+          />
+        </div>
+      ) : null}
+
+      {etapa === 'rendicion' ? (
+        <div role="tabpanel" id="panel-rendicion" aria-labelledby="etapa-rendicion" className={clases.pila}>
+          <CampoFormulario
+            etiqueta="Comisión que le paga a la agencia (% del neto)"
+            ayuda="Sobre el neto cargado (las extracciones no la cambian); la paga al rendir. Palpitos: 2,5."
+            inputMode="decimal"
+            value={comision}
+            onChange={(e) => setComision(e.target.value)}
+            error={comisionPb === null ? 'Entre 0 y 50' : undefined}
+          />
+          <EditorImpuestos titulo="Impuestos que le descuenta a la comisión" filas={impComision} alCambiar={setImpComision} placeholder="Ej.: Ingresos Brutos" ayuda="Palpitos: PyP 2,3 · Ingresos Brutos 6,5 · Provincia 1,5." />
+          {ejemploComision ? (
+            <p className={clases.explicacion}>
+              Ejemplo: neto {formatearPesos(EJEMPLO_NETO)} → comisión {formatearPesos(ejemploComision.bruta)}
+              {ejemploComision.totalImpuestos ? `, impuestos ${formatearPesos(ejemploComision.totalImpuestos)}` : ''}, <strong>ganancia de la agencia {formatearPesos(ejemploComision.neta)}</strong>.
+            </p>
+          ) : null}
+          <CampoFormulario
+            etiqueta="Retención de la plataforma (%)"
+            ayuda="Si la plataforma se queda con un % de lo cargado. Palpitos: 0 (los impuestos sobre lo transferido los paga la agencia)."
+            inputMode="decimal"
+            value={retencion}
+            onChange={(e) => setRetencion(e.target.value)}
+            error={retencionPb === null ? 'Entre 0 y 50' : undefined}
+          />
+          {retencionPb ? (
+            <SelectorFormulario
+              etiqueta="Cómo la calcula"
+              opciones={[
+                { valor: 'incluida', texto: 'Incluida en lo cargado (neto = cargado ÷ (1 + %))' },
+                { valor: 'sobre', texto: 'Sobre lo cargado (neto = cargado − el %)' },
+              ]}
+              value={incluida ? 'incluida' : 'sobre'}
+              onChange={(e) => setIncluida(e.target.value === 'incluida')}
+            />
+          ) : null}
+        </div>
       ) : null}
       {guardar.error ? <Aviso tipo="error">{guardar.error.message}</Aviso> : null}
     </ModalConfirmacion>

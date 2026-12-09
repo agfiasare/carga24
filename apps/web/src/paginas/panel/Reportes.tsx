@@ -83,14 +83,27 @@ export function Reportes() {
               titulo="Ganancia de la agencia"
               valor={formatearPesos(r.totales.gananciaAgencia)}
               destacado
-              detalle={`comisión neta de plataformas ${formatearPesos(r.totales.comisionPlataformasNeta)}${r.totales.comisionRetiros ? ` + comisión de retiros ${formatearPesos(r.totales.comisionRetiros)}` : ''}`}
+              detalle={[
+                `comisión neta de plataformas ${formatearPesos(r.totales.comisionPlataformasNeta)}`,
+                ...(r.totales.comisionRetiros ? [`+ comisión de retiros ${formatearPesos(r.totales.comisionRetiros)}`] : []),
+                ...(r.totales.diferenciaCargas ? [`${r.totales.diferenciaCargas > 0 ? '+' : '−'} descuento − impuestos de cargas ${formatearPesos(Math.abs(r.totales.diferenciaCargas))}`] : []),
+                ...(r.totales.impuestosExtracciones ? [`− impuestos de extracciones ${formatearPesos(r.totales.impuestosExtracciones)}`] : []),
+              ].join(' ')}
             />
             <Indicador
               titulo="Comisión de plataformas"
               valor={formatearPesos(r.totales.comisionPlataformas)}
               detalle={`sobre el neto cargado; impuestos ${formatearPesos(r.totales.impuestosComision)}`}
             />
-            <Indicador titulo="Descuento a jugadores" valor={formatearPesos(r.totales.descuentoCargas)} detalle="cubre los impuestos sobre lo transferido" />
+            <Indicador
+              titulo="Descuento a jugadores"
+              valor={formatearPesos(r.totales.descuentoCargas)}
+              detalle={
+                r.totales.impuestosCargas
+                  ? `impuestos del banco ${formatearPesos(r.totales.impuestosCargas)}; ${r.totales.diferenciaCargas < 0 ? `pone la agencia ${formatearPesos(-r.totales.diferenciaCargas)}` : `sobran ${formatearPesos(r.totales.diferenciaCargas)}`}`
+                  : 'cubre los impuestos del banco sobre lo transferido'
+              }
+            />
             <Indicador titulo="Cargas (ticket)" valor={formatearPesos(r.totales.cargas.acreditado)} detalle={`${r.totales.cargas.cantidad} · transferido ${formatearPesos(r.totales.cargas.transferido)}`} />
             <Indicador titulo="Retiros pagados" valor={formatearPesos(r.totales.retiros.pagado)} detalle={`${r.totales.retiros.cantidad} retiros`} />
             <Indicador titulo="Rechazados / en curso" valor={`${r.totales.rechazados} / ${r.totales.enCurso}`} detalle={`de ${r.totales.pedidos} pedidos`} />
