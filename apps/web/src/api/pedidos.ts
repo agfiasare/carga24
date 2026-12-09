@@ -1,4 +1,4 @@
-import type { EstadoPedido, MedioPago, ModoComision, MotivoRechazo, TipoPedido } from '@carga24/shared';
+import type { EstadoPedido, MedioPago, ModoComision, TramoComision, MotivoRechazo, TipoPedido } from '@carga24/shared';
 import { seguirPeticion } from './actividad';
 import { api, ErrorApi } from './cliente';
 
@@ -57,7 +57,8 @@ export interface EventoPedido {
 export type PedidoDetalle = Pedido & { eventos: EventoPedido[] };
 
 export interface ParametrosPedidos {
-  comision: { modo: ModoComision; porcentajePb: number };
+  /** Porcentaje desde $ 0 y tramos por monto transferido (el % va sobre todo el monto). */
+  comision: { modo: ModoComision; porcentajePb: number; tramos?: TramoComision[] | null };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
   /** Cada plataforma con su comisión de retiro y los impuestos del banco de cada etapa. */
   plataformas: {

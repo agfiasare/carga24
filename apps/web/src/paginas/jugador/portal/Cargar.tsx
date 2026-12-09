@@ -1,4 +1,4 @@
-import { calcularCarga, formatearPesos } from '@carga24/shared';
+import { calcularCargaConTramos, formatearPesos } from '@carga24/shared';
 import { Camera, Check, Copy, FileCheck2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
@@ -32,7 +32,7 @@ export function Cargar() {
 
   const monto = leerPesos(montoTexto);
   const descuento = parametros?.comision.modo === 'descuento';
-  const calculo = monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo) : null;
+  const calculo = monto && parametros ? calcularCargaConTramos(monto, { ...parametros.comision, tramos: parametros.comision.tramos ?? [] }) : null;
   const fueraDeRango = monto && parametros ? monto < parametros.montos.cargaMinima || monto > parametros.montos.cargaMaxima : false;
   const usables = (cuentas ?? []).filter((c) => c.estado !== 'rechazada');
   const cuentaElegida = cuentaId || (usables.length === 1 ? usables[0]!.id : '');
@@ -82,7 +82,7 @@ export function Cargar() {
             <dl className={clases.calculo} aria-live="polite">
               <dt>Transferís</dt>
               <dd className={clases.total}>{formatearPesos(calculo.pagado)}</dd>
-              <dt>Comisión ({String(parametros.comision.porcentajePb / 100).replace('.', ',')} %)</dt>
+              <dt>Comisión ({String(calculo.porcentaje / 100).replace('.', ',')} %)</dt>
               <dd>{formatearPesos(calculo.ganancia)}</dd>
               <dt>Se carga en tu usuario</dt>
               <dd>{formatearPesos(calculo.ticket)}</dd>

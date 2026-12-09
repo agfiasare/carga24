@@ -52,6 +52,34 @@ export function calcularCarga(monto: Centavos, porcentaje: PuntosBasicos, modo: 
   return { pagado: ticket + ganancia, ticket, ganancia };
 }
 
+/** Tramo de la comisión a jugadores: desde este monto transferido (inclusive), este porcentaje. */
+export interface TramoComision {
+  desde: Centavos;
+  pb: PuntosBasicos;
+}
+
+/** Comisión a jugadores: el porcentaje base (desde $ 0) y los tramos por monto transferido. */
+export interface ReglaComision {
+  modo: ModoComision;
+  porcentajePb: PuntosBasicos;
+  tramos?: readonly TramoComision[];
+}
+
+/**
+ * Carga con la comisión por tramos: el porcentaje sale de lo que transfiere el jugador y se aplica a todo
+ * el monto. Ej. (descuento, 3 % desde $ 0, 2 % desde $ 1.000): transfiere $ 5.000 → 2 % → ganancia $ 100.
+ * En recargo lo transferido depende del porcentaje: se toma el tramo más alto al que llega lo transferido
+ * con ese porcentaje (ante la duda, el más barato para el jugador).
+ */
+export function calcularCargaConTramos(monto: Centavos, regla: ReglaComision): CalculoCarga & { porcentaje: PuntosBasicos } {
+  const tramos = [{ desde: 0, pb: regla.porcentajePb }, ...(regla.tramos ?? []).filter((t) => t.desde > 0)].sort((a, b) => b.desde - a.desde);
+  for (const t of tramos) {
+    const calculo = calcularCarga(monto, t.pb, regla.modo);
+    if (calculo.pagado >= t.desde) return { ...calculo, porcentaje: t.pb };
+  }
+  return { ...calcularCarga(monto, regla.porcentajePb, regla.modo), porcentaje: regla.porcentajePb };
+}
+
 /** Cómo factura cada plataforma lo cargado (se configura por plataforma). */
 export interface ReglaPlataforma {
   /** Lo que retiene la plataforma (en Palpitos, el 2,5 % de la ley 27.346). */

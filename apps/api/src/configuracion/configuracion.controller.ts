@@ -25,6 +25,12 @@ const esquemaConfiguracion = z
       .object({
         modo: z.enum(['recargo', 'descuento']),
         porcentajePb: z.number().int().min(0).max(5_000, 'La comisión no puede superar el 50 %'),
+        /** Tramos por monto transferido (el porcentajePb rige desde $ 0 hasta el primero). */
+        tramos: z
+          .array(z.object({ desde: centavos.min(1, 'El tramo tiene que empezar en más de $ 0'), pb: z.number().int().min(0).max(5_000, 'La comisión no puede superar el 50 %') }))
+          .max(20, 'Son demasiados tramos')
+          .refine((t) => new Set(t.map((x) => x.desde)).size === t.length, 'Dos tramos empiezan en el mismo monto')
+          .transform((t) => [...t].sort((a, b) => a.desde - b.desde)),
       })
       .partial(),
     montos: z.object({ cargaMinima: centavos, cargaMaxima: centavos, retiroMinimo: centavos, retiroConAprobacionDesde: centavos }).partial(),
@@ -84,6 +90,7 @@ type DatosEditarPlataforma = z.infer<typeof esquemaEditarPlataforma>;
 const CLAVES = {
   'comision.modo': ['comision', 'modo'],
   'comision.porcentaje_pb': ['comision', 'porcentajePb'],
+  'comision.tramos': ['comision', 'tramos'],
   'montos.carga_minima': ['montos', 'cargaMinima'],
   'montos.carga_maxima': ['montos', 'cargaMaxima'],
   'montos.retiro_minimo': ['montos', 'retiroMinimo'],

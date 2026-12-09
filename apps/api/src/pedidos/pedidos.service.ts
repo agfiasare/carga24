@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PromocionesService } from '../promociones/promociones.js';
-import { aplicarPorcentaje, calcularCarga, calcularImpuestos, calcularPlataforma, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
+import { aplicarPorcentaje, calcularCargaConTramos, calcularImpuestos, calcularPlataforma, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { impuestosDe, saldoCaja } from '../caja/balance.js';
 import { bloquearCaja, SIN_TURNO, turnoAbiertoDe } from '../caja/candado.js';
@@ -195,7 +195,8 @@ export class PedidosService {
       if (datos.monto < montos.cargaMinima || datos.monto > montos.cargaMaxima) {
         throw new BadRequestException(`La carga tiene que ser de ${formatearPesos(montos.cargaMinima)} a ${formatearPesos(montos.cargaMaxima)}`);
       }
-      const calculo = calcularCarga(datos.monto, comision.porcentajePb, comision.modo);
+      // Comisión por tramos según lo que transfiere el jugador; el % va sobre todo el monto.
+      const calculo = calcularCargaConTramos(datos.monto, comision);
       // `monto` = el ticket: lo que la operadora carga en la plataforma y recibe el jugador entero.
       // La retención y la comisión de la plataforma son de la facturación con ella, cada una con su regla.
       const factura = calcularPlataforma(calculo.ticket, { retencionPb: plataforma.retencionPb, retencionIncluida: plataforma.retencionIncluida, comisionPb: plataforma.comisionPb });
@@ -203,7 +204,7 @@ export class PedidosService {
         monto: calculo.ticket,
         montoPagado: calculo.pagado,
         ganancia: calculo.ganancia,
-        comisionPb: comision.porcentajePb,
+        comisionPb: calculo.porcentaje,
         impuesto: factura.retencion,
         comisionPlataforma: factura.comision,
       };

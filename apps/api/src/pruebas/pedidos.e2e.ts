@@ -71,6 +71,37 @@ describe('Pedidos: alta manual, cola y cambios de estado', () => {
       expect(eventos.at(-1)).toMatchObject({ tipo: 'pedido.creado', pedidoId: body.id });
     });
 
+    it('la comisión va por tramos según lo que transfiere el jugador, sobre todo el monto', async () => {
+      const admin = staff.admin!;
+      await admin.put(`${API}/configuracion`).send({ comision: { tramos: [{ desde: 0, pb: 100 }] } }).expect(400);
+      await admin.put(`${API}/configuracion`).send({ comision: { tramos: [{ desde: 500_000, pb: 200 }, { desde: 500_000, pb: 100 }] } }).expect(400);
+      const config = (
+        await admin
+          .put(`${API}/configuracion`)
+          .send({ comision: { modo: 'descuento', porcentajePb: 300, tramos: [{ desde: 10_000_000, pb: 150 }, { desde: 1_000_000, pb: 200 }] } })
+          .expect(200)
+      ).body;
+      // Se guardan ordenados por monto.
+      expect(config.comision.tramos).toEqual([
+        { desde: 1_000_000, pb: 200 },
+        { desde: 10_000_000, pb: 150 },
+      ]);
+      try {
+        const chica = await staff.laura!.post(`${API}/pedidos`).send(nuevaCarga({ monto: 500_000, medioPago: 'efectivo' })).expect(201);
+        expect(chica.body).toMatchObject({ montoPagado: 500_000, monto: 485_000, ganancia: 15_000, comisionPb: 300 });
+        const justo = await staff.laura!.post(`${API}/pedidos`).send(nuevaCarga({ monto: 1_000_000, medioPago: 'efectivo' })).expect(201);
+        expect(justo.body).toMatchObject({ montoPagado: 1_000_000, monto: 980_000, ganancia: 20_000, comisionPb: 200 });
+        const grande = await staff.laura!.post(`${API}/pedidos`).send(nuevaCarga({ monto: 20_000_000, medioPago: 'efectivo' })).expect(201);
+        expect(grande.body).toMatchObject({ ganancia: 300_000, comisionPb: 150 });
+        const { body } = await staff.laura!.get(`${API}/pedidos/parametros`).expect(200);
+        expect(body.comision.tramos).toHaveLength(2);
+        for (const p of [chica, justo, grande]) await staff.laura!.post(`${API}/pedidos/${p.body.id}/tomar`).expect(200);
+        for (const p of [chica, justo, grande]) await staff.laura!.post(`${API}/pedidos/${p.body.id}/rechazar`).send({ motivo: 'no_llego' }).expect(200);
+      } finally {
+        await admin.put(`${API}/configuracion`).send({ comision: { modo: 'recargo', porcentajePb: 500, tramos: [] } }).expect(200);
+      }
+    });
+
     it('con un teléfono sin cuenta deja el pedido a ese número; con uno con cuenta lo asocia', async () => {
       const nuevo = await staff.laura!.post(`${API}/pedidos`).send({ ...nuevaCarga(), jugadorId: undefined, telefono: '11 9999 0000', medioPago: 'efectivo' }).expect(201);
       expect(nuevo.body).toMatchObject({ jugador: null, telefono: '5491199990000' });

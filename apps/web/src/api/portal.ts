@@ -1,4 +1,4 @@
-import type { EstadoPedido, ModoComision, TipoPedido } from '@carga24/shared';
+import type { EstadoPedido, ModoComision, TramoComision, TipoPedido } from '@carga24/shared';
 import { seguirPeticion } from './actividad';
 import { api, ErrorApi } from './cliente';
 
@@ -40,7 +40,8 @@ export interface PlataformaPortal {
 }
 
 export interface ParametrosPortal {
-  comision: { modo: ModoComision; porcentajePb: number };
+  /** Porcentaje desde $ 0 y tramos por monto transferido (el % va sobre todo el monto). */
+  comision: { modo: ModoComision; porcentajePb: number; tramos?: TramoComision[] | null };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
   cuentasPendientesMaximas: number;
   /** Dónde transferir: las cuentas de cobro activas (puede haber una de respaldo). Vacío = hoy no se reciben transferencias. */

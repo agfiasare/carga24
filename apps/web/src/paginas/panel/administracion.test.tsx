@@ -94,6 +94,41 @@ const config: Config = {
 };
 
 describe('Configuración', () => {
+  it('la comisión a jugadores puede ir por tramos de monto transferido', async () => {
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo(['configuracion.editar'])),
+      'GET /configuracion': respuesta(200, { ...config, comision: { modo: 'descuento', porcentajePb: 300, tramos: [] } }),
+      'PUT /configuracion': (cuerpo) => respuesta(200, { ...config, ...(cuerpo as object), actualizadoEn: '2026-11-20T12:00:00Z' }),
+    });
+    montar('/panel/configuracion', <Configuracion />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Agregar tramo' }));
+    await userEvent.type(screen.getByLabelText('Desde ($)'), '10.000');
+    await userEvent.clear(screen.getByLabelText('%'));
+    await userEvent.type(screen.getByLabelText('%'), '2');
+    await userEvent.click(screen.getByRole('button', { name: 'Agregar tramo' }));
+    await userEvent.type(screen.getAllByLabelText('Desde ($)')[1]!, '10.000');
+    expect(await screen.findAllByText(/Ya hay un tramo/)).toHaveLength(2);
+    await userEvent.clear(screen.getAllByLabelText('Desde ($)')[1]!);
+    await userEvent.type(screen.getAllByLabelText('Desde ($)')[1]!, '1.000');
+    expect(screen.queryByText(/Ya hay un tramo/)).not.toBeInTheDocument();
+    // $ 10.000 transferidos caen en el tramo de $ 1.000 (3 % por defecto en la fila nueva).
+    expect(screen.getByText(/menos de \$\s1\.000: 3 % · desde \$\s1\.000: 3 % · desde \$\s10\.000: 2 %/)).toBeInTheDocument();
+    expect(screen.getByText(/Ejemplo con/)).toHaveTextContent('(2 %)');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar configuración' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sí, cambiar' }));
+    expect(await screen.findByText(/Configuración guardada/)).toBeInTheDocument();
+    expect(api.enviado('PUT /configuracion')[0]).toMatchObject({
+      comision: {
+        modo: 'descuento',
+        porcentajePb: 300,
+        tramos: [
+          { desde: 100_000, pb: 300 },
+          { desde: 1_000_000, pb: 200 },
+        ],
+      },
+    });
+  });
+
   it('cada plataforma tiene sus impuestos y comisiones por etapa, en pestañas', async () => {
     const plataforma = {
       id: 'pl1',

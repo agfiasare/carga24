@@ -1,4 +1,4 @@
-import { calcularCarga, calcularImpuestos, formatearPesos, type MedioPago, type TipoPedido } from '@carga24/shared';
+import { calcularCargaConTramos, calcularImpuestos, formatearPesos, type MedioPago, type TipoPedido } from '@carga24/shared';
 import { Search, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { jugadores, type CuentaJugador, type JugadorPanel } from '../../../api/gestion';
@@ -80,7 +80,7 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
 
   const monto = leerPesos(montoTexto);
   const cuentasValidas = cuentas.filter((c) => (tipo === 'retiro' ? c.estado === 'verificada' : c.estado !== 'rechazada'));
-  const calculo = tipo === 'carga' && monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo) : null;
+  const calculo = tipo === 'carga' && monto && parametros ? calcularCargaConTramos(monto, { ...parametros.comision, tramos: parametros.comision.tramos ?? [] }) : null;
   // Reglas de la plataforma elegida: comisión de retiro e impuestos del banco (en efectivo no hay).
   const elegida = parametros?.plataformas.find((p) => p.id === plataformaId);
   const retiro = elegida?.retiro;
@@ -205,7 +205,7 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
         {calculo && parametros ? (
           <p className={clases.calculo} aria-live="polite">
             Se carga en la plataforma (le llega entero) <strong>{formatearPesos(calculo.ticket)}</strong> · transfiere <strong>{formatearPesos(calculo.pagado)}</strong> · porcentaje{' '}
-            {formatearPesos(calculo.ganancia)} ({String(parametros.comision.porcentajePb / 100).replace('.', ',')} % {parametros.comision.modo})
+            {formatearPesos(calculo.ganancia)} ({String(calculo.porcentaje / 100).replace('.', ',')} % {parametros.comision.modo})
             {impuestosBanco > 0 ? (
               <>
                 {' '}

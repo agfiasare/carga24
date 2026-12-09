@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarPorcentaje, calcularCarga, calcularPlataforma, comisionOperador, formatearPesos, calcularImpuestos, liquidarComision, pesosACentavos } from './dinero.js';
+import { aplicarPorcentaje, calcularCarga, calcularCargaConTramos, calcularPlataforma, comisionOperador, formatearPesos, calcularImpuestos, liquidarComision, pesosACentavos } from './dinero.js';
 
 describe('calcularCarga', () => {
   it('recargo: carga $10.000, paga $10.500 con 5 %', () => {
@@ -105,5 +105,31 @@ describe('calcularImpuestos', () => {
   it('sin impuestos o sin importe no hay nada', () => {
     expect(calcularImpuestos(10_000_000).total).toBe(0);
     expect(calcularImpuestos(0, [{ nombre: 'X', pb: 250 }]).total).toBe(0);
+  });
+});
+
+describe('calcularCargaConTramos', () => {
+  const tramos = [
+    { desde: 100_000, pb: 200 },
+    { desde: 1_000_000, pb: 150 },
+  ];
+  it('descuento: el tramo sale de lo transferido y el % va sobre todo el monto', () => {
+    const regla = { modo: 'descuento' as const, porcentajePb: 300, tramos };
+    expect(calcularCargaConTramos(99_999, regla)).toMatchObject({ porcentaje: 300, ganancia: 3_000 });
+    expect(calcularCargaConTramos(100_000, regla)).toMatchObject({ porcentaje: 200, ganancia: 2_000, ticket: 98_000 });
+    expect(calcularCargaConTramos(500_000, regla)).toMatchObject({ porcentaje: 200, ganancia: 10_000 });
+    expect(calcularCargaConTramos(2_000_000, regla)).toMatchObject({ porcentaje: 150, ganancia: 30_000 });
+  });
+
+  it('recargo: el tramo al que llega lo transferido con su %', () => {
+    const regla = { modo: 'recargo' as const, porcentajePb: 300, tramos };
+    // Ticket $ 980 → con 2 % transfiere $ 999,60 (no llega a $ 1.000) → 3 %.
+    expect(calcularCargaConTramos(98_000, regla)).toMatchObject({ porcentaje: 300, pagado: 100_940 });
+    // Ticket $ 990 → con 2 % transfiere $ 1.009,80 → 2 %.
+    expect(calcularCargaConTramos(99_000, regla)).toMatchObject({ porcentaje: 200, pagado: 100_980 });
+  });
+
+  it('sin tramos es el porcentaje de siempre', () => {
+    expect(calcularCargaConTramos(100_000, { modo: 'descuento', porcentajePb: 300 })).toEqual({ ...calcularCarga(100_000, 300, 'descuento'), porcentaje: 300 });
   });
 });

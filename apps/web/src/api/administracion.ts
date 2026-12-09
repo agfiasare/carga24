@@ -1,8 +1,9 @@
-import type { EstadoPedido, ModoComision, TipoPedido } from '@carga24/shared';
+import type { EstadoPedido, ModoComision, TramoComision, TipoPedido } from '@carga24/shared';
 import { api } from './cliente';
 
 export interface Configuracion {
-  comision: { modo: ModoComision; porcentajePb: number };
+  /** Porcentaje desde $ 0 y tramos por monto transferido (el % va sobre todo el monto). */
+  comision: { modo: ModoComision; porcentajePb: number; tramos?: TramoComision[] | null };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
   cuentasPendientesMaximas: number;
   /** Sesiones simultáneas por persona del staff (1 a 3). */

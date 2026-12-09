@@ -1,4 +1,4 @@
-import { aplicarPorcentaje, calcularCarga, calcularImpuestos, formatearPesos, liquidarComision } from '@carga24/shared';
+import { aplicarPorcentaje, calcularCargaConTramos, calcularImpuestos, formatearPesos, liquidarComision } from '@carga24/shared';
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -12,6 +12,11 @@ import clases from './panel.module.css';
 
 const pesos = (centavos: number) => (centavos / 100).toLocaleString('es-AR', { maximumFractionDigits: 2 });
 const porcentaje = (pb: number) => (pb / 100).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+/** "3 %" o, con tramos, "menos de $ 1.000: 3 % · desde $ 1.000: 2 % · desde $ 10.000: 1,5 %". */
+const textoTramos = (base: number, tramos: { desde: number; pb: number }[]) =>
+  tramos.length
+    ? [`menos de ${formatearPesos(tramos[0]!.desde)}: ${porcentaje(base)} %`, ...tramos.map((t) => `desde ${formatearPesos(t.desde)}: ${porcentaje(t.pb)} %`)].join(' · ')
+    : `${porcentaje(base)} %`;
 const leerPorcentaje = (texto: string): number | null => {
   const n = Number(texto.replace(',', '.'));
   return texto.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) : null;
@@ -56,6 +61,8 @@ export function Configuracion() {
 function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar: (c: Config) => void; seccion: Seccion | undefined }) {
   const [modo, setModo] = useState(config.comision.modo);
   const [pct, setPct] = useState(porcentaje(config.comision.porcentajePb));
+  const tramosGuardados = config.comision.tramos ?? [];
+  const [tramos, setTramos] = useState(tramosGuardados.map((t) => ({ desde: pesos(t.desde), porcentaje: porcentaje(t.pb) })));
   const [diasCorte, setDiasCorte] = useState<number[]>(config.rendicion?.diasCorte ?? [2, 5]);
   const [montos, setMontos] = useState({
     cargaMinima: pesos(config.montos.cargaMinima),
@@ -77,18 +84,25 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const guardar = useAccion(administracion.guardarConfiguracion);
 
   const pb = leerPorcentaje(pct);
+  // Tramos: desde un monto transferido (> $ 0, sin repetir), un porcentaje sobre todo el monto.
+  const tramosLeidos = tramos.map((t) => ({ desde: leerPesos(t.desde), pb: leerPorcentaje(t.porcentaje) }));
+  const desdeRepetido = (i: number) => tramosLeidos.some((t, j) => j !== i && t.desde !== null && t.desde === tramosLeidos[i]!.desde);
+  const tramosValidos = tramosLeidos.every((t, i) => t.desde !== null && t.desde > 0 && t.pb !== null && !desdeRepetido(i));
+  const tramosFinales = tramosValidos ? tramosLeidos.map((t) => ({ desde: t.desde!, pb: t.pb! })).sort((a, b) => a.desde - b.desde) : null;
+  const cambiaTramos = tramosFinales !== null && JSON.stringify(tramosFinales) !== JSON.stringify(tramosGuardados);
+  const ejemplo = pb !== null && tramosFinales ? calcularCargaConTramos(1_000_000, { modo, porcentajePb: pb, tramos: tramosFinales }) : null;
+  const cambiarTramo = (i: number, cambio: Partial<{ desde: string; porcentaje: string }>) => setTramos((lista) => lista.map((t, j) => (j === i ? { ...t, ...cambio } : t)));
   const impuestosLiquidacion = leerImpuestos(impLiquidacion);
   const montosLeidos = Object.fromEntries(Object.entries(montos).map(([k, v]) => [k, leerPesos(v)])) as Record<keyof typeof montos, number | null>;
   const cantidadPendientes = Number(pendientes);
   const fondoLeido = leerPesos(fondo);
-  const invalido = fondoLeido === null || pb === null || !impuestosLiquidacion || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
-  const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo;
-  const ejemplo = pb !== null ? calcularCarga(1_000_000, pb, modo) : null;
+  const invalido = fondoLeido === null || pb === null || !tramosFinales || !impuestosLiquidacion || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
+  const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo || cambiaTramos;
 
   async function enviar() {
     if (invalido) return;
     const resultado = await guardar.ejecutar({
-      comision: { modo, porcentajePb: pb! },
+      comision: { modo, porcentajePb: pb!, tramos: tramosFinales! },
       rendicion: { diasCorte },
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
@@ -143,11 +157,46 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
             value={modo}
             onChange={(e) => setModo(e.target.value as Config['comision']['modo'])}
           />
-          <CampoFormulario etiqueta="Porcentaje" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} error={pb === null ? 'Entre 0 y 50' : undefined} />
+          <CampoFormulario
+            etiqueta="Porcentaje"
+            ayuda={tramos.length ? 'Desde $ 0 hasta el primer tramo.' : undefined}
+            inputMode="decimal"
+            value={pct}
+            onChange={(e) => setPct(e.target.value)}
+            error={pb === null ? 'Entre 0 y 50' : undefined}
+          />
         </div>
+        <fieldset className={clases.impuestos}>
+          <legend>Porcentaje por monto transferido</legend>
+          <p className={clases.explicacion}>
+            Cada tramo rige desde ese monto (inclusive) en adelante, según lo que transfiere el jugador, y el porcentaje va sobre todo el monto. Sin tramos, es el mismo
+            porcentaje para todas las cargas. Es igual para todas las plataformas.
+          </p>
+          {tramos.map((t, i) => (
+            <div key={i} className={clases.impuesto}>
+              <CampoFormulario
+                etiqueta="Desde ($)"
+                inputMode="decimal"
+                value={t.desde}
+                onChange={(e) => cambiarTramo(i, { desde: e.target.value })}
+                error={!tramosLeidos[i]!.desde ? 'Más de $ 0' : desdeRepetido(i) ? 'Ya hay un tramo con ese monto' : undefined}
+              />
+              <CampoFormulario etiqueta="%" inputMode="decimal" value={t.porcentaje} onChange={(e) => cambiarTramo(i, { porcentaje: e.target.value })} error={tramosLeidos[i]!.pb === null ? 'Entre 0 y 50' : undefined} />
+              <Boton variante="secundario" onClick={() => setTramos((lista) => lista.filter((_, j) => j !== i))} aria-label={`Quitar el tramo desde ${t.desde || 'sin monto'}`}>
+                Quitar
+              </Boton>
+            </div>
+          ))}
+          {tramos.length < 20 ? (
+            <Boton variante="secundario" onClick={() => setTramos((lista) => [...lista, { desde: '', porcentaje: pct }])}>
+              Agregar tramo
+            </Boton>
+          ) : null}
+          {pb !== null && tramosFinales?.length ? <p className={clases.explicacion}>{textoTramos(pb, tramosFinales)}</p> : null}
+        </fieldset>
         {ejemplo ? (
           <p className={clases.explicacion}>
-            Ejemplo con {formatearPesos(1_000_000)}: transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, se le cargan <strong>{formatearPesos(ejemplo.ticket)}</strong>{' '}
+            Ejemplo con {formatearPesos(1_000_000)} ({porcentaje(ejemplo.porcentaje)} %): transfiere <strong>{formatearPesos(ejemplo.pagado)}</strong>, se le cargan <strong>{formatearPesos(ejemplo.ticket)}</strong>{' '}
             (le llegan enteros) y la ganancia es <strong>{formatearPesos(ejemplo.ganancia)}</strong>.{' '}
             {modo === 'descuento' ? 'El porcentaje sale de lo que transfiere el jugador y el resto se le carga.' : 'El porcentaje va sobre el ticket y el jugador lo paga encima.'}
           </p>
@@ -294,9 +343,9 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
       {confirmar ? (
         <ModalConfirmacion titulo="¿Cambiás la comisión?" textoConfirmar="Sí, cambiar" cargando={guardar.cargando} alConfirmar={() => void enviar()} alCerrar={() => setConfirmar(false)}>
           <p>
-            Pasa de {porcentaje(config.comision.porcentajePb)} % ({config.comision.modo}) a{' '}
+            Pasa de {textoTramos(config.comision.porcentajePb, tramosGuardados)} ({config.comision.modo}) a{' '}
             <strong>
-              {pct} % ({modo})
+              {pb !== null && tramosFinales ? textoTramos(pb, tramosFinales) : `${pct} %`} ({modo})
             </strong>
             . Aplica a los pedidos nuevos desde ahora; los anteriores no cambian.
           </p>
