@@ -1,9 +1,11 @@
-# Entrada de Carga24. Dos modos (MODO en .env, lo aplica deploy/carga24.sh):
+# Entrada de Carga24. Tres modos (MODO en .env, lo aplica deploy/carga24.sh):
 #   - tunel:   Cloudflare Tunnel. Cloudflare pone el HTTPS y el túnel le entrega a Caddy
 #              HTTP plano dentro de la red de Docker. El servidor no abre los puertos 80/443.
 #              ESQUEMA=http://
 #   - directo: sin Cloudflare. Caddy publica 80/443 y saca solo los certificados
 #              de Let's Encrypt. ESQUEMA vacío.
+#   - interno: servidor de prueba en el mismo VPS. No abre puertos: el Caddy de producción
+#              pone el HTTPS y le pasa los pedidos por la red "carga24-entrada". ESQUEMA=http://
 {
 	# El dominio "anterior.localhost" (cuando no hay DOMINIO_ANTERIOR) usa la CA interna de Caddy:
 	# no hace falta instalarla en el sistema.
@@ -81,4 +83,16 @@
 
 {$ESQUEMA}panel.{$DOMINIO_ANTERIOR:anterior.localhost} {
 	redir https://panel.{$DOMINIO}{uri} permanent
+}
+
+# Servidor de prueba en el mismo VPS (DOMINIO_PRUEBA en el .env de PRODUCCIÓN): este Caddy
+# pone el HTTPS y le pasa todo al Caddy de prueba por la red compartida "carga24-entrada".
+# Sin DOMINIO_PRUEBA queda en "prueba.localhost", que no llega desde internet.
+{$ESQUEMA}{$DOMINIO_PRUEBA:prueba.localhost}, {$ESQUEMA}www.{$DOMINIO_PRUEBA:prueba.localhost}, {$ESQUEMA}panel.{$DOMINIO_PRUEBA:prueba.localhost} {
+	# Que los buscadores no lo indexen.
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy carga24-prueba-caddy:80 {
+		# La cola en vivo (Server-Sent Events) se envía sin esperar a llenar buffers.
+		flush_interval -1
+	}
 }

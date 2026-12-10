@@ -227,6 +227,44 @@ Las sesiones abiertas no pasan de un dominio al otro: hay que volver a ingresar.
 | Todos los intentos de ingreso aparecen con la misma IP | Revisá que el túnel apunte a `caddy:80`; Caddy toma la IP real del encabezado de Cloudflare. |
 | Disco lleno | `./deploy/carga24.sh estado`. Bajá `RETENCION_DIAS` en `.env` o borrá backups locales viejos (ya están en R2). |
 
+## Servidor de prueba en el mismo VPS
+
+Producción (`carga24.bet`) y prueba (`carga24.tech`) corren en el mismo VPS, cada uno con su base, sus comprobantes, sus claves y su staff. **Nada se comparte**: lo que se hace en prueba no toca la caja ni los jugadores reales.
+
+```
+internet ─▶ Caddy de producción (80/443, HTTPS de los dos dominios)
+              ├─ carga24.bet, www., panel.   ─▶ API y base de producción
+              └─ carga24.tech, www., panel.  ─▶ Caddy de prueba ─▶ API y base de prueba
+                         (red de Docker "carga24-entrada")
+```
+
+| | Producción | Prueba |
+| --- | --- | --- |
+| Carpeta | `/opt/carga24` (`~/carga24`) | `/opt/carga24-prueba` (`~/carga24-prueba`) |
+| `.env` | `MODO=directo`, `DOMINIO=carga24.bet`, `DOMINIO_PRUEBA=carga24.tech` | `MODO=interno`, `DOMINIO=carga24.tech`, `ESQUEMA=http://`, `COMPOSE_PROJECT_NAME=carga24-prueba`, `ALIAS_ENTRADA=carga24-prueba-caddy` |
+| Backups | Locales + R2 | Solo locales (sin `COPIA_*`) |
+
+**Cómo se trabaja:** cada cambio se despliega primero en prueba (`cd ~/carga24-prueba && ./deploy/carga24.sh actualizar`), se prueba ahí, y recién después en producción (`cd ~/carga24 && ./deploy/carga24.sh actualizar`).
+
+**Memoria:** son dos bases y dos APIs. En un KVM 1 (4 GB) alcanza para el piloto; si `./deploy/carga24.sh estado` muestra poca memoria libre o la app se pone lenta, pasar a un plan más grande.
+
+### Armarlo (una sola vez)
+
+1. **DNS:** `carga24.tech`, `www` y `panel` (registros A) apuntando al VPS, con nube gris.
+2. **Producción**, en `~/carga24/.env`: borrar el valor de `DOMINIO_ANTERIOR` (si no, `.tech` sigue redirigiendo a `.bet`) y poner `DOMINIO_PRUEBA=carga24.tech`. Después `./deploy/carga24.sh actualizar`.
+3. **Copia del repositorio para prueba:**
+
+   ```bash
+   sudo install -d -o carga24 -g carga24 /opt/carga24-prueba && git clone /opt/carga24 /opt/carga24-prueba && ln -sfn /opt/carga24-prueba ~/carga24-prueba
+   ```
+
+   ```bash
+   cd ~/carga24-prueba && git remote set-url origin "$(git -C ~/carga24 remote get-url origin)" && git checkout "$(git -C ~/carga24 branch --show-current)"
+   ```
+
+4. **`.env` de prueba:** `cp .env.example .env` y completar `DOMINIO=carga24.tech`, `MODO=interno`, `ESQUEMA=http://`, `COMPOSE_PROJECT_NAME=carga24-prueba`, `ALIAS_ENTRADA=carga24-prueba-caddy`. `DOMINIO_ANTERIOR`, `DOMINIO_PRUEBA`, `TUNNEL_TOKEN` y `COPIA_*` quedan vacíos. Las claves se generan solas.
+5. **Instalar:** `./deploy/carga24.sh instalar`. Muestra la contraseña temporal del `admin` de prueba (distinto del de producción).
+
 ## Sin Cloudflare (modo directo)
 
 Si en algún momento no querés usar Cloudflare:

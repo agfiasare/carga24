@@ -26,9 +26,17 @@ compose() {
     docker compose --profile tunel "$@"
   elif [ "$MODO" = directo ]; then
     docker compose -f docker-compose.yml -f docker-compose.directo.yml "$@"
+  elif [ "$MODO" = interno ]; then
+    # Servidor de prueba detrás del Caddy de producción: sin puertos ni túnel.
+    docker compose "$@"
   else
-    error "MODO en .env tiene que ser 'tunel' o 'directo'"
+    error "MODO en .env tiene que ser 'tunel', 'directo' o 'interno'"
   fi
+}
+
+asegurar_red() {
+  # Red por la que el Caddy de producción le pasa los pedidos al de prueba (existe aunque no haya prueba).
+  docker network inspect carga24-entrada >/dev/null 2>&1 || docker network create carga24-entrada >/dev/null
 }
 
 completar_env() {
@@ -48,9 +56,19 @@ completar_env() {
   if [ "$MODO" = tunel ]; then
     [ -n "${TUNNEL_TOKEN:-}" ] || error "Falta TUNNEL_TOKEN en .env (lo da Cloudflare al crear el túnel)"
     [ "${ESQUEMA:-}" = "http://" ] || error "En modo tunel, ESQUEMA tiene que ser http://"
+  elif [ "$MODO" = interno ]; then
+    [ "${ESQUEMA:-}" = "http://" ] || error "En modo interno, ESQUEMA tiene que ser http://"
+    [ "${ALIAS_ENTRADA:-}" = carga24-prueba-caddy ] || error "En modo interno, ALIAS_ENTRADA tiene que ser carga24-prueba-caddy"
+    if [ "${COMPOSE_PROJECT_NAME:-}" != carga24-prueba ]; then
+      error "En modo interno, poné COMPOSE_PROJECT_NAME=carga24-prueba (si no, pisa a producción)"
+    fi
   else
     [ -z "${ESQUEMA:-}" ] || error "En modo directo, ESQUEMA tiene que quedar vacío"
   fi
+  if [ -n "${DOMINIO_PRUEBA:-}" ] && [ "$DOMINIO_PRUEBA" = "${DOMINIO_ANTERIOR:-}" ]; then
+    error "DOMINIO_PRUEBA y DOMINIO_ANTERIOR no pueden ser el mismo: borrá DOMINIO_ANTERIOR del .env"
+  fi
+  asegurar_red
 }
 
 construir() {

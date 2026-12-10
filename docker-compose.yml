@@ -23,9 +23,16 @@ services:
       DOMINIO: ${DOMINIO:?Falta DOMINIO en .env}
       ESQUEMA: ${ESQUEMA:-}
       DOMINIO_ANTERIOR: ${DOMINIO_ANTERIOR:-anterior.localhost}
+      DOMINIO_PRUEBA: ${DOMINIO_PRUEBA:-prueba.localhost}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      default:
+      # Red compartida entre producción y el servidor de prueba del mismo VPS (la crea deploy/carga24.sh).
+      entrada:
+        aliases:
+          - ${ALIAS_ENTRADA:-carga24-caddy}
     depends_on:
       api:
         condition: service_healthy
@@ -114,6 +121,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+networks:
+  entrada:
+    name: carga24-entrada
+    external: true
 
 volumes:
   caddy_data:
