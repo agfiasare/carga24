@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,800;1,800;1,900&family=Inter:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --oro: #e9b949; --oro-claro: #fff1b8; --oro-oscuro: #a8761c; --verde: #0e3326; --negro: #06140f; --texto2: #a9c2b5; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1080px; height: var(--alto); background: var(--negro); overflow: hidden; }
+  .lienzo { position: relative; width: 1080px; height: var(--alto); overflow: hidden;
+    background: radial-gradient(120% 80% at 50% 110%, #164534 0%, var(--verde) 35%, var(--negro) 80%); color: #f3f7f2; font-family: Inter, sans-serif; }
+  .grano { position: absolute; inset: 0; opacity: .07; background-image: radial-gradient(#fff 1px, transparent 1px); background-size: 6px 6px; }
+  .texto { position: absolute; left: 0; right: 0; top: var(--top-texto); text-align: center; padding: 0 80px; z-index: 3; }
+  h1 { font-family: Archivo, sans-serif; font-style: italic; font-weight: 900; font-size: 104px; line-height: .98; letter-spacing: -2px; text-transform: uppercase; }
+  h1 .oro { background: linear-gradient(100deg, var(--oro-oscuro), var(--oro) 30%, var(--oro-claro) 50%, var(--oro) 70%, var(--oro-oscuro)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .bajada { margin-top: 34px; font-weight: 600; font-size: 30px; letter-spacing: 10px; text-transform: uppercase; color: var(--oro); }
+  .fundido { position: absolute; left: 0; right: 0; bottom: 0; height: 220px; background: linear-gradient(transparent, rgba(6,20,15,.92) 70%); z-index: 2; }
+  .pie { position: absolute; left: 0; right: 0; bottom: 44px; text-align: center; font-size: 22px; letter-spacing: 2px; color: var(--texto2); z-index: 3; }
+  .arte { position: absolute; left: 50%; transform: translateX(-50%); z-index: 1; }
+  .brillo { position: absolute; left: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: radial-gradient(circle, rgba(233,185,73,.55), rgba(233,185,73,.12) 40%, transparent 70%); z-index: 0; }
+</style></head>
+<body><div class="lienzo" id="l"><div class="grano"></div></div>
+<script>
+const q = new URLSearchParams(location.search);
+const vertical = q.get('formato') === 'vertical';
+const alto = vertical ? 1920 : 1080;
+document.documentElement.style.setProperty('--alto', alto + 'px');
+const l = document.getElementById('l');
+// Ficha dorada sin texto (la del logo, sin el nombre).
+const ficha = (r, extra = '') => `
+<svg width="${r*2}" height="${r*2}" viewBox="-100 -100 200 200" ${extra}>
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe9a3"/><stop offset=".35" stop-color="#e9b949"/><stop offset=".55" stop-color="#fff4c4"/><stop offset=".75" stop-color="#d9a237"/><stop offset="1" stop-color="#9c6b17"/>
+    </linearGradient>
+  </defs>
+  <circle r="98" fill="url(#g)"/>
+  ${Array.from({length: 8}, (_, i) => `<rect x="-11" y="-99" width="22" height="26" rx="3" fill="#0b2a1f" transform="rotate(${i*45+22.5})"/>`).join('')}
+  <circle r="66" fill="none" stroke="#0b2a1f" stroke-width="5"/>
+  <circle r="58" fill="url(#g)" opacity=".9"/>
+</svg>`;
+const V = {
+  'algo-bueno': {
+    titulo: 'Algo bueno<br><span class="oro">está llegando.</span>', bajada: 'Muy pronto',
+    arte: () => { const r = vertical ? 520 : 420; return `<div class="brillo" style="top:${alto - r*0.55}px;width:${r*3.2}px;height:${r*3.2}px"></div><div class="arte" style="top:${alto - r*0.75}px">${ficha(r)}</div>`; },
+    top: vertical ? 420 : 170,
+  },
+  'no-duerme': {
+    titulo: 'Se viene algo<br><span class="oro">que no duerme.</span>', bajada: 'Muy pronto',
+    arte: () => { const r = vertical ? 320 : 215, cy = vertical ? 1240 : 770;
+      const marcas = Array.from({length: 24}, (_, i) => { const larga = i % 6 === 0; return `<rect x="-3" y="${-r}" width="6" height="${larga ? 44 : 22}" rx="3" fill="${i === 0 ? '#fff1b8' : '#e9b949'}" opacity="${i === 0 ? 1 : .35 + (i/24)*.6}" transform="rotate(${i*15})"/>`; }).join('');
+      return `<div class="brillo" style="top:${cy}px;width:${r*3}px;height:${r*3}px;opacity:.55"></div>
+      <svg class="arte" style="top:${cy - r - 10}px" width="${r*2+20}" height="${r*2+20}" viewBox="${-r-10} ${-r-10} ${r*2+20} ${r*2+20}">${marcas}
+      <line x1="0" y1="0" x2="0" y2="${-r*0.62}" stroke="#e9b949" stroke-width="10" stroke-linecap="round"/>
+      <line x1="0" y1="0" x2="${r*0.42}" y2="0" stroke="#e9b949" stroke-width="10" stroke-linecap="round" transform="rotate(-30)"/>
+      <circle r="16" fill="#fff1b8"/></svg>`; },
+    top: vertical ? 300 : 110,
+  },
+  'distinta': {
+    titulo: 'Tu próxima carga<br><span class="oro">va a ser distinta.</span>', bajada: 'Muy pronto', tam: 88,
+    arte: () => { const r = vertical ? 360 : 225, cy = vertical ? 1280 : 790;
+      return `<div class="brillo" style="top:${cy}px;width:${r*2.8}px;height:${r*2.8}px"></div>
+      <div class="arte" style="top:${cy - r}px;filter:blur(${vertical ? 10 : 8}px) drop-shadow(0 0 60px rgba(233,185,73,.6));opacity:.9">${ficha(r)}</div>`; },
+    top: vertical ? 300 : 110,
+  },
+  'faltan-24': {
+    titulo: '', bajada: '',
+    arte: () => { const cy = vertical ? 860 : 470, t = vertical ? 620 : 470;
+      return `<div class="brillo" style="top:${cy}px;width:${t*2}px;height:${t*2}px;opacity:.7"></div>
+      <div class="arte" style="top:${cy - t*0.55}px;font-family:Archivo;font-style:italic;font-weight:900;font-size:${t}px;line-height:1;letter-spacing:-12px;
+        color:transparent;-webkit-text-stroke:6px #e9b949;filter:drop-shadow(0 0 40px rgba(233,185,73,.45))">24</div>
+      <div class="texto" style="top:${vertical ? 1300 : 800}px"><h1 style="font-size:${vertical ? 96 : 78}px">Faltan <span class="oro">24…</span></h1>
+      <p class="bajada" style="margin-top:22px">Algo nuevo se viene</p></div>`; },
+    top: 0,
+  },
+};
+const v = V[q.get('v')];
+l.insertAdjacentHTML('beforeend', v.arte());
+if (v.titulo) l.insertAdjacentHTML('beforeend', `<div class="texto" style="--top-texto:${v.top}px"><h1${v.tam ? ` style="font-size:${v.tam}px"` : ''}>${v.titulo}</h1><p class="bajada">${v.bajada}</p></div>`);
+l.insertAdjacentHTML('beforeend', `<div class="fundido"${vertical ? ' style="height:480px"' : ''}></div><p class="pie"${vertical ? ' style="bottom:260px;font-size:26px"' : ''}>+18 · Jugá con responsabilidad</p>`);
+</script></body></html>
