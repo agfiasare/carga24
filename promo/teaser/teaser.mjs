@@ -1,3 +1,4 @@
+/* global URL, document -- script de Node con Playwright: document corre dentro del navegador. */
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const DIR = new URL('.', import.meta.url).pathname;
