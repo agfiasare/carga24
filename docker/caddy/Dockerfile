@@ -15,6 +15,9 @@ COPY apps/web apps/web
 # Commit que se muestra junto a la versión (lo pasa deploy/carga24.sh). Va acá para no invalidar el npm ci.
 ARG COMMIT=
 ENV COMMIT=$COMMIT
+# "prueba" en el servidor de prueba (MODO=interno): la web muestra la franja "Entorno de prueba".
+ARG ENTORNO=
+ENV ENTORNO=$ENTORNO
 RUN npm run build -w @carga24/shared && npm run build -w @carga24/web
 
 FROM caddy:2-alpine

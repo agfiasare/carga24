@@ -18,6 +18,8 @@ function commitActual(): string {
   }
 }
 const COMMIT = commitActual();
+/** "prueba" en el servidor de prueba (lo pasa deploy/carga24.sh con MODO=interno): muestra la franja de aviso. */
+const ENTORNO = process.env.ENTORNO ?? '';
 
 /** Pone una versión única en dist/sw.js: cada build es un service worker nuevo (aviso de actualización). */
 function versionServiceWorker(): Plugin {
@@ -42,6 +44,7 @@ export default defineConfig({
   define: {
     __VERSION_APP__: JSON.stringify(VERSION_APP),
     __COMMIT__: JSON.stringify(COMMIT),
+    __ENTORNO__: JSON.stringify(ENTORNO),
   },
   server: {
     port: 5173,

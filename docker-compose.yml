@@ -18,6 +18,7 @@ services:
       dockerfile: docker/caddy/Dockerfile
       args:
         COMMIT: ${COMMIT:-}
+        ENTORNO: ${ENTORNO:-}
     restart: unless-stopped
     environment:
       DOMINIO: ${DOMINIO:?Falta DOMINIO en .env}

@@ -243,6 +243,7 @@ internet ─▶ Caddy de producción (80/443, HTTPS de los dos dominios)
 | Carpeta | `/opt/carga24` (`~/carga24`) | `/opt/carga24-prueba` (`~/carga24-prueba`) |
 | `.env` | `MODO=directo`, `DOMINIO=carga24.bet`, `DOMINIO_PRUEBA=carga24.tech` | `MODO=interno`, `DOMINIO=carga24.tech`, `ESQUEMA=http://`, `COMPOSE_PROJECT_NAME=carga24-prueba`, `ALIAS_ENTRADA=carga24-prueba-caddy` |
 | Backups | Locales + R2 | Solo locales (sin `COPIA_*`) |
+| Web | Normal | Franja naranja "Entorno de prueba" arriba (se activa sola con `MODO=interno`) |
 
 **Cómo se trabaja:** cada cambio se despliega primero en prueba (`cd ~/carga24-prueba && ./deploy/carga24.sh actualizar`), se prueba ahí, y recién después en producción (`cd ~/carga24 && ./deploy/carga24.sh actualizar`).
 

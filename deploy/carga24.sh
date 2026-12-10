@@ -75,6 +75,9 @@ construir() {
   # La versión que se ve en la app es la del package.json; el commit identifica el código exacto.
   COMMIT="$(git rev-parse --short HEAD)"
   export COMMIT
+  # El servidor de prueba muestra la franja "Entorno de prueba" en la web.
+  if [ "$MODO" = interno ]; then ENTORNO=prueba; else ENTORNO=; fi
+  export ENTORNO
   # De a una imagen: en un VPS de 4 GB, construir la web y la API a la vez puede quedarse sin memoria.
   for servicio in api caddy backup; do
     compose build "$servicio"

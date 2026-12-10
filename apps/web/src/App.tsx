@@ -36,6 +36,7 @@ import { Staff } from './paginas/panel/Staff';
 import { StaffDetalle } from './paginas/panel/StaffDetalle';
 import { IndicadorPeticiones } from './sesion/IndicadorPeticiones';
 import { AvisoVersionNueva } from './pwa/AvisoVersionNueva';
+import { FranjaPrueba } from './componentes/atomos/FranjaPrueba/FranjaPrueba';
 import { ProveedorPortalEnVivo } from './sesion/portalEnVivo';
 import { ProveedorSesionJugador, ProveedorSesionStaff, RutaJugador, RutaStaff } from './sesion/sesion';
 
@@ -130,6 +131,7 @@ export function App() {
       {usarPanel() ? <RutasPanel /> : <RutasJugador />}
       <IndicadorPeticiones />
       <AvisoVersionNueva />
+      <FranjaPrueba />
     </BrowserRouter>
   );
 }
