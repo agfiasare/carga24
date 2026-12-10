@@ -64,7 +64,7 @@ export function Cargar() {
   }
 
   return (
-    <PaginaJugador titulo="Cargar saldo" volver={{ a: '/inicio', texto: 'Inicio' }}>
+    <PaginaJugador angosto titulo="Cargar saldo" volver={{ a: '/inicio', texto: 'Inicio' }}>
       {parametros && cuentas ? (
         <form className={clases.formulario} onSubmit={enviar} noValidate>
           {pedido.error ? <Aviso tipo="error">{pedido.error.message}</Aviso> : null}

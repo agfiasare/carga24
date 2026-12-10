@@ -28,7 +28,7 @@ export function Cuentas() {
   }
 
   return (
-    <PaginaJugador titulo="Tus cuentas">
+    <PaginaJugador angosto titulo="Tus cuentas">
       <p className={clases.secundario}>
         Las cuentas desde las que transferís y a las que te enviamos los retiros. Pueden ser tuyas o de otra persona. Cada una se verifica con el primer pago que hagas desde ella.
       </p>

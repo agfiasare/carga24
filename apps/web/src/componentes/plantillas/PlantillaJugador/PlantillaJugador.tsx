@@ -11,6 +11,8 @@ export interface PlantillaJugadorProps {
   noLeidas?: number;
   /** Menú de la cuenta (arriba a la derecha): nombre y salir. */
   cuenta?: { nombre: string; alSalir: () => void };
+  /** Páginas de formulario: en escritorio el contenido va en una columna centrada, no de punta a punta. */
+  angosto?: boolean;
   children: ReactNode;
 }
 
@@ -22,7 +24,7 @@ const MENU = [
 ];
 
 /** App del jugador: barra con logo y avisos arriba, menú abajo (como una app de celular). */
-export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, children }: PlantillaJugadorProps) {
+export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, angosto = false, children }: PlantillaJugadorProps) {
   return (
     <div className={clases.app}>
       <header className={clases.barra}>
@@ -38,7 +40,7 @@ export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, childre
           {cuenta ? <MenuCuenta {...cuenta} /> : null}
         </div>
       </header>
-      <main className={clases.contenido}>
+      <main className={angosto ? `${clases.contenido} ${clases.angosto}` : clases.contenido}>
         {volver ? (
           <Link to={volver.a} className={clases.volver}>
             ← {volver.texto}

@@ -387,11 +387,6 @@
     align-items: start;
     gap: 24px;
   }
-
-  /* Formularios con un ancho cómodo: no se estiran de punta a punta. */
-  .formulario {
-    max-width: 560px;
-  }
 }
 
 /* Encabezado de una sección con su acción a la derecha ("Ver todos"). */

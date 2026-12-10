@@ -35,7 +35,7 @@ export function Retirar() {
   }
 
   return (
-    <PaginaJugador titulo="Retirar" volver={{ a: '/inicio', texto: 'Inicio' }}>
+    <PaginaJugador angosto titulo="Retirar" volver={{ a: '/inicio', texto: 'Inicio' }}>
       {parametros && cuentas ? (
         verificadas.length === 0 ? (
           <Aviso tipo="info">
