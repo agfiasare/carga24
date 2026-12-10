@@ -99,8 +99,10 @@ jobs:
 
       - name: Validar el Caddyfile
         run: |
+          # Red compartida con el servidor de prueba (en el VPS la crea deploy/carga24.sh).
+          docker network create carga24-entrada
           docker compose build caddy
-          docker compose run --rm --no-deps -e DOMINIO=carga24.test -e DOMINIO_ANTERIOR=viejo.test -e ESQUEMA=http:// caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker compose run --rm --no-deps -e DOMINIO=carga24.test -e DOMINIO_ANTERIOR=viejo.test -e DOMINIO_PRUEBA=prueba.test -e ESQUEMA=http:// caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Construir y levantar
         run: |
