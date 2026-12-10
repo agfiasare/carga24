@@ -186,6 +186,7 @@ Para probar el circuito completo en orden con números reales: cierres de turno 
 | --- | --- |
 | Cargar la demo (pide escribir `DEMO`; si ya había una, la reemplaza) | `./deploy/carga24.sh demo-caja cargar` |
 | Borrarla (la caja vuelve a como estaba) | `./deploy/carga24.sh demo-caja borrar` |
+| Antes de operar de verdad: borrar todo lo operado en pruebas (pedidos, turnos, caja, arqueos, rendiciones, liquidaciones, jugadores). Muestra cuánto hay, pide escribir `LIMPIAR` y hace un backup antes. Deja staff, configuración y auditoría; el próximo pedido es el #1 | `./deploy/carga24.sh limpiar-operaciones` |
 
 - Crea personas (`demo_carla`, `demo_martin`, `demo_sofia`, `demo_admin`) y jugadores (`demo_juan`, `demo_maria`, `demo_lucas`, `demo_nuevo`) que **no pueden ingresar**, y recorre los escenarios con los mismos servicios que el panel: los números salen de la configuración actual (comisión, impuesto, montos).
 - Los turnos cerrados se ponen en los **dos días antes del último corte de rendición** (con horarios de turno de 06:00, 14:00 y 22:00) para que entren en el arqueo de esos días y en la rendición; el turno abierto queda hoy. Es lo único que la demo escribe a mano.
