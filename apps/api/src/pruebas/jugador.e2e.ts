@@ -157,6 +157,8 @@ describe('Jugador: registro, ingreso y cuenta', () => {
   it('la ruta de salud sigue siendo pública', async () => {
     const salud = await request(app.getHttpServer()).get(`${API}/salud`).expect(200);
     expect(salud.body.baseDeDatos).toBe('ok');
+    // No contamos con qué está hecha la API.
+    expect(salud.headers['x-powered-by']).toBeUndefined();
   });
 
   it('informa la versión de la app (la del package.json raíz) sin sesión', async () => {

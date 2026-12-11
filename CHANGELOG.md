@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Seguridad**: la API ya no manda el encabezado `X-Powered-By: Express` (aviso del escaneo de OWASP ZAP; el resto del escaneo dio 0 fallas).
 - **Disco del servidor**: `actualizar` ahora borra la caché de compilación de Docker de más de una semana (había llegado a 21 GB de 26 GB usados).
 - **Franja "Entorno de prueba"**: en el servidor de prueba (`MODO=interno`) la web muestra arriba un borde rayado naranja con la pestaña "Entorno de prueba", en la landing, el portal y el panel. No tapa clics ni mueve la pantalla. En producción no aparece.
 - **Servidor de prueba en el mismo VPS** (`carga24.tech`): base, comprobantes, claves y staff propios. El Caddy de producción le pone el HTTPS y le pasa los pedidos por la red de Docker `carga24-entrada` (nuevo `MODO=interno` y `DOMINIO_PRUEBA`). Los buscadores no lo indexan. Ver `deploy/README.md` → "Servidor de prueba en el mismo VPS".
