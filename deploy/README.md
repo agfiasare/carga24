@@ -245,7 +245,7 @@ internet ─▶ Caddy de producción (80/443, HTTPS de los dos dominios)
 | Backups | Locales + R2 | Solo locales (sin `COPIA_*`) |
 | Web | Normal | Franja naranja "Entorno de prueba" arriba (se activa sola con `MODO=interno`) |
 
-**Cómo se trabaja:** cada cambio se despliega primero en prueba (`cd ~/carga24-prueba && ./deploy/carga24.sh actualizar`), se prueba ahí, y recién después en producción (`cd ~/carga24 && ./deploy/carga24.sh actualizar`).
+**Ramas:** prueba sigue `develop` y producción sigue `main`. Los cambios se suben a `develop`, se actualiza prueba (`cd ~/carga24-prueba && ./deploy/carga24.sh actualizar`) y, cuando están probados, se pasan a `main` con un PR y se actualiza producción (`cd ~/carga24 && ./deploy/carga24.sh actualizar`).
 
 **Memoria:** son dos bases y dos APIs. En un KVM 1 (4 GB) alcanza para el piloto; si `./deploy/carga24.sh estado` muestra poca memoria libre o la app se pone lenta, pasar a un plan más grande.
 
