@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Disco del servidor**: `actualizar` ahora borra la caché de compilación de Docker de más de una semana (había llegado a 21 GB de 26 GB usados).
 - **Franja "Entorno de prueba"**: en el servidor de prueba (`MODO=interno`) la web muestra arriba un borde rayado naranja con la pestaña "Entorno de prueba", en la landing, el portal y el panel. No tapa clics ni mueve la pantalla. En producción no aparece.
 - **Servidor de prueba en el mismo VPS** (`carga24.tech`): base, comprobantes, claves y staff propios. El Caddy de producción le pone el HTTPS y le pasa los pedidos por la red de Docker `carga24-entrada` (nuevo `MODO=interno` y `DOMINIO_PRUEBA`). Los buscadores no lo indexan. Ver `deploy/README.md` → "Servidor de prueba en el mismo VPS".
 - **Empezar de cero antes del piloto**: `./deploy/carga24.sh limpiar-operaciones` borra lo operado en pruebas (pedidos con sus comprobantes, turnos, movimientos de caja, arqueos, rendiciones, liquidaciones, notificaciones y jugadores). Antes muestra cuánto hay, pide escribir `LIMPIAR` y hace un backup. Quedan el staff, perfiles, plataformas, cuentas de cobro, configuración, promociones, novedades y la auditoría; la numeración de pedidos vuelve a #1.

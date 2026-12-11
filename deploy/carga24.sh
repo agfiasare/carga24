@@ -144,6 +144,9 @@ case "${1:-}" in
     compose up -d --remove-orphans
     esperar_api
     docker image prune -f >/dev/null
+    # La caché de compilación crece con cada actualización (y hay dos ambientes): se guarda solo la de la
+    # última semana. Sin esto llegó a ocupar más de 20 GB.
+    docker builder prune -f --filter until=168h >/dev/null
     probar_afuera
     printf '\n\033[1;32mVersión publicada: %s\033[0m\n' "$(version_publicada)"
     ;;
