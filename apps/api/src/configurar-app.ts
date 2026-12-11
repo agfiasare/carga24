@@ -16,7 +16,10 @@ export function origenesPermitidos(): string[] {
 export function configurarApp(app: INestApplication): void {
   const origenes = origenesPermitidos();
   // Detrás de Caddy: la IP real viene en X-Forwarded-For.
-  (app.getHttpAdapter().getInstance() as { set(clave: string, valor: unknown): void }).set('trust proxy', 1);
+  const express = app.getHttpAdapter().getInstance() as { set(clave: string, valor: unknown): void; disable(clave: string): void };
+  express.set('trust proxy', 1);
+  // Sin "X-Powered-By: Express": no le contamos a nadie con qué está hecha la API.
+  express.disable('x-powered-by');
   app.setGlobalPrefix('api/v1');
   app.use(cookieParser());
   // Defensa extra contra CSRF (además de SameSite=Strict): las peticiones que cambian

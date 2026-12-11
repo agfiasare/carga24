@@ -186,10 +186,73 @@ describe('Staff: ingreso con 2FA, gestión de jugadores, staff y perfiles', () =
       await primerIngresoStaff(supervisor, 'sofi', alta.body.contrasenaTemporal, 'sofi-clave-propia');
 
       const sinStaff = TODOS_LOS_PERMISOS.filter((p) => p !== 'staff.gestionar');
-      const intento = await supervisor.put(`${API}/perfiles/${perfiles.Admin}`).send({ nombre: 'Admin', permisos: sinStaff }).expect(409);
-      expect(intento.body.mensaje).toMatch(/nadie podría administrar/);
+      // Tampoco puede: el perfil Admin tiene permisos que ella no tiene.
+      const intento = await supervisor.put(`${API}/perfiles/${perfiles.Admin}`).send({ nombre: 'Admin', permisos: sinStaff }).expect(403);
+      expect(intento.body.mensaje).toMatch(/perfil con permisos que vos no tenés/);
       const admin2 = await prisma.perfilPermiso.count({ where: { perfilId: perfiles.Admin } });
       expect(admin2).toBe(TODOS_LOS_PERMISOS.length); // no cambió nada
+    });
+  });
+
+  describe('nadie se sube de rango', () => {
+    let encargado: Agente;
+    let encargadoId: string;
+
+    beforeAll(async () => {
+      // Puede gestionar staff y perfiles, pero no tiene "configuracion.editar" ni "auditoria.ver".
+      const alta = await admin
+        .post(`${API}/staff`)
+        .send({
+          nombreUsuario: 'tito',
+          nombreVisible: 'Tito',
+          perfilId: perfiles.Supervisor,
+          ajustes: [
+            { permiso: 'staff.gestionar', tipo: 'agregar' },
+            { permiso: 'perfiles.gestionar', tipo: 'agregar' },
+            { permiso: 'configuracion.editar', tipo: 'quitar' },
+            { permiso: 'auditoria.ver', tipo: 'quitar' },
+          ],
+        })
+        .expect(201);
+      encargadoId = alta.body.staff.id;
+      encargado = agente(app);
+      await primerIngresoStaff(encargado, 'tito', alta.body.contrasenaTemporal, 'tito-clave-propia');
+    });
+
+    it('no crea staff con permisos que no tiene', async () => {
+      const admin2 = await encargado.post(`${API}/staff`).send({ nombreUsuario: 'trucho', nombreVisible: 'Trucho', perfilId: perfiles.Admin }).expect(403);
+      expect(admin2.body.mensaje).toMatch(/No podés dar permisos que vos no tenés \(.*auditoria\.ver/);
+      await encargado
+        .post(`${API}/staff`)
+        .send({ nombreUsuario: 'trucho', nombreVisible: 'Trucho', perfilId: perfiles.Operador, ajustes: [{ permiso: 'auditoria.ver', tipo: 'agregar' }] })
+        .expect(403);
+      // Con permisos que sí tiene, puede.
+      await encargado.post(`${API}/staff`).send({ nombreUsuario: 'trucho', nombreVisible: 'Trucho', perfilId: perfiles.Operador }).expect(201);
+    });
+
+    it('no da permisos que no tiene a otra persona', async () => {
+      const otro = (await prisma.usuario.findUniqueOrThrow({ where: { nombreUsuario: 'trucho' } })).id;
+      await encargado.patch(`${API}/staff/${otro}`).send({ perfilId: perfiles.Admin }).expect(403);
+      await encargado.put(`${API}/staff/${otro}/ajustes`).send({ ajustes: [{ permiso: 'configuracion.editar', tipo: 'agregar' }] }).expect(403);
+      await encargado.put(`${API}/staff/${otro}/ajustes`).send({ ajustes: [{ permiso: 'pedidos.pagar', tipo: 'agregar' }] }).expect(200);
+    });
+
+    it('no toca a alguien con más permisos que él', async () => {
+      const adminId = (await admin.get(`${API}/auth/staff/yo`)).body.id;
+      await encargado.post(`${API}/staff/${adminId}/resetear-contrasena`).expect(403);
+      await encargado.post(`${API}/staff/${adminId}/resetear-2fa`).expect(403);
+      await encargado.delete(`${API}/staff/${adminId}/sesiones`).expect(403);
+      await encargado.patch(`${API}/staff/${adminId}`).send({ estado: 'bloqueado' }).expect(403);
+      await encargado.get(`${API}/staff/${adminId}`).expect(200); // ver sí puede
+    });
+
+    it('no crea ni edita perfiles con permisos que no tiene', async () => {
+      await encargado.post(`${API}/perfiles`).send({ nombre: 'Trampa', permisos: ['auditoria.ver'] }).expect(403);
+      const creado = await encargado.post(`${API}/perfiles`).send({ nombre: 'Cobros', permisos: ['pedidos.ver'] }).expect(201);
+      await encargado.put(`${API}/perfiles/${creado.body.id}`).send({ nombre: 'Cobros', permisos: ['pedidos.ver', 'configuracion.editar'] }).expect(403);
+      await encargado.put(`${API}/perfiles/${creado.body.id}`).send({ nombre: 'Cobros', permisos: [] }).expect(200);
+      // El admin, que tiene todo, sí lo puede tocar a él.
+      await admin.post(`${API}/staff/${encargadoId}/resetear-2fa`).expect(204);
     });
   });
 
@@ -253,5 +316,31 @@ describe('Staff: ingreso con 2FA, gestión de jugadores, staff y perfiles', () =
     for (const accion of ['staff.crear', 'staff.ajustes', 'staff.2fa_activado', 'jugador.crear', 'jugador.bloquear', 'jugador.resetear_contrasena', 'perfil.crear', 'perfil.eliminar']) {
       expect(acciones).toContain(accion);
     }
+  });
+
+  describe('DOS_FACTORES=no (solo para pruebas)', () => {
+    it('el staff ingresa con usuario y contraseña, sin código', async () => {
+      const { body } = await admin.post(`${API}/staff`).send({ nombreUsuario: 'sin2fa', nombreVisible: 'Sin 2FA', perfilId: perfiles.Operador }).expect(201);
+      process.env.DOS_FACTORES = 'no';
+      try {
+        const cliente = agente(app);
+        const ingreso = await cliente.post(`${API}/auth/staff/ingreso`).send({ identificador: 'sin2fa', contrasena: body.contrasenaTemporal }).expect(200);
+        expect(ingreso.body).toEqual({ siguientePaso: 'cambiar_contrasena' });
+        await cliente.get(`${API}/auth/staff/yo`).expect(401);
+        const cambio = await cliente.post(`${API}/auth/staff/contrasena-inicial`).send({ nueva: 'sin2fa-clave-propia' }).expect(200);
+        expect(cambio.body).toEqual({ siguientePaso: 'listo' });
+        await cliente.get(`${API}/auth/staff/yo`).expect(200);
+
+        const otra = agente(app);
+        const segundo = await otra.post(`${API}/auth/staff/ingreso`).send({ identificador: 'sin2fa', contrasena: 'sin2fa-clave-propia' }).expect(200);
+        expect(segundo.body).toEqual({ siguientePaso: 'listo' });
+        await otra.get(`${API}/pedidos/cola`).expect(200);
+      } finally {
+        delete process.env.DOS_FACTORES;
+      }
+      // Con el 2FA activo otra vez, vuelve a pedir el código.
+      const despues = await agente(app).post(`${API}/auth/staff/ingreso`).send({ identificador: 'sin2fa', contrasena: 'sin2fa-clave-propia' }).expect(200);
+      expect(despues.body).toEqual({ siguientePaso: 'configurar_2fa' });
+    });
   });
 });

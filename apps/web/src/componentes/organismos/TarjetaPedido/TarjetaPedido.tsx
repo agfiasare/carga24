@@ -35,7 +35,7 @@ export interface TarjetaPedidoProps {
   nuevo?: boolean;
 }
 
-const MEDIOS: Record<MedioPago, string> = { cuenta_registrada: 'Cuenta registrada', otra_cuenta: 'Otra cuenta', efectivo: 'Efectivo' };
+const MEDIOS: Record<MedioPago, string> = { cuenta_registrada: 'Transferencia (cuenta registrada)', otra_cuenta: 'Transferencia (otra cuenta)', efectivo: 'Efectivo' };
 
 /** Un pedido en la cola: qué es, de quién, cuánto, en qué estado y qué se puede hacer. */
 export function TarjetaPedido({ pedido, acciones, alAbrir, nuevo = false }: TarjetaPedidoProps) {

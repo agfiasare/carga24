@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import type { Permiso } from '@carga24/shared';
+import type { MotivoCierre } from './sesiones.service.js';
 
 /** Lo que el guard de autenticación deja en `request.usuario`. */
 export interface UsuarioAutenticado {
@@ -15,4 +16,6 @@ export interface UsuarioAutenticado {
 
 export interface Peticion extends Request {
   usuario?: UsuarioAutenticado;
+  /** La cookie era de una sesión cerrada desde otro lado (ver SesionesService.autenticar). */
+  motivoCierre?: MotivoCierre;
 }

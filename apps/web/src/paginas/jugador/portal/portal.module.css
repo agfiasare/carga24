@@ -220,6 +220,16 @@
   font-size: 14px;
 }
 
+.cuentasCobro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cuentasCobro > p {
+  margin: 0;
+}
+
 .datosPago strong {
   display: block;
   font-family: ui-monospace, monospace;
@@ -377,11 +387,6 @@
     align-items: start;
     gap: 24px;
   }
-
-  /* Formularios con un ancho cómodo: no se estiran de punta a punta. */
-  .formulario {
-    max-width: 560px;
-  }
 }
 
 /* Encabezado de una sección con su acción a la derecha ("Ver todos"). */
@@ -415,4 +420,94 @@
 
 .verTodos:hover {
   border-color: var(--color-primario);
+}
+
+/* Comprobante en la carga: bien visible, con su marca de obligatorio u opcional. */
+.comprobante {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+  background: var(--color-superficie);
+}
+
+.comprobanteObligatorio {
+  border-color: var(--color-primario);
+  box-shadow: 0 0 0 1px var(--color-primario);
+}
+
+.comprobanteCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.comprobanteCabecera h2 {
+  margin: 0;
+  font-family: var(--fuente-titulos);
+  font-size: 17px;
+}
+
+.comprobante p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--color-texto-secundario);
+}
+
+.marcaObligatorio,
+.marcaOpcional {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border-radius: var(--radio-pill);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.marcaObligatorio {
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+}
+
+.marcaOpcional {
+  border: 1px solid var(--color-borde);
+  color: var(--color-texto-secundario);
+}
+
+.subir {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 12px;
+  border: 2px dashed var(--color-borde);
+  border-radius: var(--radio-md);
+  color: var(--color-primario);
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+
+.subir:hover,
+.subir:focus-within {
+  border-color: var(--color-primario);
+}
+
+.subir span {
+  overflow-wrap: anywhere;
+}
+
+.subir small {
+  font-weight: 400;
+  color: var(--color-texto-secundario);
+}
+
+.subir input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
 }

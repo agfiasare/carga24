@@ -95,6 +95,9 @@ model Usuario {
   tipo                  TipoUsuario
   nombreUsuario         String?       @unique @map("nombre_usuario")
   telefono              String?       @unique
+  /// Jugador: el staff confirmó que el teléfono es suyo (o lo cargó el staff). Hasta entonces
+  /// no se le vinculan los pedidos registrados con ese número. A futuro: verificación por SMS.
+  telefonoConfirmado    Boolean       @default(false) @map("telefono_confirmado")
   /// Jugador: su usuario en la plataforma de juego (donde se le carga el saldo).
   usuarioPlataforma     String?       @map("usuario_plataforma")
   /// Staff: cómo se muestra en el panel (por ejemplo "Laura").
@@ -123,6 +126,12 @@ model Usuario {
   notificaciones   Notificacion[]
   sesiones         Sesion[]
   liquidaciones    Liquidacion[]
+  turnos           Turno[]          @relation("TurnosDeUsuario")
+  turnosCerrados   Turno[]          @relation("TurnosCerradosPor")
+  movimientosCaja  MovimientoCaja[]
+  rendiciones      Rendicion[]
+  arqueos          Arqueo[]
+  usuariosEnPlataformas UsuarioEnPlataforma[]
 
   @@index([tipo])
   @@map("usuarios")
@@ -176,6 +185,13 @@ model Sesion {
   ip          String?
   dispositivo String?
   creadoEn    DateTime @default(now()) @map("creado_en")
+  /// Última vez que la persona usó la pantalla (la avisa la web al tocar, escribir o scrollear).
+  /// Con un límite de inactividad configurado, pasado ese tiempo la sesión se cierra.
+  ultimaActividadEn DateTime @default(now()) @map("ultima_actividad_en")
+  /// Cerrada desde otro lado: se guarda un rato para decirle a esa pantalla por qué quedó afuera.
+  cerradaEn    DateTime? @map("cerrada_en")
+  /// Ver MotivoCierre en sesiones.service.ts (otro_dispositivo, administrador, inactividad…).
+  motivoCierre String?   @map("motivo_cierre")
   usuario     Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
 
   @@index([usuarioId])
@@ -209,9 +225,44 @@ model Plataforma {
   id      String   @id @default(uuid())
   nombre  String   @unique
   activa  Boolean  @default(true)
+  /// Cómo factura lo cargado (cada plataforma puede hacerlo distinto): lo que retiene (Palpitos: nada; los impuestos
+  /// sobre lo transferido los paga la agencia) y la comisión que le paga a la agencia sobre el neto cargado
+  /// (Palpitos: 2,5 %), menos los impuestos que le descuenta a esa comisión.
+  retencionPb       Int     @default(0) @map("retencion_pb")
+  /// true: neto = cargado ÷ (1 + %); false: neto = cargado − cargado × %.
+  retencionIncluida Boolean @default(true) @map("retencion_incluida")
+  comisionPb        Int     @default(0) @map("comision_pb")
+  /// [{ nombre, pb }]: impuestos sobre la comisión (Palpitos: PyP 2,3 %, Ingresos Brutos 6,5 %, Provincia 1,5 %).
+  impuestosComision Json    @default("[]") @map("impuestos_comision")
+  /// [{ nombre, pb }]: impuestos del banco sobre lo que transfiere el jugador al cargar (Palpitos: 2,5 % y 0,6 %).
+  /// Se descuentan al recibir la transferencia; las cargas en efectivo no los tienen.
+  impuestosCarga      Json @default("[]") @map("impuestos_carga")
+  /// [{ nombre, pb }]: impuestos del banco sobre lo que se le transfiere al jugador en una extracción.
+  impuestosExtraccion Json @default("[]") @map("impuestos_extraccion")
+  /// Comisión de retiro (ingreso de la agencia) a quien retira sin haber cargado con nosotros
+  /// en los últimos `retiroDiasSinCarga` días (0 = nunca).
+  comisionRetiroPb    Int  @default(0) @map("comision_retiro_pb")
+  retiroDiasSinCarga  Int  @default(0) @map("retiro_dias_sin_carga")
   pedidos Pedido[]
+  usuarios UsuarioEnPlataforma[]
 
   @@map("plataformas")
+}
+
+/// Cuentas donde los jugadores transfieren para cargar (alias o CBU/CVU). Puede haber varias:
+/// por ejemplo, la de Mercado Pago y una de respaldo para cuando MP está en mantenimiento.
+/// El jugador ve solo las activas.
+model CuentaCobro {
+  id            String   @id @default(uuid())
+  /// Alias, CBU o CVU.
+  alias         String   @unique
+  titular       String?
+  banco         String?
+  activa        Boolean  @default(true)
+  creadoEn      DateTime @default(now()) @map("creado_en")
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  @@map("cuentas_cobro")
 }
 
 // ---------- Pedidos ----------
@@ -227,11 +278,21 @@ model Pedido {
   jugadorId             String?       @map("jugador_id")
   telefono              String?
   plataformaId          String        @map("plataforma_id")
-  /// Lo que transfiere el jugador (cargas).
+  /// Cargas: lo que transfiere el jugador (ticket + porcentaje). Retiros con comisión: las fichas que pide.
   montoPagado           Int?          @map("monto_pagado")
-  /// Lo que se acredita (cargas) o se transfiere (retiros).
+  /// Cargas: el ticket, lo que se carga en la plataforma (impuesto incluido). Retiros: lo que se le transfiere.
   monto                 Int
+  /// Cargas: lo que gana la agencia con el jugador (en recargo, % del ticket; en descuento, % de lo transferido). Retiros: la comisión de retiro.
   ganancia              Int           @default(0)
+  /// Cargas: lo que retiene la plataforma al facturar (ley 27.346). No le saca fichas al jugador: recibe el ticket entero.
+  impuesto              Int           @default(0)
+  /// Cargas: la comisión que la plataforma le paga a la agencia (sobre el ticket − la retención).
+  comisionPlataforma    Int           @default(0) @map("comision_plataforma")
+  /// Impuestos del banco sobre esta operación (carga: sobre lo transferido; retiro: sobre lo que se le
+  /// transfiere), con la regla de la plataforma al crearlo. En efectivo, 0. Salen de la caja con el turno.
+  impuestosOperacion    Int           @default(0) @map("impuestos_operacion")
+  /// Foto del detalle: [{ nombre, pb, monto }].
+  impuestosDetalle      Json          @default("[]") @map("impuestos_detalle")
   /// Foto del cálculo: porcentaje y modo con que se calculó.
   comisionPb            Int           @map("comision_pb")
   modoComision          ModoComision  @map("modo_comision")
@@ -252,6 +313,8 @@ model Pedido {
   ejecutadoPorId        String?       @map("ejecutado_por_id")
   ejecutadoEn           DateTime?     @map("ejecutado_en")
   liquidacionId         String?       @map("liquidacion_id")
+  /// Turno en el que se acreditó o pagó: ahí cuenta para la caja.
+  turnoId               String?       @map("turno_id")
   /// Control de concurrencia: "tomar" es atómico.
   version               Int           @default(0)
   creadoEn              DateTime      @default(now()) @map("creado_en")
@@ -265,12 +328,16 @@ model Pedido {
   cuenta       CuentaBancaria? @relation(fields: [cuentaId], references: [id])
   promocion    Promocion?     @relation(fields: [promocionId], references: [id])
   liquidacion  Liquidacion?   @relation(fields: [liquidacionId], references: [id])
+  turno        Turno?         @relation(fields: [turnoId], references: [id])
+  movimientoCaja MovimientoCaja?
   eventos      EventoPedido[]
   comprobantes Comprobante[]
 
   @@index([estado, creadoEn])
   @@index([jugadorId])
   @@index([telefono])
+  @@index([turnoId])
+  @@index([ejecutadoEn])
   @@map("pedidos")
 }
 
@@ -397,4 +464,166 @@ model Auditoria {
   @@index([entidad, entidadId])
   @@index([actorId, creadoEn])
   @@map("auditoria")
+}
+
+enum TipoMovimientoCaja {
+  cierre_turno
+  liquidacion
+  ajuste
+  /// Pedido acreditado o pagado por alguien que opera sin turno (permiso turnos.opcional).
+  pedido_sin_turno
+  /// Lo que se le pagó a Palpitos (sale del banco).
+  rendicion
+  /// Impuestos que descuenta el banco.
+  impuestos
+  /// Comisión que la plataforma le paga a la agencia al rendir (entra al banco).
+  comision_plataforma
+}
+
+/// Turno de trabajo de una persona del staff. Sin turno abierto no se operan pedidos.
+/// Un turno abierto por persona (índice parcial en la migración).
+model Turno {
+  id              String    @id @default(uuid())
+  usuarioId       String    @map("usuario_id")
+  abiertoEn       DateTime  @default(now()) @map("abierto_en")
+  /// Saldo de la caja sin liquidar al abrir (informativo).
+  cajaAlAbrir     Int       @default(0) @map("caja_al_abrir")
+  cerradoEn       DateTime? @map("cerrado_en")
+  cerradoPorId    String?   @map("cerrado_por_id")
+  /// Foto del balance al cerrar (centavos).
+  cantidadCargas  Int       @default(0) @map("cantidad_cargas")
+  cantidadRetiros Int       @default(0) @map("cantidad_retiros")
+  /// Lo que transfirieron los jugadores.
+  ingresos        Int       @default(0)
+  /// Parte de los ingresos que es ganancia.
+  comision        Int       @default(0)
+  /// Ticket: lo cargado en la plataforma (impuesto incluido).
+  cargasNetas     Int       @default(0) @map("cargas_netas")
+  premios         Int       @default(0)
+  /// Fichas que salieron por retiros (lo pedido, antes de la comisión de retiro).
+  retirosFichas   Int       @default(0) @map("retiros_fichas")
+  /// Retención de la plataforma sobre las cargas del turno (para la facturación; no le saca fichas al jugador).
+  impuesto        Int       @default(0)
+  /// Impuestos del banco sobre las transferencias del turno (salen de la caja al cerrarlo, aparte del resultado).
+  impuestosCargas       Int @default(0) @map("impuestos_cargas")
+  impuestosExtracciones Int @default(0) @map("impuestos_extracciones")
+  /// ingresos − premios.
+  resultado       Int       @default(0)
+  cajaAlCerrar    Int?      @map("caja_al_cerrar")
+  /// Control opcional: lo que quien cierra contó que hay (la "sobra" o "falta" sale de acá).
+  saldoInformado  Int?      @map("saldo_informado")
+  /// Control opcional con el ticket de la plataforma: ventas de saldo y extracciones que informa
+  /// (para comparar con el Ticket y las Extracciones del turno y su RDO neto).
+  ticketPlataforma       Int? @map("ticket_plataforma")
+  extraccionesPlataforma Int? @map("extracciones_plataforma")
+  nota            String?
+
+  usuario   Usuario         @relation("TurnosDeUsuario", fields: [usuarioId], references: [id])
+  cerradoPor Usuario?       @relation("TurnosCerradosPor", fields: [cerradoPorId], references: [id])
+  pedidos   Pedido[]
+  movimiento MovimientoCaja?
+
+  @@index([abiertoEn])
+  @@index([cerradoEn])
+  @@map("turnos")
+}
+
+/// Libro de la caja: el saldo sin liquidar es la suma de los montos.
+model MovimientoCaja {
+  id             String             @id @default(uuid())
+  tipo           TipoMovimientoCaja
+  /// Con signo: + entra a la caja, − sale.
+  monto          Int
+  saldoPosterior Int                @map("saldo_posterior")
+  nota           String?
+  turnoId        String?            @unique @map("turno_id")
+  pedidoId       Int?               @unique @map("pedido_id")
+  creadoPorId    String             @map("creado_por_id")
+  creadoEn       DateTime           @default(now()) @map("creado_en")
+
+  turno     Turno?  @relation(fields: [turnoId], references: [id])
+  pedido    Pedido? @relation(fields: [pedidoId], references: [id])
+  creadoPor Usuario @relation(fields: [creadoPorId], references: [id])
+
+  @@index([creadoEn])
+  @@map("movimientos_caja")
+}
+
+/// Lo que la agencia le rinde a la plataforma: cargas netas − premios del período.
+model Rendicion {
+  id           String   @id @default(uuid())
+  desde        DateTime
+  hasta        DateTime
+  cargasNetas  Int      @map("cargas_netas")
+  premios      Int
+  /// Diferencia que quedó de la rendición anterior (correspondía − rendido).
+  arrastre     Int      @default(0)
+  /// Facturación del período con la plataforma: lo que retiene y la comisión que le paga a la agencia
+  /// (bruta, puede ser negativa), los impuestos que le descuenta y lo que efectivamente cobró la agencia.
+  retencion          Int @default(0)
+  comisionPlataforma Int @default(0) @map("comision_plataforma")
+  impuestosComision  Int @default(0) @map("impuestos_comision")
+  comisionCobrada    Int @default(0) @map("comision_cobrada")
+  correspondia Int
+  rendido      Int
+  nota         String?
+  creadoPorId  String   @map("creado_por_id")
+  creadoEn     DateTime @default(now()) @map("creado_en")
+
+  creadoPor Usuario @relation(fields: [creadoPorId], references: [id])
+
+  @@index([creadoEn])
+  @@map("rendiciones")
+}
+
+/// Arqueo: lo que tendría que haber en la caja al final de un período contra lo que se contó (bancos + efectivo).
+/// Los montos quedan congelados al guardarlo.
+model Arqueo {
+  id            String   @id @default(uuid())
+  /// Inicio del período (00:00 de Argentina del primer día).
+  desde         DateTime
+  /// Fin del período, exclusivo (00:00 del día siguiente al último).
+  hasta         DateTime
+  /// Saldo de la caja al empezar el período.
+  saldoInicial  Int      @map("saldo_inicial")
+  /// Suma de los movimientos del período, por tipo (con signo).
+  cierres       Int
+  sinTurno      Int      @map("sin_turno")
+  ajustes       Int
+  liquidaciones Int
+  rendiciones   Int      @default(0)
+  impuestos     Int      @default(0)
+  comisiones    Int      @default(0)
+  /// saldoInicial + cierres + sinTurno + ajustes + liquidaciones + rendiciones + impuestos + comisiones.
+  esperado      Int
+  /// Fondo fijo de Mercado Pago para extracciones (configuración) y lo que había al contar.
+  fondo         Int?
+  fondoContado  Int?     @map("fondo_contado")
+  /// Lo contado, en total y por cuenta: [{ nombre, monto }].
+  contado       Int
+  cuentas       Json
+  /// contado − esperado: + sobra, − falta.
+  diferencia    Int
+  nota          String?
+  creadoPorId   String   @map("creado_por_id")
+  creadoEn      DateTime @default(now()) @map("creado_en")
+
+  creadoPor Usuario @relation(fields: [creadoPorId], references: [id])
+
+  @@index([creadoEn])
+  @@map("arqueos")
+}
+
+/// Usuario del jugador en cada plataforma (opcional): lo usa la operadora para cargar o retirar.
+model UsuarioEnPlataforma {
+  jugadorId    String   @map("jugador_id")
+  plataformaId String   @map("plataforma_id")
+  usuario      String
+  actualizadoEn DateTime @updatedAt @map("actualizado_en")
+
+  jugador    Usuario    @relation(fields: [jugadorId], references: [id], onDelete: Cascade)
+  plataforma Plataforma @relation(fields: [plataformaId], references: [id], onDelete: Cascade)
+
+  @@id([jugadorId, plataformaId])
+  @@map("usuarios_en_plataformas")
 }

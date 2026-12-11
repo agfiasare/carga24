@@ -1,0 +1,60 @@
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { saldoCaja } from '../caja/balance.js';
+import { CajaService } from '../caja/caja.service.js';
+import { ConfiguracionService } from '../configuracion/configuracion.service.js';
+import { cargar } from '../demo-caja.js';
+import { contar, limpiar } from '../limpiar-operaciones.js';
+import { PedidosService } from '../pedidos/pedidos.service.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
+import { crearAppDePrueba } from './app-de-prueba.js';
+
+describe('Limpiar lo operado antes de empezar (deploy/carga24.sh limpiar-operaciones)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+
+  beforeAll(async () => {
+    ({ app, prisma } = await crearAppDePrueba());
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterAll(async () => {
+    vi.restoreAllMocks();
+    await app.close();
+  });
+
+  it('borra pedidos, turnos, caja y jugadores; deja staff, configuración y auditoría', async () => {
+    await cargar(prisma, app.get(PedidosService), app.get(CajaService), app.get(ConfiguracionService));
+    await prisma.comprobante.create({
+      data: {
+        pedidoId: (await prisma.pedido.findFirstOrThrow()).id,
+        tipo: 'pago',
+        claveAlmacenamiento: 'comprobantes/00000000-0000-0000-0000-000000000000',
+        mime: 'image/png',
+        tamanoBytes: 1,
+        subidoPorId: (await prisma.usuario.findFirstOrThrow({ where: { tipo: 'staff' } })).id,
+      },
+    });
+    const antes = await contar(prisma);
+    expect(antes.pedidos).toBeGreaterThan(0);
+    expect(antes.jugadores).toBeGreaterThan(0);
+    const staff = await prisma.usuario.count({ where: { tipo: 'staff' } });
+    const configuracion = await prisma.configuracion.count();
+    const auditoria = await prisma.auditoria.count();
+
+    const borrados: string[] = [];
+    const devuelto = await limpiar(prisma, { borrar: async (clave) => void borrados.push(clave) });
+
+    expect(devuelto).toEqual(antes);
+    expect(await contar(prisma)).toEqual({ jugadores: 0, pedidos: 0, turnos: 0, movimientosCaja: 0, arqueos: 0, rendiciones: 0, liquidaciones: 0 });
+    expect(await prisma.comprobante.count()).toBe(0);
+    expect(await prisma.notificacion.count()).toBe(0);
+    expect(borrados).toEqual(['comprobantes/00000000-0000-0000-0000-000000000000']);
+    expect(await saldoCaja(prisma)).toBe(0);
+    expect(await prisma.usuario.count({ where: { tipo: 'staff' } })).toBe(staff);
+    expect(await prisma.configuracion.count()).toBe(configuracion);
+    expect(await prisma.auditoria.count()).toBe(auditoria);
+    // La numeración de pedidos vuelve a empezar.
+    const [secuencia] = await prisma.$queryRawUnsafe<{ siguiente: bigint }[]>(`SELECT nextval(pg_get_serial_sequence('pedidos', 'id')) AS siguiente`);
+    expect(Number(secuencia!.siguiente)).toBe(1);
+  });
+});

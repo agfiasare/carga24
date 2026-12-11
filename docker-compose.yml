@@ -16,14 +16,24 @@ services:
     build:
       context: .
       dockerfile: docker/caddy/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-}
+        ENTORNO: ${ENTORNO:-}
     restart: unless-stopped
     environment:
       DOMINIO: ${DOMINIO:?Falta DOMINIO en .env}
       ESQUEMA: ${ESQUEMA:-}
       DOMINIO_ANTERIOR: ${DOMINIO_ANTERIOR:-anterior.localhost}
+      DOMINIO_PRUEBA: ${DOMINIO_PRUEBA:-prueba.localhost}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+    networks:
+      default:
+      # Red compartida entre producción y el servidor de prueba del mismo VPS (la crea deploy/carga24.sh).
+      entrada:
+        aliases:
+          - ${ALIAS_ENTRADA:-carga24-caddy}
     depends_on:
       api:
         condition: service_healthy
@@ -46,6 +56,8 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+      args:
+        COMMIT: ${COMMIT:-}
     restart: unless-stopped
     environment:
       PORT: 3000
@@ -55,6 +67,8 @@ services:
       # Cifra los secretos de 2FA del staff. Si se pierde, todo el staff tiene que volver a configurar el 2FA.
       CLAVE_CIFRADO: ${CLAVE_CIFRADO:?Falta CLAVE_CIFRADO en .env}
       DIRECTORIO_ARCHIVOS: /datos/archivos
+      # "no" desactiva el código de verificación del staff (solo para pruebas).
+      DOS_FACTORES: ${DOS_FACTORES:-si}
     volumes:
       # Comprobantes (fotos y PDF). Entran en el backup diario.
       - archivos:/datos/archivos
@@ -108,6 +122,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+networks:
+  entrada:
+    name: carga24-entrada
+    external: true
 
 volumes:
   caddy_data:

@@ -8,6 +8,8 @@
 #   ./deploy/carga24.sh logs [servicio] Logs en vivo (api, caddy, db, backup, cloudflared).
 #   ./deploy/carga24.sh backup          Hace un backup ahora.
 #   ./deploy/carga24.sh restaurar <archivo.sql.gz>   Restaura la base desde un backup.
+#   ./deploy/carga24.sh demo-caja cargar|borrar      Datos de prueba de turnos, caja y rendiciones.
+#   ./deploy/carga24.sh limpiar-operaciones          Borra lo operado en pruebas (pedidos, turnos, caja, jugadores).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -24,9 +26,17 @@ compose() {
     docker compose --profile tunel "$@"
   elif [ "$MODO" = directo ]; then
     docker compose -f docker-compose.yml -f docker-compose.directo.yml "$@"
+  elif [ "$MODO" = interno ]; then
+    # Servidor de prueba detrás del Caddy de producción: sin puertos ni túnel.
+    docker compose "$@"
   else
-    error "MODO en .env tiene que ser 'tunel' o 'directo'"
+    error "MODO en .env tiene que ser 'tunel', 'directo' o 'interno'"
   fi
+}
+
+asegurar_red() {
+  # Red por la que el Caddy de producción le pasa los pedidos al de prueba (existe aunque no haya prueba).
+  docker network inspect carga24-entrada >/dev/null 2>&1 || docker network create carga24-entrada >/dev/null
 }
 
 completar_env() {
@@ -46,12 +56,28 @@ completar_env() {
   if [ "$MODO" = tunel ]; then
     [ -n "${TUNNEL_TOKEN:-}" ] || error "Falta TUNNEL_TOKEN en .env (lo da Cloudflare al crear el túnel)"
     [ "${ESQUEMA:-}" = "http://" ] || error "En modo tunel, ESQUEMA tiene que ser http://"
+  elif [ "$MODO" = interno ]; then
+    [ "${ESQUEMA:-}" = "http://" ] || error "En modo interno, ESQUEMA tiene que ser http://"
+    [ "${ALIAS_ENTRADA:-}" = carga24-prueba-caddy ] || error "En modo interno, ALIAS_ENTRADA tiene que ser carga24-prueba-caddy"
+    if [ "${COMPOSE_PROJECT_NAME:-}" != carga24-prueba ]; then
+      error "En modo interno, poné COMPOSE_PROJECT_NAME=carga24-prueba (si no, pisa a producción)"
+    fi
   else
     [ -z "${ESQUEMA:-}" ] || error "En modo directo, ESQUEMA tiene que quedar vacío"
   fi
+  if [ -n "${DOMINIO_PRUEBA:-}" ] && [ "$DOMINIO_PRUEBA" = "${DOMINIO_ANTERIOR:-}" ]; then
+    error "DOMINIO_PRUEBA y DOMINIO_ANTERIOR no pueden ser el mismo: borrá DOMINIO_ANTERIOR del .env"
+  fi
+  asegurar_red
 }
 
 construir() {
+  # La versión que se ve en la app es la del package.json; el commit identifica el código exacto.
+  COMMIT="$(git rev-parse --short HEAD)"
+  export COMMIT
+  # El servidor de prueba muestra la franja "Entorno de prueba" en la web.
+  if [ "$MODO" = interno ]; then ENTORNO=prueba; else ENTORNO=; fi
+  export ENTORNO
   # De a una imagen: en un VPS de 4 GB, construir la web y la API a la vez puede quedarse sin memoria.
   for servicio in api caddy backup; do
     compose build "$servicio"
@@ -68,6 +94,10 @@ esperar_api() {
   done
   compose logs --tail 80 api
   error "La API no respondió. Revisá los logs de arriba."
+}
+
+version_publicada() {
+  compose exec -T api node -e "fetch('http://localhost:3000/api/v1/version').then(r=>r.json()).then(d=>console.log('v'+d.version+(d.commit?' · '+d.commit:'')))" 2>/dev/null || echo "desconocida"
 }
 
 probar_afuera() {
@@ -101,21 +131,58 @@ case "${1:-}" in
     ;;
   actualizar)
     completar_env
-    paso "Bajando la última versión"
-    git pull --ff-only
+    if git symbolic-ref -q HEAD >/dev/null; then
+      paso "Bajando la última versión"
+      git pull --ff-only
+    else
+      # Parado en una etiqueta (git checkout v0.8.0): se publica exactamente esa versión.
+      paso "Publicando la versión fija $(git describe --tags --always) (sin rama: no se baja nada)"
+    fi
     paso "Construyendo"
     construir
     paso "Reemplazando los contenedores (las migraciones corren solas al arrancar la API)"
     compose up -d --remove-orphans
     esperar_api
     docker image prune -f >/dev/null
+    # La caché de compilación crece con cada actualización (y hay dos ambientes): se guarda solo la de la
+    # última semana. Sin esto llegó a ocupar más de 20 GB.
+    docker builder prune -f --filter until=168h >/dev/null
     probar_afuera
+    printf '\n\033[1;32mVersión publicada: %s\033[0m\n' "$(version_publicada)"
     ;;
   estado)
     compose ps
     echo
+    echo "Versión: $(version_publicada)"
     if [ -f backups/ULTIMO_OK ]; then echo "Último backup completo: $(cat backups/ULTIMO_OK) (UTC)"; else echo "AVISO: todavía no hay un backup completo."; fi
     df -h / | tail -1 | awk '{print "Disco: " $3 " usados de " $2 " (" $5 ")"}'
+    ;;
+  demo-caja)
+    case "${2:-}" in
+      cargar)
+        echo "Esto agrega a la base de ESTE servidor personas y jugadores \"demo_\" con turnos, cierres, impuestos, arqueo, rendición y liquidación."
+        echo "Si ya había una demo, la reemplaza."
+        echo "La caja va a cambiar hasta que lo borres con: ./deploy/carga24.sh demo-caja borrar"
+        read -r -p "Escribí DEMO para seguir: " confirma
+        [ "$confirma" = DEMO ] || error "Cancelado"
+        ;;
+      borrar) ;;
+      *) error "Usá: ./deploy/carga24.sh demo-caja cargar   (o borrar)" ;;
+    esac
+    compose exec -T api node --no-deprecation dist/demo-caja.js "$2"
+    ;;
+  limpiar-operaciones)
+    echo "Esto BORRA de la base de ESTE servidor todo lo operado:"
+    compose exec -T api node --no-deprecation dist/limpiar-operaciones.js contar
+    echo "y también arqueos, rendiciones, liquidaciones, notificaciones, comprobantes y los jugadores con sus cuentas."
+    echo "Quedan: el staff, perfiles, plataformas, cuentas de cobro, configuración, promociones, novedades y la auditoría."
+    echo "Antes se hace un backup (local y, si está configurada, en la copia externa)."
+    read -r -p "Escribí LIMPIAR para seguir: " confirma
+    [ "$confirma" = LIMPIAR ] || error "Cancelado"
+    paso "Backup previo"
+    compose run --rm -e UNA_VEZ=1 backup || error "Falló el backup: no se borró nada"
+    paso "Borrando lo operado"
+    compose exec -T api node --no-deprecation dist/limpiar-operaciones.js borrar
     ;;
   logs)
     compose logs -f --tail 100 ${2:+"$2"}

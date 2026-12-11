@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { SoloStaff } from '../auth/acceso.decorator.js';
@@ -45,6 +45,7 @@ const CAMPOS = {
   nombreUsuario: true,
   telefono: true,
   usuarioPlataforma: true,
+  telefonoConfirmado: true,
   estado: true,
   debeCambiarContrasena: true,
   creadoEn: true,
@@ -81,9 +82,66 @@ export class JugadoresService {
   }
 
   async obtener(id: string) {
-    const jugador = await this.prisma.usuario.findFirst({ where: { id, tipo: 'jugador' }, select: { ...CAMPOS, notasInternas: true } });
+    const jugador = await this.prisma.usuario.findFirst({
+      where: { id, tipo: 'jugador' },
+      select: { ...CAMPOS, notasInternas: true, usuariosEnPlataformas: { select: { usuario: true, plataforma: { select: { id: true, nombre: true } } } } },
+    });
     if (!jugador) throw new NotFoundException('No encontramos ese jugador');
-    return jugador;
+    // Pedidos cargados con su teléfono que esperan la confirmación para pasar a su cuenta.
+    const pedidosPorVincular =
+      jugador.telefono && !jugador.telefonoConfirmado ? await this.prisma.pedido.count({ where: { telefono: jugador.telefono, jugadorId: null } }) : 0;
+    return { ...jugador, pedidosPorVincular };
+  }
+
+  /**
+   * El staff confirma que el teléfono es del jugador (por ejemplo, le escribió por WhatsApp a ese
+   * número). Se le vinculan los pedidos cargados con ese teléfono y los que se carguen después.
+   */
+  async confirmarTelefono(id: string, actor: UsuarioAutenticado, ip?: string) {
+    const jugador = await this.obtener(id);
+    if (!jugador.telefono) throw new BadRequestException('El jugador no tiene teléfono');
+    if (jugador.telefonoConfirmado) throw new ConflictException('El teléfono ya está confirmado');
+    const telefono = jugador.telefono;
+    const vinculados = await this.prisma.$transaction(async (tx) => {
+      await tx.usuario.update({ where: { id }, data: { telefonoConfirmado: true } });
+      const { count } = await tx.pedido.updateMany({ where: { telefono, jugadorId: null }, data: { jugadorId: id } });
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: 'jugador.confirmar_telefono', entidad: 'usuario', entidadId: id, datos: { telefono, pedidosVinculados: count }, ip },
+        tx,
+      );
+      return count;
+    });
+    return { vinculados, jugador: await this.obtener(id) };
+  }
+
+  /** Historial del jugador para su ficha: totales y sus últimos pedidos, incluidos los rechazados. */
+  async pedidos(id: string) {
+    await this.obtener(id);
+    const [grupos, pedidos] = await Promise.all([
+      this.prisma.pedido.groupBy({ by: ['tipo', 'estado'], where: { jugadorId: id }, _count: { _all: true }, _sum: { monto: true, ganancia: true } }),
+      this.prisma.pedido.findMany({
+        where: { jugadorId: id },
+        orderBy: { id: 'desc' },
+        take: 200,
+        select: {
+          id: true, tipo: true, estado: true, canal: true, monto: true, montoPagado: true, ganancia: true, motivoRechazo: true, creadoEn: true, ejecutadoEn: true,
+          tomadoPor: { select: { nombreVisible: true, nombreUsuario: true } },
+        },
+      }),
+    ]);
+    const suma = (tipo: 'carga' | 'retiro', estado: string) => grupos.find((g) => g.tipo === tipo && g.estado === estado);
+    const cuenta = (filtro: (g: (typeof grupos)[number]) => boolean) => grupos.filter(filtro).reduce((n, g) => n + g._count._all, 0);
+    return {
+      totales: {
+        cargas: { cantidad: suma('carga', 'acreditado')?._count._all ?? 0, monto: suma('carga', 'acreditado')?._sum.monto ?? 0 },
+        retiros: { cantidad: suma('retiro', 'pagado')?._count._all ?? 0, monto: suma('retiro', 'pagado')?._sum.monto ?? 0 },
+        ganancia: grupos.filter((g) => g.estado === 'acreditado' || g.estado === 'pagado').reduce((n, g) => n + (g._sum.ganancia ?? 0), 0),
+        rechazados: cuenta((g) => g.estado === 'rechazado'),
+        enCurso: cuenta((g) => !['acreditado', 'pagado', 'rechazado'].includes(g.estado)),
+        pedidos: cuenta(() => true),
+      },
+      pedidos: pedidos.map(({ tomadoPor, ...p }) => ({ ...p, operador: tomadoPor ? (tomadoPor.nombreVisible ?? tomadoPor.nombreUsuario) : null })),
+    };
   }
 
   /** Cuentas bancarias del jugador (para elegir origen o destino al registrar un pedido). */
@@ -105,6 +163,8 @@ export class JugadoresService {
             tipo: 'jugador',
             usuarioPlataforma: datos.usuarioPlataforma,
             telefono: datos.telefono ?? null,
+            // Lo cargó el staff: el teléfono se da por confirmado.
+            telefonoConfirmado: Boolean(datos.telefono),
             nombreUsuario: datos.nombreUsuario ?? null,
             notasInternas: datos.notasInternas || null,
             contrasenaHash: await hashear(contrasenaTemporal),
@@ -129,18 +189,26 @@ export class JugadoresService {
     const telefono = datos.telefono === undefined ? actual.telefono : datos.telefono;
     const nombreUsuario = datos.nombreUsuario === undefined ? actual.nombreUsuario : datos.nombreUsuario;
     if (!telefono && !nombreUsuario) throw new BadRequestException('El jugador tiene que tener teléfono o nombre de usuario');
-    const editado = await this.prisma.usuario
-      .update({
-        where: { id },
-        data: {
-          usuarioPlataforma: datos.usuarioPlataforma,
-          telefono: datos.telefono,
-          nombreUsuario: datos.nombreUsuario,
-          notasInternas: datos.notasInternas === undefined ? undefined : datos.notasInternas || null,
-        },
-        select: { ...CAMPOS, notasInternas: true },
+    // Un teléfono nuevo escrito por el staff queda confirmado; vaciarlo lo deja sin confirmar.
+    const cambiaTelefono = datos.telefono !== undefined && datos.telefono !== actual.telefono;
+    await this.prisma
+      .$transaction(async (tx) => {
+        await tx.usuario.update({
+          where: { id },
+          data: {
+            usuarioPlataforma: datos.usuarioPlataforma,
+            telefono: datos.telefono,
+            ...(cambiaTelefono ? { telefonoConfirmado: Boolean(datos.telefono) } : {}),
+            nombreUsuario: datos.nombreUsuario,
+            notasInternas: datos.notasInternas === undefined ? undefined : datos.notasInternas || null,
+          },
+        });
+        if (cambiaTelefono && datos.telefono) {
+          await tx.pedido.updateMany({ where: { telefono: datos.telefono, jugadorId: null }, data: { jugadorId: id } });
+        }
       })
       .catch(traducirDuplicado);
+    const editado = await this.obtener(id);
     const cambios = Object.keys(datos);
     await this.auditoria.registrar({ actorId: actor.id, accion: 'jugador.editar', entidad: 'usuario', entidadId: id, datos: { cambios }, ip });
     return editado;
@@ -149,7 +217,7 @@ export class JugadoresService {
   async cambiarEstado(id: string, estado: 'activo' | 'bloqueado', actor: UsuarioAutenticado, ip?: string) {
     await this.obtener(id);
     const jugador = await this.prisma.usuario.update({ where: { id }, data: { estado }, select: CAMPOS });
-    if (estado === 'bloqueado') await this.sesiones.cerrarTodas(id);
+    if (estado === 'bloqueado') await this.sesiones.cerrarDe(id, 'soporte');
     await this.auditoria.registrar({ actorId: actor.id, accion: estado === 'bloqueado' ? 'jugador.bloquear' : 'jugador.desbloquear', entidad: 'usuario', entidadId: id, ip });
     return jugador;
   }
@@ -158,7 +226,7 @@ export class JugadoresService {
     await this.obtener(id);
     const contrasenaTemporal = generarContrasenaTemporal();
     await this.prisma.usuario.update({ where: { id }, data: { contrasenaHash: await hashear(contrasenaTemporal), debeCambiarContrasena: true } });
-    await this.sesiones.cerrarTodas(id);
+    await this.sesiones.cerrarDe(id, 'soporte');
     await this.auditoria.registrar({ actorId: actor.id, accion: 'jugador.resetear_contrasena', entidad: 'usuario', entidadId: id, ip });
     return { contrasenaTemporal };
   }
@@ -186,6 +254,12 @@ export class JugadoresController {
     return this.jugadores.obtener(id);
   }
 
+  @Get(':id/pedidos')
+  @RequierePermisos('jugadores.ver', 'pedidos.ver')
+  pedidos(@Param('id', ParseUUIDPipe) id: string) {
+    return this.jugadores.pedidos(id);
+  }
+
   @Get(':id/cuentas')
   @RequiereAlgunPermiso('jugadores.ver', 'pedidos.crear')
   cuentas(@Param('id', ParseUUIDPipe) id: string) {
@@ -207,6 +281,13 @@ export class JugadoresController {
     @Req() peticion: Peticion,
   ) {
     return this.jugadores.editar(id, datos, actor, peticion.ip);
+  }
+
+  @Post(':id/confirmar-telefono')
+  @HttpCode(200)
+  @RequierePermisos('jugadores.editar')
+  confirmarTelefono(@Param('id', ParseUUIDPipe) id: string, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
+    return this.jugadores.confirmarTelefono(id, actor, peticion.ip);
   }
 
   @Post(':id/bloquear')

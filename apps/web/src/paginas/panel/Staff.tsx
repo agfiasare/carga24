@@ -1,10 +1,10 @@
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { perfiles, staff, type StaffPanel } from '../../api/gestion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
-import { Aviso, Boton, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal, SelectorFormulario } from '../../componentes';
+import { Aviso, Boton, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal, SelectorFormulario, BotonVer, ColumnaVer } from '../../componentes';
 import { useSesionStaff } from '../../sesion/sesion';
 import { PaginaPanel } from './PaginaPanel';
 import clases from './panel.module.css';
@@ -44,13 +44,14 @@ export function Staff() {
               <th scope="col">Perfil</th>
               <th scope="col">Permisos</th>
               <th scope="col">Estado</th>
+              <ColumnaVer />
             </tr>
           </thead>
           <tbody>
             {datos?.map((s) => (
               <tr key={s.id}>
                 <td>
-                  <Link to={`/panel/staff/${s.id}`}>{s.nombreVisible ?? s.nombreUsuario}</Link>
+                  <strong>{s.nombreVisible ?? s.nombreUsuario}</strong>
                   <span className={clases.secundario}>
                     @{s.nombreUsuario}
                     {s.id === usuario?.id ? ' · vos' : ''}
@@ -60,6 +61,9 @@ export function Staff() {
                 <td>{s.permisos.length}</td>
                 <td>
                   <EstadoStaff persona={s} />
+                </td>
+                <td>
+                  <BotonVer que={s.nombreVisible ?? s.nombreUsuario ?? ''} a={`/panel/staff/${s.id}`} />
                 </td>
               </tr>
             ))}

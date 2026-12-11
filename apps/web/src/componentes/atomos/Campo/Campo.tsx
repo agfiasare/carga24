@@ -1,4 +1,5 @@
-import type { InputHTMLAttributes, ReactNode, Ref } from 'react';
+import { Eye, EyeOff } from 'lucide-react';
+import { useState, type InputHTMLAttributes, type ReactNode, type Ref } from 'react';
 import clases from './Campo.module.css';
 
 export interface CampoProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -9,8 +10,13 @@ export interface CampoProps extends InputHTMLAttributes<HTMLInputElement> {
   ref?: Ref<HTMLInputElement>;
 }
 
-/** Campo de texto base. Para usarlo con etiqueta y mensajes, ver la molécula CampoFormulario. */
-export function Campo({ icono, invalido = false, className, ref, ...resto }: CampoProps) {
+/**
+ * Campo de texto base. Para usarlo con etiqueta y mensajes, ver la molécula CampoFormulario.
+ * Las contraseñas traen un ojito para verlas mientras se escriben.
+ */
+export function Campo({ icono, invalido = false, className, ref, type, ...resto }: CampoProps) {
+  const [visible, setVisible] = useState(false);
+  const esContrasena = type === 'password';
   return (
     <span className={[clases.contenedor, invalido ? clases.invalido : '', className ?? ''].filter(Boolean).join(' ')}>
       {icono ? (
@@ -18,7 +24,19 @@ export function Campo({ icono, invalido = false, className, ref, ...resto }: Cam
           {icono}
         </span>
       ) : null}
-      <input ref={ref} className={clases.campo} aria-invalid={invalido || undefined} {...resto} />
+      <input ref={ref} className={clases.campo} aria-invalid={invalido || undefined} type={esContrasena && visible ? 'text' : type} {...resto} />
+      {esContrasena ? (
+        <button
+          type="button"
+          className={clases.ver}
+          aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          aria-pressed={visible}
+          disabled={resto.disabled}
+          onClick={() => setVisible(!visible)}
+        >
+          {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+        </button>
+      ) : null}
     </span>
   );
 }

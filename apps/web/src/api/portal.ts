@@ -1,4 +1,4 @@
-import type { EstadoPedido, ModoComision, TipoPedido } from '@carga24/shared';
+import type { EstadoPedido, ModoComision, TramoComision, TipoPedido } from '@carga24/shared';
 import { seguirPeticion } from './actividad';
 import { api, ErrorApi } from './cliente';
 
@@ -33,15 +33,24 @@ export interface PedidoJugador {
 
 export type PedidoJugadorDetalle = PedidoJugador & { historial: { a: EstadoPedido; creadoEn: string }[] };
 
+export interface PlataformaPortal {
+  id: string;
+  nombre: string;
+  retiro?: { comisionPb: number; aplica: boolean };
+}
+
 export interface ParametrosPortal {
-  comision: { modo: ModoComision; porcentajePb: number };
+  /** Porcentaje desde $ 0 y tramos por monto transferido (el % va sobre todo el monto). */
+  comision: { modo: ModoComision; porcentajePb: number; tramos?: TramoComision[] | null };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
   cuentasPendientesMaximas: number;
-  datosPago: { alias: string; titular: string; banco: string };
+  /** Dónde transferir: las cuentas de cobro activas (puede haber una de respaldo). Vacío = hoy no se reciben transferencias. */
+  cuentasCobro: { id: string; alias: string; titular: string | null; banco: string | null }[];
   horario: string;
   whatsapp: string;
-  plataformas: { id: string; nombre: string }[];
-  plataforma: { id: string; nombre: string } | null;
+  /** Cada una con su comisión de retiro y si le corresponde a este jugador (no cargó con nosotros). */
+  plataformas: PlataformaPortal[];
+  plataforma: PlataformaPortal | null;
 }
 
 export interface Avisos {
@@ -73,6 +82,8 @@ async function enviarFormulario<T>(ruta: string, formulario: FormData): Promise<
 export const portal = {
   parametros: () => api<ParametrosPortal>('GET', '/yo/parametros'),
   cuentas: () => api<CuentaPropia[]>('GET', '/yo/cuentas'),
+  usuariosEnPlataformas: () => api<UsuarioEnPlataforma[]>('GET', '/yo/plataformas'),
+  guardarUsuariosEnPlataformas: (usuarios: { plataformaId: string; usuario: string }[]) => api<UsuarioEnPlataforma[]>('PUT', '/yo/plataformas', { usuarios }),
   agregarCuenta: (datos: { cbuCvu: string; alias?: string; banco?: string; titular?: string }) => api<CuentaPropia>('POST', '/yo/cuentas', datos),
   quitarCuenta: (id: string) => api<void>('DELETE', `/yo/cuentas/${encodeURIComponent(id)}`),
   pedidos: (filtro: { estado?: string; tipo?: string; pagina?: number } = {}) => {
@@ -102,3 +113,10 @@ export const portal = {
 };
 
 export const ESTADOS_ABIERTOS: EstadoPedido[] = ['pendiente', 'en_proceso', 'espera_aprobacion', 'verificado'];
+
+/** Usuario del jugador en una plataforma activa (null si no lo cargó). */
+export interface UsuarioEnPlataforma {
+  plataformaId: string;
+  plataforma: string;
+  usuario: string | null;
+}

@@ -1,4 +1,5 @@
 import { BadRequestException, Controller, Get, Injectable, Module, Query, Res } from '@nestjs/common';
+import { liquidarComision } from '@carga24/shared';
 import ExcelJS from 'exceljs';
 import type { Response } from 'express';
 import { z } from 'zod';
@@ -6,6 +7,7 @@ import { SoloStaff } from '../auth/acceso.decorator.js';
 import { RequierePermisos } from '../auth/permisos.decorator.js';
 import { Validar } from '../comun/validacion.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { impuestosDe } from '../caja/balance.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { fechaArgentina, rangoDeFechas } from './fechas.js';
 
@@ -19,7 +21,9 @@ const esquemaFiltros = esquemaPeriodo.and(
     estado: z.enum(['pendiente', 'en_proceso', 'espera_aprobacion', 'verificado', 'acreditado', 'pagado', 'rechazado']).optional(),
     tipo: z.enum(['carga', 'retiro']).optional(),
     canal: z.enum(['web', 'manual']).optional(),
+    medio: z.enum(['transferencia', 'efectivo']).optional(),
     operadorId: z.uuid().optional(),
+    jugadorId: z.uuid().optional(),
     buscar: z.string().trim().max(60).optional(),
     pagina: z.coerce.number().int().min(1).default(1),
   }),
@@ -44,7 +48,8 @@ export class ReportesService {
     const pedidos = await this.prisma.pedido.findMany({
       where: { creadoEn: rangoDeFechas(desde, hasta)! },
       select: {
-        id: true, tipo: true, estado: true, canal: true, monto: true, montoPagado: true, ganancia: true, creadoEn: true,
+        id: true, tipo: true, estado: true, canal: true, medioPago: true, monto: true, montoPagado: true, ganancia: true, impuesto: true, comisionPlataforma: true, impuestosOperacion: true, creadoEn: true,
+        plataforma: { select: { id: true, nombre: true, impuestosComision: true } },
         tomadoPor: PERSONA,
         jugador: { select: { id: true, nombreUsuario: true, telefono: true } },
         telefono: true,
@@ -55,18 +60,55 @@ export class ReportesService {
       pedidos: pedidos.length,
       cargas: { cantidad: 0, acreditado: 0, transferido: 0 },
       retiros: { cantidad: 0, pagado: 0 },
+      /** Lo que se les cobra a los jugadores: descuento de las cargas + comisión de retiros. */
       ganancia: 0,
+      /** Descuento de las cargas: cubre los impuestos del banco sobre lo transferido. */
+      descuentoCargas: 0,
+      /** Impuestos del banco sobre lo transferido por los jugadores (se descuentan al recibir la transferencia). */
+      impuestosCargas: 0,
+      /** Descuento − impuestos de las cargas: negativo es lo que pone la agencia (Palpitos: 3 % − 3,1 % = −0,1 %). */
+      diferenciaCargas: 0,
+      /** Impuestos del banco sobre lo que se les transfirió por retiros. */
+      impuestosExtracciones: 0,
+      /** Comisión de retiro (los que no cargaron con nosotros): ganancia de la agencia. */
+      comisionRetiros: 0,
+      /** Comisión de las plataformas sobre el neto cargado, antes de impuestos. */
+      comisionPlataformas: 0,
+      impuestosComision: 0,
+      comisionPlataformasNeta: 0,
+      /** Ganancia de la agencia: comisión neta de las plataformas + comisión de retiros + (descuento − impuestos de las cargas) − impuestos de las extracciones. */
+      gananciaAgencia: 0,
       rechazados: 0,
       enCurso: 0,
     };
-    const porCanal = new Map<string, { canal: string; cargas: number; retiros: number; ganancia: number; pedidos: number }>();
-    const porOperador = new Map<string, { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number }>();
-    const porJugador = new Map<string, { jugador: string; pedidos: number; cargado: number; retirado: number }>();
-    const porDia = new Map<string, { fecha: string; cargas: number; retiros: number; ganancia: number }>();
+    const porPlataforma = new Map<string, { id: string; nombre: string; cargado: number; extracciones: number; retencion: number; neto: number; comision: number; impuestos: number; comisionNeta: number }>();
+    const reglas = new Map<string, unknown>();
+    const porCanal = new Map<string, { canal: string; cargas: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
+    const porMedio = new Map<string, { medio: 'transferencia' | 'efectivo'; cargas: number; transferido: number; retiros: number; ganancia: number; pedidos: number; rechazados: number }>();
+    const porOperador = new Map<string, { id: string | null; nombre: string; pedidos: number; acreditado: number; pagado: number; ganancia: number; rechazados: number }>();
+    const porJugador = new Map<string, { id: string | null; telefono: string | null; jugador: string; pedidos: number; cargado: number; retirado: number; rechazados: number }>();
+    const porDia = new Map<string, { fecha: string; pedidos: number; cargas: number; retiros: number; ganancia: number; rechazados: number }>();
+    /** Las filas de cada desglose a las que pertenece un pedido (se crean al primer uso). */
+    const grupos = (p: (typeof pedidos)[number]) => {
+      const claveOperador = p.tomadoPor?.id ?? 'sin';
+      const claveJugador = p.jugador?.id ?? `tel:${p.telefono}`;
+      const dia = fechaArgentina(p.creadoEn);
+      const medio = p.medioPago === 'efectivo' ? 'efectivo' : 'transferencia';
+      if (!porMedio.has(medio)) porMedio.set(medio, { medio, cargas: 0, transferido: 0, retiros: 0, ganancia: 0, pedidos: 0, rechazados: 0 });
+      if (!porCanal.has(p.canal)) porCanal.set(p.canal, { canal: p.canal, cargas: 0, retiros: 0, ganancia: 0, pedidos: 0, rechazados: 0 });
+      if (!porOperador.has(claveOperador)) porOperador.set(claveOperador, { id: p.tomadoPor?.id ?? null, nombre: nombre(p.tomadoPor) ?? 'Sin asignar', pedidos: 0, acreditado: 0, pagado: 0, ganancia: 0, rechazados: 0 });
+      if (!porJugador.has(claveJugador)) {
+        porJugador.set(claveJugador, { id: p.jugador?.id ?? null, telefono: p.jugador ? null : p.telefono, jugador: p.jugador?.nombreUsuario ?? p.jugador?.telefono ?? p.telefono ?? '—', pedidos: 0, cargado: 0, retirado: 0, rechazados: 0 });
+      }
+      if (!porDia.has(dia)) porDia.set(dia, { fecha: dia, pedidos: 0, cargas: 0, retiros: 0, ganancia: 0, rechazados: 0 });
+      return { medio: porMedio.get(medio)!, canal: porCanal.get(p.canal)!, operador: porOperador.get(claveOperador)!, jugador: porJugador.get(claveJugador)!, dia: porDia.get(dia)! };
+    };
 
     for (const p of pedidos) {
       if (p.estado === 'rechazado') {
         totales.rechazados++;
+        // Los rechazados no suman montos, pero se cuentan en cada desglose.
+        for (const g of Object.values(grupos(p))) g.rechazados++;
         continue;
       }
       const cerrado = p.estado === 'acreditado' || p.estado === 'pagado';
@@ -80,37 +122,54 @@ export class ReportesService {
         totales.cargas.cantidad++;
         totales.cargas.acreditado += p.monto;
         totales.cargas.transferido += p.montoPagado ?? p.monto;
+        totales.descuentoCargas += p.ganancia;
+        totales.impuestosCargas += p.impuestosOperacion;
       } else {
         totales.retiros.cantidad++;
         totales.retiros.pagado += p.monto;
+        totales.comisionRetiros += p.ganancia;
+        totales.impuestosExtracciones += p.impuestosOperacion;
       }
       totales.ganancia += p.ganancia;
+      // Facturación con cada plataforma: lo cargado, las extracciones (fichas), lo que retiene y la comisión.
+      const f = porPlataforma.get(p.plataforma.id) ?? { id: p.plataforma.id, nombre: p.plataforma.nombre, cargado: 0, extracciones: 0, retencion: 0, neto: 0, comision: 0, impuestos: 0, comisionNeta: 0 };
+      reglas.set(p.plataforma.id, p.plataforma.impuestosComision);
+      porPlataforma.set(p.plataforma.id, {
+        ...f,
+        cargado: f.cargado + carga,
+        extracciones: f.extracciones + (p.tipo === 'retiro' ? p.monto + p.ganancia : 0),
+        retencion: f.retencion + p.impuesto,
+        neto: f.neto + (p.tipo === 'carga' ? p.monto - p.impuesto : 0),
+        comision: f.comision + p.comisionPlataforma,
+      });
 
-      const canal = porCanal.get(p.canal) ?? { canal: p.canal, cargas: 0, retiros: 0, ganancia: 0, pedidos: 0 };
+      const { medio, canal, operador, jugador, dia } = grupos(p);
+      // En el desglose por medio, "transferido" es la plata que entró por cargas (Ticket + Porcentaje).
+      Object.assign(medio, { cargas: medio.cargas + carga, transferido: medio.transferido + (p.tipo === 'carga' ? (p.montoPagado ?? p.monto) : 0), retiros: medio.retiros + retiro, ganancia: medio.ganancia + p.ganancia, pedidos: medio.pedidos + 1 });
       Object.assign(canal, { cargas: canal.cargas + carga, retiros: canal.retiros + retiro, ganancia: canal.ganancia + p.ganancia, pedidos: canal.pedidos + 1 });
-      porCanal.set(p.canal, canal);
-
-      const claveOperador = p.tomadoPor?.id ?? 'sin';
-      const operador = porOperador.get(claveOperador) ?? { id: p.tomadoPor?.id ?? null, nombre: nombre(p.tomadoPor) ?? 'Sin asignar', pedidos: 0, acreditado: 0, pagado: 0, ganancia: 0 };
       Object.assign(operador, { pedidos: operador.pedidos + 1, acreditado: operador.acreditado + carga, pagado: operador.pagado + retiro, ganancia: operador.ganancia + p.ganancia });
-      porOperador.set(claveOperador, operador);
-
-      const claveJugador = p.jugador?.id ?? `tel:${p.telefono}`;
-      const jugador = porJugador.get(claveJugador) ?? { jugador: p.jugador?.nombreUsuario ?? p.jugador?.telefono ?? p.telefono ?? '—', pedidos: 0, cargado: 0, retirado: 0 };
       Object.assign(jugador, { pedidos: jugador.pedidos + 1, cargado: jugador.cargado + carga, retirado: jugador.retirado + retiro });
-      porJugador.set(claveJugador, jugador);
-
-      const dia = fechaArgentina(p.creadoEn);
-      const fila = porDia.get(dia) ?? { fecha: dia, cargas: 0, retiros: 0, ganancia: 0 };
-      Object.assign(fila, { cargas: fila.cargas + carga, retiros: fila.retiros + retiro, ganancia: fila.ganancia + p.ganancia });
-      porDia.set(dia, fila);
+      Object.assign(dia, { pedidos: dia.pedidos + 1, cargas: dia.cargas + carga, retiros: dia.retiros + retiro, ganancia: dia.ganancia + p.ganancia });
     }
+
+    // Impuestos sobre la comisión de cada plataforma, sobre lo del período.
+    for (const f of porPlataforma.values()) {
+      const l = liquidarComision(f.comision, impuestosDe(reglas.get(f.id)));
+      Object.assign(f, { impuestos: l.totalImpuestos, comisionNeta: l.neta });
+      totales.comisionPlataformas += l.bruta;
+      totales.impuestosComision += l.totalImpuestos;
+      totales.comisionPlataformasNeta += l.neta;
+    }
+    totales.diferenciaCargas = totales.descuentoCargas - totales.impuestosCargas;
+    totales.gananciaAgencia = totales.comisionPlataformasNeta + totales.comisionRetiros + totales.diferenciaCargas - totales.impuestosExtracciones;
 
     return {
       desde,
       hasta,
       totales,
       porCanal: [...porCanal.values()].sort((a, b) => b.ganancia - a.ganancia),
+      porPlataforma: [...porPlataforma.values()].sort((a, b) => a.nombre.localeCompare(b.nombre)),
+      porMedio: [...porMedio.values()].sort((a, b) => a.medio.localeCompare(b.medio)),
       porOperador: [...porOperador.values()].sort((a, b) => b.ganancia - a.ganancia),
       porJugador: [...porJugador.values()].sort((a, b) => b.cargado - a.cargado).slice(0, 20),
       porDia: [...porDia.values()].sort((a, b) => a.fecha.localeCompare(b.fecha)),
@@ -124,7 +183,10 @@ export class ReportesService {
       ...(f.estado ? { estado: f.estado } : {}),
       ...(f.tipo ? { tipo: f.tipo } : {}),
       ...(f.canal ? { canal: f.canal } : {}),
+      // Transferencia = todo lo que no es efectivo (incluye pedidos sin medio).
+      ...(f.medio ? { AND: [f.medio === 'efectivo' ? { medioPago: 'efectivo' as const } : { OR: [{ medioPago: { not: 'efectivo' as const } }, { medioPago: null }] }] } : {}),
       ...(f.operadorId ? { tomadoPorId: f.operadorId } : {}),
+      ...(f.jugadorId ? { jugadorId: f.jugadorId } : {}),
       ...(buscar
         ? {
             OR: [
@@ -181,12 +243,13 @@ export class ReportesService {
       { header: 'Tipo', key: 'tipo', width: 9 },
       { header: 'Estado', key: 'estado', width: 16 },
       { header: 'Canal', key: 'canal', width: 11 },
+      { header: 'Medio', key: 'medio', width: 14 },
       { header: 'Jugador', key: 'jugador', width: 18 },
       { header: 'Teléfono', key: 'telefono', width: 16 },
       { header: 'Usuario en plataforma', key: 'usuarioPlataforma', width: 20 },
       { header: 'Plataforma', key: 'plataforma', width: 18 },
       { header: 'Transfiere el jugador', key: 'pagado', width: 18, style: { numFmt: pesos } },
-      { header: 'Acreditado / transferido', key: 'monto', width: 20, style: { numFmt: pesos } },
+      { header: 'Ticket (carga) / transferido (retiro)', key: 'monto', width: 20, style: { numFmt: pesos } },
       { header: 'Comisión %', key: 'comisionPct', width: 11, style: { numFmt: '0.00"%"' } },
       { header: 'Ganancia', key: 'ganancia', width: 14, style: { numFmt: pesos } },
       { header: 'Tomó', key: 'tomo', width: 14 },
@@ -204,6 +267,7 @@ export class ReportesService {
         tipo: p.tipo,
         estado: p.estado.replace('_', ' '),
         canal: p.canal === 'manual' ? 'WhatsApp' : 'Web',
+        medio: p.medioPago === 'efectivo' ? 'Efectivo' : 'Transferencia',
         jugador: p.jugador?.nombreUsuario ?? '',
         telefono: p.telefono ?? '',
         usuarioPlataforma: p.jugador?.usuarioPlataforma ?? '',

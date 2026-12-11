@@ -1,0 +1,164 @@
+/* Franja "Instalá la app": centrada, con el botón bien a la vista. */
+.franja {
+  position: relative;
+  border-top: 1px solid var(--color-borde);
+  border-bottom: 1px solid var(--color-borde);
+  background:
+    radial-gradient(ellipse at center, rgb(233 185 73 / 0.16) 0%, rgb(233 185 73 / 0) 60%),
+    var(--verde-hondo);
+  overflow: hidden;
+}
+
+.contenido {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  padding-top: 72px;
+  padding-bottom: 72px;
+  text-align: center;
+}
+
+.icono {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+  box-shadow: 0 12px 34px rgb(233 185 73 / 0.35);
+}
+
+.titulo {
+  font-size: clamp(34px, 4.6vw, 60px);
+}
+
+.boton {
+  animation: latido 2.4s ease-in-out infinite;
+}
+
+@keyframes latido {
+  0%,
+  100% {
+    box-shadow: 0 10px 30px rgb(233 185 73 / 0.25), 0 0 0 0 rgb(233 185 73 / 0.45);
+  }
+
+  50% {
+    box-shadow: 0 10px 30px rgb(233 185 73 / 0.25), 0 0 0 14px rgb(233 185 73 / 0);
+  }
+}
+
+.pasos {
+  margin: 4px 0 0;
+  padding: 16px 20px 16px 40px;
+  border: 1px dashed var(--borde-fuerte);
+  border-radius: var(--radio-lg);
+  text-align: left;
+  color: var(--texto-suave);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pasos svg {
+  vertical-align: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boton {
+    animation: none;
+  }
+}
+
+/* Barra flotante: un solo renglón, el botón a la derecha. */
+.barra {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + env(safe-area-inset-bottom));
+  z-index: 40;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(880px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio-pill);
+  background: rgb(11 46 33 / 0.92);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  animation: aparecer 0.25s ease-out;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+
+.iconoChico {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+}
+
+.textoBarra {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.textoBarra strong {
+  font-family: var(--fuente-display);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 17px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.detalleBarra {
+  font-size: 13px;
+  color: var(--texto-suave);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.botonBarra {
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .detalleBarra {
+    display: none;
+  }
+
+  .textoBarra strong {
+    font-size: 14px;
+    white-space: normal;
+  }
+
+  .botonBarra {
+    padding: 0 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barra {
+    animation: none;
+  }
+}

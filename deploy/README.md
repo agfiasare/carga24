@@ -117,6 +117,8 @@ Al terminar muestra **una sola vez** la contraseña temporal del usuario `admin`
 2. **Configuración:** comisión, montos, datos para transferir, horario y WhatsApp de atención. En **Plataformas**, renombrá "Plataforma principal" con el nombre real.
 3. **Perfiles:** revisá los cuatro iniciales (Operador, Pagos, Supervisor, Admin).
 4. **Staff:** dá de alta a las operadoras. A cada una le das su contraseña temporal; en el primer ingreso configura su 2FA.
+   Cada persona puede tener el panel abierto en **un solo dispositivo** (si ingresa en otro, el anterior se cierra con un aviso). Para permitir 2 o 3 (por ejemplo, compu y celular): **Configuración → Seguridad**; rige desde el próximo ingreso de cada una. Las sesiones abiertas de cada persona se ven y se cierran desde su ficha en **Staff**.
+   Si nadie usa el panel durante **30 minutos**, la sesión se cierra (un minuto antes avisa "¿Seguís ahí?"). Ojo: una cola abierta sin nadie tocándola también se cierra; si las operadoras esperan pedidos mucho tiempo sin tocar la pantalla, subí el tiempo en **Configuración → Seguridad**.
 5. Probá un pedido completo, de punta a punta, desde un celular.
 
 ## 7. Backups fuera del servidor (Cloudflare R2)
@@ -166,6 +168,7 @@ Los volcados de la base se suben completos. Los comprobantes se suben de forma i
 - Baja `main` y reconstruye.
 - Reemplaza los contenedores; las migraciones de la base corren solas.
 - Espera a que la API responda y prueba la URL pública.
+- Al final muestra la **versión publicada** (por ejemplo `v0.8.0 · 5b1dd5d`). `estado` también la muestra.
 
 `restaurar`:
 
@@ -174,6 +177,37 @@ Los volcados de la base se suben completos. Los comprobantes se suben de forma i
 - Detiene la API, restaura y vuelve a levantar todo.
 
 **Si un backup está en R2 y no en el VPS:** bajalo desde el panel de R2 a la carpeta `backups/` y restauralo igual.
+
+### Datos de prueba de la caja
+
+Para probar el circuito completo en orden con números reales: cierres de turno (positivo, negativo, en cero, sin movimientos), liquidación, ajuste, pedido sin turno, **impuestos del banco → arqueo (con el Mercado Pago de extracciones) → rendición → liquidación**, y un turno abierto:
+
+| Para | Comando |
+| --- | --- |
+| Cargar la demo (pide escribir `DEMO`; si ya había una, la reemplaza) | `./deploy/carga24.sh demo-caja cargar` |
+| Borrarla (la caja vuelve a como estaba) | `./deploy/carga24.sh demo-caja borrar` |
+| Antes de operar de verdad: borrar todo lo operado en pruebas (pedidos, turnos, caja, arqueos, rendiciones, liquidaciones, jugadores). Muestra cuánto hay, pide escribir `LIMPIAR` y hace un backup antes. Deja staff, configuración y auditoría; el próximo pedido es el #1 | `./deploy/carga24.sh limpiar-operaciones` |
+
+- Crea personas (`demo_carla`, `demo_martin`, `demo_sofia`, `demo_admin`) y jugadores (`demo_juan`, `demo_maria`, `demo_lucas`, `demo_nuevo`) que **no pueden ingresar**, y recorre los escenarios con los mismos servicios que el panel: los números salen de la configuración actual (comisión, impuesto, montos).
+- Los turnos cerrados se ponen en los **dos días antes del último corte de rendición** (con horarios de turno de 06:00, 14:00 y 22:00) para que entren en el arqueo de esos días y en la rendición; el turno abierto queda hoy. Es lo único que la demo escribe a mano.
+- La rendición rinde a lo sumo lo que hay en la caja: si la base tiene pedidos reales sin rendir, el resto queda como pendiente para la siguiente.
+- Se mira desde el panel con tu usuario: **Caja**, **Arqueo**, **Rendiciones**, **Reportes** y el comprobante de cada turno.
+- Es para el entorno de prueba: mientras esté cargada, la caja incluye la demo. Borrala antes de operar de verdad. La auditoría guarda el registro de la demo (no se puede borrar).
+
+### Versiones
+
+La app tiene **una sola versión** (web y API), en el `package.json` de la raíz, con el formato **mayor.menor.parche**. Qué trae cada una está en `CHANGELOG.md`.
+
+- Se ve como `v0.8.0 · 5b1dd5d` (versión · commit): al pie de la landing, abajo del menú del panel y en el menú de cuenta del jugador. Desde afuera: `https://<dominio>/api/v1/version`.
+- El commit lo calcula `actualizar` solo; no hay que tocar nada en `.env`.
+
+Para publicar una versión (en la compu de desarrollo, no en el servidor):
+
+1. Mientras se trabaja, anotar los cambios en `## Sin publicar` del `CHANGELOG.md`.
+2. `npm run version:parche` (arreglos), `npm run version:menor` (funciones nuevas) o `npm run version:mayor`. Sube el número, pasa las notas a la versión nueva, y crea el commit y la etiqueta `vX.Y.Z`.
+3. `git push --follow-tags` y, en el servidor, `./deploy/carga24.sh actualizar`.
+
+**Volver a una versión anterior** (si un deploy sale mal): `git checkout v0.8.0 && ./deploy/carga24.sh actualizar` publica exactamente esa versión (ojo: si la nueva tenía migraciones de base, la base no vuelve atrás; restaurar el backup de antes si hace falta). Para seguir con la rama: `git checkout <rama>`.
 
 ### Cambiar de dominio
 
@@ -193,6 +227,45 @@ Las sesiones abiertas no pasan de un dominio al otro: hay que volver a ingresar.
 | Todos los intentos de ingreso aparecen con la misma IP | Revisá que el túnel apunte a `caddy:80`; Caddy toma la IP real del encabezado de Cloudflare. |
 | Disco lleno | `./deploy/carga24.sh estado`. Bajá `RETENCION_DIAS` en `.env` o borrá backups locales viejos (ya están en R2). |
 
+## Servidor de prueba en el mismo VPS
+
+Producción (`carga24.bet`) y prueba (`carga24.tech`) corren en el mismo VPS, cada uno con su base, sus comprobantes, sus claves y su staff. **Nada se comparte**: lo que se hace en prueba no toca la caja ni los jugadores reales.
+
+```
+internet ─▶ Caddy de producción (80/443, HTTPS de los dos dominios)
+              ├─ carga24.bet, www., panel.   ─▶ API y base de producción
+              └─ carga24.tech, www., panel.  ─▶ Caddy de prueba ─▶ API y base de prueba
+                         (red de Docker "carga24-entrada")
+```
+
+| | Producción | Prueba |
+| --- | --- | --- |
+| Carpeta | `/opt/carga24` (`~/carga24`) | `/opt/carga24-prueba` (`~/carga24-prueba`) |
+| `.env` | `MODO=directo`, `DOMINIO=carga24.bet`, `DOMINIO_PRUEBA=carga24.tech` | `MODO=interno`, `DOMINIO=carga24.tech`, `ESQUEMA=http://`, `COMPOSE_PROJECT_NAME=carga24-prueba`, `ALIAS_ENTRADA=carga24-prueba-caddy` |
+| Backups | Locales + R2 | Solo locales (sin `COPIA_*`) |
+| Web | Normal | Franja naranja "Entorno de prueba" arriba (se activa sola con `MODO=interno`) |
+
+**Cómo se trabaja:** cada cambio se despliega primero en prueba (`cd ~/carga24-prueba && ./deploy/carga24.sh actualizar`), se prueba ahí, y recién después en producción (`cd ~/carga24 && ./deploy/carga24.sh actualizar`).
+
+**Memoria:** son dos bases y dos APIs. En un KVM 1 (4 GB) alcanza para el piloto; si `./deploy/carga24.sh estado` muestra poca memoria libre o la app se pone lenta, pasar a un plan más grande.
+
+### Armarlo (una sola vez)
+
+1. **DNS:** `carga24.tech`, `www` y `panel` (registros A) apuntando al VPS, con nube gris.
+2. **Producción**, en `~/carga24/.env`: borrar el valor de `DOMINIO_ANTERIOR` (si no, `.tech` sigue redirigiendo a `.bet`) y poner `DOMINIO_PRUEBA=carga24.tech`. Después `./deploy/carga24.sh actualizar`.
+3. **Copia del repositorio para prueba:**
+
+   ```bash
+   sudo install -d -o carga24 -g carga24 /opt/carga24-prueba && git clone /opt/carga24 /opt/carga24-prueba && ln -sfn /opt/carga24-prueba ~/carga24-prueba
+   ```
+
+   ```bash
+   cd ~/carga24-prueba && git remote set-url origin "$(git -C ~/carga24 remote get-url origin)" && git checkout "$(git -C ~/carga24 branch --show-current)"
+   ```
+
+4. **`.env` de prueba:** `cp .env.example .env` y completar `DOMINIO=carga24.tech`, `MODO=interno`, `ESQUEMA=http://`, `COMPOSE_PROJECT_NAME=carga24-prueba`, `ALIAS_ENTRADA=carga24-prueba-caddy`. `DOMINIO_ANTERIOR`, `DOMINIO_PRUEBA`, `TUNNEL_TOKEN` y `COPIA_*` quedan vacíos. Las claves se generan solas.
+5. **Instalar:** `./deploy/carga24.sh instalar`. Muestra la contraseña temporal del `admin` de prueba (distinto del de producción).
+
 ## Sin Cloudflare (modo directo)
 
 Si en algún momento no querés usar Cloudflare:
@@ -210,5 +283,7 @@ Caddy saca y renueva solo los certificados de Let's Encrypt.
 - [ ] Firewall: solo el puerto 22 abierto, en Ubuntu y en el hPanel de Hostinger.
 - [ ] `CLAVE_CIFRADO` y `POSTGRES_PASSWORD` guardadas fuera del servidor.
 - [ ] Todo el staff con 2FA; el admin con una contraseña larga.
+- [ ] Sesiones simultáneas del staff en 1 (Configuración → Seguridad), salvo que haga falta más.
+- [ ] Cierre por inactividad del staff activo (30 minutos por defecto, Configuración → Seguridad).
 - [ ] Copia externa de backups activa, y una restauración probada este mes.
 - [ ] Reglas de Cloudflare: HTTPS siempre, caché desactivada para `/api/` y límite de intentos en `/auth/`.

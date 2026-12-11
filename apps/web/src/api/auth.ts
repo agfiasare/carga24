@@ -16,7 +16,7 @@ export interface StaffYo {
   permisos: string[];
 }
 
-export type PasoIngresoStaff = 'cambiar_contrasena' | 'configurar_2fa' | 'verificar_2fa';
+export type PasoIngresoStaff = 'cambiar_contrasena' | 'configurar_2fa' | 'verificar_2fa' | 'listo';
 
 export interface DatosRegistro {
   usuarioPlataforma: string;
@@ -32,12 +32,40 @@ export const authJugador = {
   salir: () => api<void>('POST', '/auth/jugador/salir'),
   yo: () => api<Jugador>('GET', '/yo'),
   cambiarContrasena: (actual: string, nueva: string) => api<void>('POST', '/yo/contrasena', { actual, nueva }),
+  sesiones: () => api<SesionesPropias>('GET', '/yo/sesiones'),
+  cerrarSesion: (sesionId: string) => api<SesionesPropias>('DELETE', `/yo/sesiones/${encodeURIComponent(sesionId)}`),
+  cerrarLasDemas: () => api<SesionesPropias>('DELETE', '/yo/sesiones'),
+  /** Está usando la pantalla (reloj de inactividad). */
+  actividad: () => api<Actividad>('POST', '/yo/actividad'),
 };
+
+/** Un dispositivo donde la cuenta está abierta. */
+export interface SesionPropia {
+  id: string;
+  ip: string | null;
+  /** User-agent del navegador (se muestra como "Chrome en Android"). */
+  dispositivo: string | null;
+  creadoEn: string;
+  venceEn: string;
+  /** Es el dispositivo desde el que se está mirando (viene primero). */
+  actual: boolean;
+}
+
+export interface SesionesPropias {
+  sesiones: SesionPropia[];
+}
+
+/** Minutos sin uso antes de que se cierre la sesión (null: sin límite). */
+export interface Actividad {
+  limiteMinutos: number | null;
+}
 
 export const authStaff = {
   ingresar: (identificador: string, contrasena: string) =>
     api<{ siguientePaso: PasoIngresoStaff }>('POST', '/auth/staff/ingreso', { identificador, contrasena }),
   estado: () => api<{ siguientePaso: PasoIngresoStaff }>('GET', '/auth/staff/estado'),
+  /** Está usando el panel (reloj de inactividad). */
+  actividad: () => api<Actividad>('POST', '/auth/staff/actividad'),
   contrasenaInicial: (nueva: string) => api<{ siguientePaso: PasoIngresoStaff }>('POST', '/auth/staff/contrasena-inicial', { nueva }),
   configurar2fa: () => api<{ secreto: string; uri: string }>('POST', '/auth/staff/2fa/configurar'),
   activar2fa: (codigo: string) => api<StaffYo>('POST', '/auth/staff/2fa/activar', { codigo }),

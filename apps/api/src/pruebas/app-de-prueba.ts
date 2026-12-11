@@ -25,6 +25,8 @@ export async function crearAppDePrueba(): Promise<{ app: INestApplication; prism
     SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
   await prisma.$executeRawUnsafe(`TRUNCATE ${tablas.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
   await cargarDatosIniciales(prisma, CONTRASENA_ADMIN);
+  // Sin una cuenta de cobro activa el jugador no puede pedir cargas por la web.
+  await prisma.cuentaCobro.create({ data: { alias: 'carga24.pagos', titular: 'Carga24 SRL', banco: 'Mercado Pago' } });
   return { app, prisma };
 }
 
@@ -46,6 +48,11 @@ export async function primerIngresoStaff(cliente: Agente, usuario: string, tempo
   const { body } = await cliente.post('/api/v1/auth/staff/2fa/configurar').expect(200);
   await cliente.post('/api/v1/auth/staff/2fa/activar').send({ codigo: generarCodigo(body.secreto) }).expect(200);
   return body.secreto as string;
+}
+
+/** Abre un turno: sin turno el staff no opera pedidos. */
+export async function abrirTurno(cliente: Agente): Promise<void> {
+  await cliente.post('/api/v1/turnos').expect(201);
 }
 
 export async function ingresarStaff(cliente: Agente, usuario: string, contrasena: string, secreto: string): Promise<void> {

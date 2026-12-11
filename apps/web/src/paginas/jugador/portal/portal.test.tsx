@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { ProveedorSesionJugador } from '../../../sesion/sesion';
 import { apiFalsa, respuesta } from '../../../test/apiFalsa';
 import { Cargar } from './Cargar';
 import { Cuentas } from './Cuentas';
+import { Dispositivos } from './Dispositivos';
 import { Inicio } from './Inicio';
 import { Retirar } from './Retirar';
 
@@ -31,7 +32,7 @@ const parametros: ParametrosPortal = {
   comision: { modo: 'recargo', porcentajePb: 500 },
   montos: { cargaMinima: 100_000, cargaMaxima: 50_000_000, retiroMinimo: 200_000, retiroConAprobacionDesde: 10_000_000 },
   cuentasPendientesMaximas: 3,
-  datosPago: { alias: 'carga24.pagos', titular: 'Carga24 SRL', banco: 'Galicia' },
+  cuentasCobro: [{ id: 'cc1', alias: 'carga24.pagos', titular: 'Carga24 SRL', banco: 'Galicia' }],
   horario: '',
   whatsapp: '',
   plataformas: [{ id: 'pl', nombre: 'Plataforma principal' }],
@@ -75,15 +76,43 @@ describe('Cargar saldo', () => {
     montar('/cargar', <Cargar />);
     await userEvent.type(await screen.findByLabelText('¿Cuánto querés cargar?'), '10.000');
     expect(screen.getByText('Transferís').nextSibling).toHaveTextContent('10.500');
-    expect(screen.getByText('Recibís en tu usuario').nextSibling).toHaveTextContent('10.000');
+    expect(screen.getByText('Se carga en tu usuario').nextSibling).toHaveTextContent('10.000');
     expect(screen.getByText('carga24.pagos')).toBeInTheDocument();
     expect(screen.getByLabelText('¿Desde qué cuenta transferís?')).toHaveValue('c1'); // única cuenta: elegida sola
     const enviar = screen.getByRole('button', { name: 'Enviar pedido' });
     expect(enviar).toBeDisabled(); // falta el comprobante
-    await userEvent.upload(screen.getByLabelText(/Comprobante de la transferencia/), new File(['x'], 'pago.png', { type: 'image/png' }));
+    await userEvent.upload(screen.getByLabelText('Subir comprobante'), new File(['x'], 'pago.png', { type: 'image/png' }));
     await userEvent.click(enviar);
     expect(await screen.findByText('Detalle del pedido')).toBeInTheDocument();
     expect(api.enviado('POST /yo/pedidos')).toEqual([{ tipo: 'carga', monto: '1000000', cuentaId: 'c1', plataformaId: 'pl', archivo: 'archivo:pago.png' }]);
+  });
+
+  it('con alias de respaldo muestra las cuentas activas; sin ninguna no deja pedir la carga', async () => {
+    apiFalsa({
+      ...base,
+      'GET /yo/parametros': respuesta(200, {
+        ...parametros,
+        cuentasCobro: [
+          { id: 'cc1', alias: 'carga24.mp', titular: 'Carga24 SRL', banco: 'Mercado Pago' },
+          { id: 'cc2', alias: 'carga24.nacion', titular: null, banco: 'Banco Nación' },
+        ],
+      }),
+      'GET /yo/cuentas': respuesta(200, [cuenta()]),
+    });
+    montar('/cargar', <Cargar />);
+    const donde = await screen.findByRole('group', { name: 'Dónde transferir' });
+    expect(donde).toHaveTextContent('Transferí a cualquiera de estas cuentas');
+    expect(within(donde).getByText('carga24.nacion')).toBeInTheDocument();
+    expect(within(donde).getByText('Carga24 SRL · Mercado Pago')).toBeInTheDocument();
+    expect(within(donde).getByRole('button', { name: 'Copiar carga24.nacion' })).toBeInTheDocument();
+  });
+
+  it('sin cuentas de cobro activas avisa y no deja enviar', async () => {
+    apiFalsa({ ...base, 'GET /yo/parametros': respuesta(200, { ...parametros, cuentasCobro: [] }), 'GET /yo/cuentas': respuesta(200, [cuenta({ estado: 'verificada' })]) });
+    montar('/cargar', <Cargar />);
+    expect(await screen.findByText(/Ahora no estamos recibiendo transferencias/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('¿Cuánto querés cargar?'), '10.000');
+    expect(screen.getByRole('button', { name: 'Enviar pedido' })).toBeDisabled();
   });
 
   it('valida el código de promo y lo manda con el pedido', async () => {
@@ -106,7 +135,7 @@ describe('Cargar saldo', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
     expect(await screen.findByText('Finde 10% extra')).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText('¿Cuánto querés cargar?'), '10.000');
-    await userEvent.upload(screen.getByLabelText(/Comprobante de la transferencia/), new File(['x'], 'pago.png', { type: 'image/png' }));
+    await userEvent.upload(screen.getByLabelText('Subir comprobante'), new File(['x'], 'pago.png', { type: 'image/png' }));
     await userEvent.click(screen.getByRole('button', { name: 'Enviar pedido' }));
     await screen.findByText('Detalle del pedido');
     expect(api.enviado('POST /yo/pedidos')[0]).toMatchObject({ codigoPromo: 'FINDE10' });
@@ -131,7 +160,9 @@ describe('Cargar saldo', () => {
   it('sin cuentas, pide cargar una primero', async () => {
     apiFalsa({ ...base, 'GET /yo/parametros': respuesta(200, parametros), 'GET /yo/cuentas': respuesta(200, []) });
     montar('/cargar', <Cargar />);
-    expect(await screen.findByRole('link', { name: 'Agregar cuenta' })).toHaveAttribute('href', '/cuentas');
+    // La cuenta se agrega ahí mismo, sin salir de la carga.
+    expect(await screen.findByRole('heading', { name: '¿Desde qué cuenta vas a transferir?' })).toBeInTheDocument();
+    expect(screen.getByLabelText('CBU o CVU')).toBeInTheDocument();
   });
 
   it('avisa si el monto está fuera del rango', async () => {
@@ -197,6 +228,7 @@ describe('Menú de la cuenta', () => {
     await userEvent.click(boton);
     expect(boton).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Cambiar contraseña' })).toHaveAttribute('href', '/cambiar-contrasena');
+    expect(screen.getByRole('link', { name: 'Dispositivos conectados' })).toHaveAttribute('href', '/dispositivos');
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('link', { name: 'Cambiar contraseña' })).not.toBeInTheDocument();
     await userEvent.click(boton);
@@ -206,12 +238,51 @@ describe('Menú de la cuenta', () => {
   });
 });
 
+describe('Dispositivos conectados', () => {
+  const sesion = (id: string, dispositivo: string, actual = false) => ({ id, ip: '190.1.1.1', dispositivo, creadoEn: '2026-12-06T13:00:00Z', venceEn: '2026-12-13T13:00:00Z', actual });
+  const esta = sesion('s1', 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', true);
+  const compu = sesion('s2', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36');
+  const mac = sesion('s3', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15');
+
+  it('muestra dónde está abierta la cuenta y cierra una', async () => {
+    const api = apiFalsa({
+      ...base,
+      'GET /yo/sesiones': respuesta(200, { sesiones: [esta, compu, mac] }),
+      'DELETE /yo/sesiones/s2': respuesta(200, { sesiones: [esta, mac] }),
+    });
+    montar('/dispositivos', <Dispositivos />);
+    expect(await screen.findByText('Chrome en Android')).toBeInTheDocument();
+    expect(screen.getByText('Este dispositivo')).toBeInTheDocument();
+    // La actual no se cierra desde acá (para eso está "Salir").
+    expect(screen.queryByRole('button', { name: 'Cerrar la sesión en Chrome en Android' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar la sesión en Chrome en Windows' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar sesión' }));
+    expect(api.llamadas.some((l) => l.clave === 'DELETE /yo/sesiones/s2')).toBe(true);
+    expect(await screen.findByText('Safari en Mac')).toBeInTheDocument();
+    expect(screen.queryByText('Chrome en Windows')).not.toBeInTheDocument();
+  });
+
+  it('"Cerrar las demás" deja solo este dispositivo', async () => {
+    apiFalsa({
+      ...base,
+      'GET /yo/sesiones': respuesta(200, { sesiones: [esta, compu, mac] }),
+      'DELETE /yo/sesiones': respuesta(200, { sesiones: [esta] }),
+    });
+    montar('/dispositivos', <Dispositivos />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cerrar las demás' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar las demás' }));
+    expect(await screen.findByText('Tu cuenta no está abierta en ningún otro dispositivo.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cerrar las demás' })).not.toBeInTheDocument();
+  });
+});
+
 describe('Cuentas', () => {
   it('agrega una cuenta y muestra los errores por campo', async () => {
     let cuentas: CuentaPropia[] = [];
     const api = apiFalsa({
       ...base,
       'GET /yo/cuentas': () => respuesta(200, cuentas),
+      'GET /yo/plataformas': respuesta(200, []),
       'POST /yo/cuentas': (cuerpo) => {
         if ((cuerpo as { cbuCvu: string }).cbuCvu.length < 22) return respuesta(400, { mensaje: 'El CBU o CVU tiene 22 números', errores: [{ campo: 'cbuCvu', mensaje: 'El CBU o CVU tiene 22 números' }] });
         cuentas = [cuenta()];
@@ -222,13 +293,33 @@ describe('Cuentas', () => {
     expect(await screen.findByText('Todavía no cargaste ninguna cuenta.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Agregar cuenta' }));
     await userEvent.type(screen.getByLabelText('CBU o CVU'), '123');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }));
     expect(await screen.findByText('El CBU o CVU tiene 22 números')).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText('CBU o CVU'));
     await userEvent.type(screen.getByLabelText('CBU o CVU'), '0000003100012345678901');
     await userEvent.type(screen.getByLabelText('Alias (opcional)'), 'ana.mp');
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }));
     expect(await screen.findByText('Se verifica con tu primer pago')).toBeInTheDocument();
     expect(api.enviado('POST /yo/cuentas').at(-1)).toEqual({ cbuCvu: '0000003100012345678901', alias: 'ana.mp' });
+  });
+
+  it('en la carga, "Otra cuenta…" la agrega ahí mismo y la deja elegida', async () => {
+    let cuentas: CuentaPropia[] = [cuenta({ estado: 'verificada' })];
+    apiFalsa({
+      ...base,
+      'GET /yo/parametros': respuesta(200, parametros),
+      'GET /yo/cuentas': () => respuesta(200, cuentas),
+      'POST /yo/cuentas': () => {
+        cuentas = [...cuentas, cuenta({ id: 'c2', alias: 'otra.mp', cbuCvu: '0000003100099999999999' })];
+        return respuesta(201, cuentas[1]);
+      },
+    });
+    montar('/cargar', <Cargar />);
+    expect(await screen.findByText('Opcional')).toBeInTheDocument(); // cuenta verificada: comprobante opcional
+    await userEvent.selectOptions(screen.getByLabelText('¿Desde qué cuenta transferís?'), '__nueva');
+    await userEvent.type(screen.getByLabelText('CBU o CVU'), '0000003100099999999999');
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cuenta' }));
+    expect(await screen.findByLabelText('¿Desde qué cuenta transferís?')).toHaveValue('c2');
+    expect(screen.getByText('Obligatorio')).toBeInTheDocument(); // cuenta nueva: comprobante obligatorio
   });
 });

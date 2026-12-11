@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PromocionesService } from '../promociones/promociones.js';
-import { calcularCarga, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
+import { aplicarPorcentaje, calcularCargaConTramos, calcularImpuestos, calcularPlataforma, formatearPesos, MOTIVOS_RECHAZO, siguienteEstado, type AccionPedido, type MotivoRechazo } from '@carga24/shared';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
+import { impuestosDe, saldoCaja } from '../caja/balance.js';
+import { bloquearCaja, SIN_TURNO, turnoAbiertoDe } from '../caja/candado.js';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import { normalizarTelefono } from '../comun/telefono.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
@@ -13,7 +15,7 @@ import { EventosPedidos } from './eventos.service.js';
 const nombre = { select: { id: true, nombreVisible: true, nombreUsuario: true } } as const;
 
 export const INCLUIR_PEDIDO = {
-  jugador: { select: { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true } },
+  jugador: { select: { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true, usuariosEnPlataformas: { select: { plataformaId: true, usuario: true } } } },
   plataforma: { select: { id: true, nombre: true } },
   cuenta: { select: { id: true, cbuCvu: true, alias: true, banco: true, titular: true, estado: true } },
   tomadoPor: nombre,
@@ -62,6 +64,9 @@ export interface OpcionesTransicion {
   detalle?: string;
 }
 
+/** Lo que mueve plata o fichas pide un turno abierto. Liberar y aprobar, no. */
+const ACCIONES_CON_TURNO: ReadonlySet<AccionPedido> = new Set(['tomar', 'verificar', 'acreditar', 'pagar', 'rechazar']);
+
 /** Zona horaria del negocio: "cerrados hoy" es el día en Argentina. */
 export function inicioDelDia(ahora = new Date()): Date {
   const fecha = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(ahora);
@@ -82,9 +87,22 @@ export class PedidosService {
   async parametros() {
     const [parametros, plataformas] = await Promise.all([
       this.configuracion.parametrosPedidos(),
-      this.prisma.plataforma.findMany({ where: { activa: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } }),
+      this.prisma.plataforma.findMany({
+        where: { activa: true },
+        select: { id: true, nombre: true, comisionRetiroPb: true, retiroDiasSinCarga: true, impuestosCarga: true, impuestosExtraccion: true },
+        orderBy: { nombre: 'asc' },
+      }),
     ]);
-    return { ...parametros, plataformas };
+    return {
+      ...parametros,
+      plataformas: plataformas.map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        retiro: { comisionPb: p.comisionRetiroPb, diasSinCarga: p.retiroDiasSinCarga },
+        impuestosCarga: impuestosDe(p.impuestosCarga),
+        impuestosExtraccion: impuestosDe(p.impuestosExtraccion),
+      })),
+    };
   }
 
   /** Pedidos abiertos y los que se cerraron hoy. */
@@ -134,13 +152,15 @@ export class PedidosService {
     const plataforma = await this.prisma.plataforma.findFirst({ where: { id: datos.plataformaId, activa: true } });
     if (!plataforma) throw new BadRequestException('Elegí una plataforma activa');
 
-    // Jugador: el elegido, o el dueño del teléfono si ya tiene cuenta.
+    // Jugador: el elegido, o el dueño del teléfono si ya tiene cuenta y el staff confirmó que ese
+    // número es suyo. Si no está confirmado, el pedido queda solo con el teléfono y se le vincula
+    // cuando se confirme.
     const telefono = datos.telefono ? normalizarTelefono(datos.telefono) : null;
     if (datos.telefono && !telefono) throw new BadRequestException('El teléfono no es válido');
     const jugador = datos.jugadorId
       ? await this.prisma.usuario.findFirst({ where: { id: datos.jugadorId, tipo: 'jugador' } })
       : telefono
-        ? await this.prisma.usuario.findFirst({ where: { telefono, tipo: 'jugador' } })
+        ? await this.prisma.usuario.findFirst({ where: { telefono, tipo: 'jugador', telefonoConfirmado: true } })
         : null;
     if (datos.jugadorId && !jugador) throw new BadRequestException('Ese jugador no existe');
     if (!jugador && !telefono) throw new BadRequestException('Elegí un jugador o escribí un teléfono');
@@ -169,21 +189,52 @@ export class PedidosService {
     }
 
     const { montos, comision } = parametros;
-    let importes: { monto: number; montoPagado: number | null; ganancia: number; comisionPb: number };
+    let importes: { monto: number; montoPagado: number | null; ganancia: number; comisionPb: number; impuesto: number; comisionPlataforma: number };
+    let notaComision: string | undefined;
     if (datos.tipo === 'carga') {
       if (datos.monto < montos.cargaMinima || datos.monto > montos.cargaMaxima) {
         throw new BadRequestException(`La carga tiene que ser de ${formatearPesos(montos.cargaMinima)} a ${formatearPesos(montos.cargaMaxima)}`);
       }
-      const calculo = calcularCarga(datos.monto, comision.porcentajePb, comision.modo);
-      importes = { monto: calculo.acreditado, montoPagado: calculo.pagado, ganancia: calculo.ganancia, comisionPb: comision.porcentajePb };
+      // Comisión por tramos según lo que transfiere el jugador; el % va sobre todo el monto.
+      const calculo = calcularCargaConTramos(datos.monto, comision);
+      // `monto` = el ticket: lo que la operadora carga en la plataforma y recibe el jugador entero.
+      // La retención y la comisión de la plataforma son de la facturación con ella, cada una con su regla.
+      const factura = calcularPlataforma(calculo.ticket, { retencionPb: plataforma.retencionPb, retencionIncluida: plataforma.retencionIncluida, comisionPb: plataforma.comisionPb });
+      importes = {
+        monto: calculo.ticket,
+        montoPagado: calculo.pagado,
+        ganancia: calculo.ganancia,
+        comisionPb: calculo.porcentaje,
+        impuesto: factura.retencion,
+        comisionPlataforma: factura.comision,
+      };
     } else {
       if (datos.monto < montos.retiroMinimo) throw new BadRequestException(`El retiro mínimo es de ${formatearPesos(montos.retiroMinimo)}`);
-      // La comisión de los retiros todavía no está definida: por ahora no se cobra.
-      importes = { monto: datos.monto, montoPagado: null, ganancia: 0, comisionPb: 0 };
+      // Comisión de retiro: solo para quien no cargó con nosotros (nunca, o en los últimos N días).
+      // `montoPagado` = las fichas que pide; `monto` = lo que se le transfiere.
+      // Cada plataforma tiene su comisión de retiro (ingreso de la agencia).
+      const retiro = { comisionPb: plataforma.comisionRetiroPb, diasSinCarga: plataforma.retiroDiasSinCarga };
+      // La comisión de la plataforma es sobre el neto cargado: las extracciones no la tocan.
+      const comisionPlataforma = 0;
+      const cobra = retiro.comisionPb > 0 && !(await this.cargoAntes(jugador?.id ?? null, telefono, retiro.diasSinCarga));
+      if (cobra) {
+        const cargo = aplicarPorcentaje(datos.monto, retiro.comisionPb);
+        importes = { monto: datos.monto - cargo, montoPagado: datos.monto, ganancia: cargo, comisionPb: retiro.comisionPb, impuesto: 0, comisionPlataforma };
+        notaComision = `Comisión de retiro ${String(retiro.comisionPb / 100).replace(".", ",")} %: no cargó con nosotros${retiro.diasSinCarga ? ` en los últimos ${retiro.diasSinCarga} días` : ''}`;
+      } else {
+        importes = { monto: datos.monto, montoPagado: null, ganancia: 0, comisionPb: 0, impuesto: 0, comisionPlataforma };
+      }
     }
+
+    // Impuestos del banco de la etapa (carga: sobre lo transferido; extracción: sobre lo que se le transfiere).
+    // En efectivo no pasa por el banco.
+    const base = datos.tipo === 'carga' ? (importes.montoPagado ?? importes.monto) : importes.monto;
+    const impuestos =
+      datos.medioPago === 'efectivo' ? { impuestos: [], total: 0 } : calcularImpuestos(base, impuestosDe(datos.tipo === 'carga' ? plataforma.impuestosCarga : plataforma.impuestosExtraccion));
 
     const canal = extra.canal ?? 'manual';
     const pedido = await this.prisma.$transaction(async (tx) => {
+      if (actor.tipo === 'staff' && !actor.permisos.has('turnos.opcional') && !(await turnoAbiertoDe(tx, actor.id))) throw new ForbiddenException(SIN_TURNO);
       const creado = await tx.pedido.create({
         data: {
           tipo: datos.tipo,
@@ -197,10 +248,13 @@ export class PedidosService {
           codigoPromo: promo?.codigo ?? null,
           promocionId: promo?.id ?? null,
           ...importes,
+          impuestosOperacion: impuestos.total,
+          impuestosDetalle: impuestos.impuestos,
         },
       });
       const notaInicial = canal === 'web' ? 'Pedido desde la web' : 'Registrado desde el panel';
-      await tx.eventoPedido.create({ data: { pedidoId: creado.id, a: 'pendiente', actorId: actor.id, nota: datos.nota?.trim() || notaInicial } });
+      const nota = [datos.nota?.trim() || notaInicial, notaComision].filter(Boolean).join('. ');
+      await tx.eventoPedido.create({ data: { pedidoId: creado.id, a: 'pendiente', actorId: actor.id, nota } });
       if (extra.comprobante) {
         await tx.comprobante.create({
           data: { pedidoId: creado.id, tipo: 'pago', claveAlmacenamiento: extra.comprobante.clave, mime: extra.comprobante.mime, tamanoBytes: extra.comprobante.tamanoBytes, subidoPorId: actor.id },
@@ -211,6 +265,21 @@ export class PedidosService {
     });
     this.eventos.emitir({ tipo: 'pedido.creado', pedidoId: pedido.id, estado: pedido.estado, actorId: actor.id, jugadorId: pedido.jugadorId });
     return this.obtener(pedido.id);
+  }
+
+  /** ¿Tiene alguna carga acreditada (en los últimos `dias` días; 0 = alguna vez)? */
+  async cargoAntes(jugadorId: string | null, telefono: string | null, dias: number): Promise<boolean> {
+    if (!jugadorId && !telefono) return false;
+    const carga = await this.prisma.pedido.findFirst({
+      where: {
+        tipo: 'carga',
+        estado: 'acreditado',
+        ...(jugadorId ? { jugadorId } : { telefono }),
+        ...(dias > 0 ? { ejecutadoEn: { gte: new Date(Date.now() - dias * 24 * 3600_000) } } : {}),
+      },
+      select: { id: true },
+    });
+    return Boolean(carga);
   }
 
   // ---------- Cambios de estado ----------
@@ -225,8 +294,12 @@ export class PedidosService {
 
     const destinoFinal = await this.prisma
       .$transaction(async (tx) => {
+        // Acreditar y pagar mueven la caja: van de a uno, para no cruzarse con un cierre de turno.
+        if (accion === 'acreditar' || accion === 'pagar') await bloquearCaja(tx);
         const pedido = await tx.pedido.findUnique({ where: { id }, include: { tomadoPor: nombre, cuenta: true, comprobantes: true } });
         if (!pedido) throw new NotFoundException(`No existe el pedido #${id}`);
+        const turno = ACCIONES_CON_TURNO.has(accion) ? await turnoAbiertoDe(tx, actor.id) : null;
+        if (ACCIONES_CON_TURNO.has(accion) && !turno && !actor.permisos.has('turnos.opcional')) throw new ForbiddenException(SIN_TURNO);
 
         // Validar un retiro grande lo manda a aprobación en lugar de a "por pagar".
         const accionReal: AccionPedido =
@@ -241,7 +314,7 @@ export class PedidosService {
         }
 
         const ahora = new Date();
-        const datos: Prisma.PedidoUpdateManyMutationInput & { tomadoPorId?: string | null; verificadoPorId?: string; ejecutadoPorId?: string } = {};
+        const datos: Prisma.PedidoUpdateManyMutationInput & { tomadoPorId?: string | null; verificadoPorId?: string; ejecutadoPorId?: string; turnoId?: string } = {};
         let nota: string | undefined;
         switch (accion) {
           case 'tomar':
@@ -269,7 +342,9 @@ export class PedidosService {
             if (accion === 'pagar' && pedido.medioPago !== 'efectivo' && !pedido.comprobantes.some((c) => c.tipo === 'retiro')) {
               throw new BadRequestException('Adjuntá el comprobante de la transferencia antes de marcarlo pagado');
             }
-            Object.assign(datos, { ejecutadoPorId: actor.id, ejecutadoEn: ahora });
+            // Cuenta en la caja del turno de quien lo acredita o paga.
+            // Sin turno (permiso turnos.opcional) va directo a la caja, más abajo.
+            Object.assign(datos, { ejecutadoPorId: actor.id, ejecutadoEn: ahora, ...(turno ? { turnoId: turno.id } : {}) });
             break;
           case 'rechazar': {
             if (!opciones.motivo) throw new BadRequestException('Elegí un motivo');
@@ -287,6 +362,27 @@ export class PedidosService {
         if (count === 0) {
           const actual = await tx.pedido.findUnique({ where: { id }, include: { tomadoPor: nombre } });
           throw new ConflictException(actual ? this.explicarEstado(id, actual.estado, actual.tomadoPor) : 'El pedido cambió. Actualizá la cola.');
+        }
+
+        if ((accion === 'acreditar' || accion === 'pagar') && !turno) {
+          const monto = pedido.tipo === 'carga' ? (pedido.montoPagado ?? pedido.monto) : -pedido.monto;
+          const saldo = await saldoCaja(tx);
+          await tx.movimientoCaja.create({
+            data: { tipo: 'pedido_sin_turno', monto, saldoPosterior: saldo + monto, pedidoId: id, nota: `${pedido.tipo === 'carga' ? 'Carga' : 'Retiro'} #${id} sin turno`, creadoPorId: actor.id, creadoEn: ahora },
+          });
+          // Los impuestos del banco de esa transferencia salen enseguida, en un movimiento aparte.
+          if (pedido.impuestosOperacion > 0) {
+            await tx.movimientoCaja.create({
+              data: {
+                tipo: 'impuestos',
+                monto: -pedido.impuestosOperacion,
+                saldoPosterior: saldo + monto - pedido.impuestosOperacion,
+                nota: `Impuestos del banco de la ${pedido.tipo === 'carga' ? 'carga' : 'extracción'} #${id}`,
+                creadoPorId: actor.id,
+                creadoEn: ahora,
+              },
+            });
+          }
         }
 
         // El primer pago confirmado desde una cuenta pendiente la verifica.
@@ -364,10 +460,15 @@ export class PedidosService {
       ganancia: p.ganancia,
       comisionPb: p.comisionPb,
       modoComision: p.modoComision,
+      // Impuestos del banco de esta transferencia (no los paga el jugador: salen de la caja).
+      impuestosOperacion: p.impuestosOperacion,
+      impuestosDetalle: p.impuestosDetalle,
       referenciaMovimiento: p.referenciaMovimiento,
       motivoRechazo: p.motivoRechazo,
       telefono: p.telefono,
-      jugador: p.jugador,
+      jugador: p.jugador ? { id: p.jugador.id, nombreUsuario: p.jugador.nombreUsuario, telefono: p.jugador.telefono, usuarioPlataforma: p.jugador.usuarioPlataforma } : null,
+      // Su usuario en la plataforma de este pedido (si lo cargó); si no, el de registro.
+      usuarioEnPlataforma: p.jugador ? (p.jugador.usuariosEnPlataformas.find((u) => u.plataformaId === p.plataforma.id)?.usuario ?? p.jugador.usuarioPlataforma) : null,
       plataforma: p.plataforma,
       cuenta: p.cuenta,
       tomadoPor: persona(p.tomadoPor),

@@ -253,6 +253,175 @@
 
 @media (max-width: 960px) {
   .columnas {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Texto que abre algo (un detalle), con aspecto de enlace. */
+.enlaceBoton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-texto);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+/* Lista plegable (reportes, ficha del jugador). */
+.plegable {
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+}
+
+.plegable > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--tamano-tactil);
+  padding: 14px 20px;
+  font-family: var(--fuente-titulos);
+  font-size: 17px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.plegable > summary::-webkit-details-marker {
+  display: none;
+}
+
+.plegable > summary::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.plegable[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.plegable > summary small {
+  margin-left: 8px;
+  font-family: var(--fuente-texto);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-texto-secundario);
+}
+
+.plegableCuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 20px 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plegable > summary::after {
+    transition: none;
+  }
+}
+
+/* Fila de botones de un formulario: siempre a la derecha. */
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+/* Submenú de una página (pestañas). */
+.pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.pestana {
+  min-height: var(--tamano-tactil);
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--color-texto-secundario);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pestana:hover {
+  color: var(--color-texto);
+}
+
+.pestana[aria-current='page'],
+.pestana[aria-selected='true'] {
+  border-bottom-color: var(--color-texto);
+  color: var(--color-texto);
+}
+
+/* Días de la semana (corte de la rendición). */
+.dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dia {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.dia input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--color-primario);
+}
+
+/* Facturación de una plataforma: lista de impuestos sobre la comisión. */
+.impuestos {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.impuestos legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.impuesto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px auto;
+  gap: 8px;
+  align-items: end;
+}
+
+@media (max-width: 420px) {
+  .impuesto {
+    grid-template-columns: minmax(0, 1fr) 72px;
+  }
+
+  .impuesto > :last-child {
+    grid-column: 1 / -1;
   }
 }

@@ -18,6 +18,7 @@ import { esPermiso, PERMISOS, TODOS_LOS_PERMISOS, type Permiso } from '@carga24/
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { SoloStaff } from '../auth/acceso.decorator.js';
+import { exigirQueLosTenga, NO_DAR } from '../auth/permisos-usuario.js';
 import { RequiereAlgunPermiso, RequierePermisos } from '../auth/permisos.decorator.js';
 import { Usuario } from '../auth/usuario.decorator.js';
 import type { Peticion, UsuarioAutenticado } from '../auth/usuario-autenticado.js';
@@ -58,6 +59,7 @@ export class PerfilesService {
   }
 
   async crear(datos: DatosPerfil, actor: UsuarioAutenticado, ip?: string) {
+    exigirQueLosTenga(actor, datos.permisos, NO_DAR);
     const perfil = await this.prisma
       .$transaction(async (tx) => {
         const creado = await tx.perfil.create({
@@ -71,11 +73,13 @@ export class PerfilesService {
   }
 
   async editar(id: string, datos: DatosPerfil, actor: UsuarioAutenticado, ip?: string) {
-    await this.existe(id);
+    const actual = await this.obtener(id);
     const propio = await this.prisma.usuario.findUniqueOrThrow({ where: { id: actor.id }, select: { perfilId: true } });
     if (propio.perfilId === id) {
       throw new ForbiddenException('No podés editar el perfil que tenés asignado: cambiaría tus propios permisos.');
     }
+    exigirQueLosTenga(actor, actual.permisos, 'No podés modificar un perfil con permisos que vos no tenés');
+    exigirQueLosTenga(actor, datos.permisos, NO_DAR);
     await this.prisma
       .$transaction(async (tx) => {
         await tx.perfil.update({ where: { id }, data: { nombre: datos.nombre, descripcion: datos.descripcion ?? null } });
@@ -103,10 +107,6 @@ export class PerfilesService {
     const perfil = (await this.listar()).find((p) => p.id === id);
     if (!perfil) throw new NotFoundException('No encontramos ese perfil');
     return perfil;
-  }
-
-  private async existe(id: string): Promise<void> {
-    if (!(await this.prisma.perfil.findUnique({ where: { id } }))) throw new NotFoundException('No encontramos ese perfil');
   }
 }
 

@@ -62,7 +62,7 @@
 }
 
 .indicadorValor {
-  font-family: var(--fuente-titulos);
+  font-family: var(--fuente-numeros, var(--fuente-titulos));
   font-size: 24px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -87,7 +87,7 @@
 
 .filtros {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) repeat(3, minmax(150px, 1fr));
+  grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(150px, 1fr));
   gap: 8px;
 }
 
@@ -110,6 +110,24 @@
   }
 
   .filtros {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .filtros > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* En el celular, los pedidos de una fila abierta caben en la pantalla y se desplazan solos (con el ojito a la vista). */
+  .detalleFila > * {
+    position: sticky;
+    left: 12px;
+    max-width: calc(100vw - 90px);
+  }
+}
+
+/* Pedidos de una fila abierta en un desglose. */
+.detalleFila {
+  padding: 12px !important;
+  white-space: normal !important;
+  background: var(--color-fondo);
 }

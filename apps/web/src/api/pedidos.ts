@@ -1,4 +1,4 @@
-import type { EstadoPedido, MedioPago, ModoComision, MotivoRechazo, TipoPedido } from '@carga24/shared';
+import type { EstadoPedido, MedioPago, ModoComision, TramoComision, MotivoRechazo, TipoPedido } from '@carga24/shared';
 import { seguirPeticion } from './actividad';
 import { api, ErrorApi } from './cliente';
 
@@ -30,6 +30,8 @@ export interface Pedido {
   motivoRechazo: string | null;
   telefono: string | null;
   jugador: { id: string; nombreUsuario: string | null; telefono: string | null; usuarioPlataforma: string | null } | null;
+  /** Usuario del jugador en la plataforma de este pedido (el que cargó, o el de registro). */
+  usuarioEnPlataforma?: string | null;
   plataforma: { id: string; nombre: string };
   cuenta: { id: string; cbuCvu: string; alias: string | null; banco: string | null; titular: string | null; estado: 'pendiente' | 'verificada' | 'rechazada' } | null;
   tomadoPor: PersonaBreve | null;
@@ -55,9 +57,17 @@ export interface EventoPedido {
 export type PedidoDetalle = Pedido & { eventos: EventoPedido[] };
 
 export interface ParametrosPedidos {
-  comision: { modo: ModoComision; porcentajePb: number };
+  /** Porcentaje desde $ 0 y tramos por monto transferido (el % va sobre todo el monto). */
+  comision: { modo: ModoComision; porcentajePb: number; tramos?: TramoComision[] | null };
   montos: { cargaMinima: number; cargaMaxima: number; retiroMinimo: number; retiroConAprobacionDesde: number };
-  plataformas: { id: string; nombre: string }[];
+  /** Cada plataforma con su comisión de retiro y los impuestos del banco de cada etapa. */
+  plataformas: {
+    id: string;
+    nombre: string;
+    retiro?: { comisionPb: number; diasSinCarga: number };
+    impuestosCarga?: { nombre: string; pb: number }[];
+    impuestosExtraccion?: { nombre: string; pb: number }[];
+  }[];
 }
 
 export interface NuevoPedido {

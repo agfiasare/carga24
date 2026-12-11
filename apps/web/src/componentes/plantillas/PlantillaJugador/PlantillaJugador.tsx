@@ -1,6 +1,7 @@
-import { Bell, ChevronDown, House, KeyRound, Landmark, LogOut, Megaphone, ReceiptText, UserRound } from 'lucide-react';
+import { Bell, ChevronDown, House, KeyRound, Landmark, LogOut, Megaphone, MonitorSmartphone, ReceiptText, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
+import { textoVersion } from '../../../version';
 import clases from './PlantillaJugador.module.css';
 
 export interface PlantillaJugadorProps {
@@ -10,6 +11,8 @@ export interface PlantillaJugadorProps {
   noLeidas?: number;
   /** Menú de la cuenta (arriba a la derecha): nombre y salir. */
   cuenta?: { nombre: string; alSalir: () => void };
+  /** Páginas de formulario: en escritorio el contenido va en una columna centrada, no de punta a punta. */
+  angosto?: boolean;
   children: ReactNode;
 }
 
@@ -21,7 +24,7 @@ const MENU = [
 ];
 
 /** App del jugador: barra con logo y avisos arriba, menú abajo (como una app de celular). */
-export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, children }: PlantillaJugadorProps) {
+export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, angosto = false, children }: PlantillaJugadorProps) {
   return (
     <div className={clases.app}>
       <header className={clases.barra}>
@@ -37,7 +40,7 @@ export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, childre
           {cuenta ? <MenuCuenta {...cuenta} /> : null}
         </div>
       </header>
-      <main className={clases.contenido}>
+      <main className={angosto ? `${clases.contenido} ${clases.angosto}` : clases.contenido}>
         {volver ? (
           <Link to={volver.a} className={clases.volver}>
             ← {volver.texto}
@@ -58,7 +61,7 @@ export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, childre
   );
 }
 
-/** Botón con el nombre que despliega "Cambiar contraseña" y "Salir". Se cierra con Escape o al tocar afuera. */
+/** Botón con el nombre que despliega "Cambiar contraseña", "Dispositivos conectados" y "Salir". Se cierra con Escape o al tocar afuera. */
 function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const id = useId();
@@ -106,6 +109,10 @@ function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }
             <KeyRound size={18} aria-hidden="true" />
             Cambiar contraseña
           </Link>
+          <Link to="/dispositivos" className={clases.opcion} onClick={() => setAbierto(false)}>
+            <MonitorSmartphone size={18} aria-hidden="true" />
+            Dispositivos conectados
+          </Link>
           <button
             type="button"
             className={clases.opcion}
@@ -117,6 +124,7 @@ function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }
             <LogOut size={18} aria-hidden="true" />
             Salir
           </button>
+          <span className={clases.version}>{textoVersion()}</span>
         </div>
       ) : null}
     </div>

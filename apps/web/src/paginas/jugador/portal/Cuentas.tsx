@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { portal, type CuentaPropia } from '../../../api/portal';
+import { UsuariosEnPlataformas } from '../UsuariosEnPlataformas';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { Aviso, Boton, CampoFormulario, Etiqueta, ModalConfirmacion } from '../../../componentes';
@@ -27,7 +28,7 @@ export function Cuentas() {
   }
 
   return (
-    <PaginaJugador titulo="Tus cuentas">
+    <PaginaJugador angosto titulo="Tus cuentas">
       <p className={clases.secundario}>
         Las cuentas desde las que transferís y a las que te enviamos los retiros. Pueden ser tuyas o de otra persona. Cada una se verifica con el primer pago que hagas desde ella.
       </p>
@@ -69,6 +70,11 @@ export function Cuentas() {
           Agregar cuenta
         </Boton>
       )}
+      <section className={`${clases.tarjeta} ${clases.formulario}`} aria-labelledby="titulo-usuarios-plataformas">
+        <h2 id="titulo-usuarios-plataformas">Tus usuarios en las plataformas</h2>
+        <p className={clases.secundario}>Opcional: así sabemos a qué usuario cargarte o de cuál retirar.</p>
+        <UsuariosEnPlataformas />
+      </section>
       {quitar ? (
         <ModalConfirmacion titulo="Quitar cuenta" textoConfirmar="Quitar" variante="peligro" cargando={quitado.cargando} alConfirmar={() => void confirmarQuitar()} alCerrar={() => setQuitar(null)}>
           <p>¿Quitás la cuenta {quitar.alias ?? quitar.cbuCvu}?</p>
@@ -78,26 +84,26 @@ export function Cuentas() {
   );
 }
 
-function NuevaCuenta({ alCerrar, alGuardar }: { alCerrar: () => void; alGuardar: () => void }) {
+/** Alta de una cuenta. No es un <form>: se usa también dentro del formulario de carga. */
+export function NuevaCuenta({ alCerrar, alGuardar, titulo = 'Nueva cuenta' }: { alCerrar: () => void; alGuardar: (cuenta: CuentaPropia) => void; titulo?: string }) {
   const [datos, setDatos] = useState({ cbuCvu: '', alias: '', banco: '', titular: '' });
   const guardado = useAccion(portal.agregarCuenta);
   const cambiar = (campo: keyof typeof datos) => (e: { target: { value: string } }) => setDatos({ ...datos, [campo]: e.target.value });
 
-  async function enviar(evento: FormEvent) {
-    evento.preventDefault();
+  async function enviar() {
     const resultado = await guardado.ejecutar({
       cbuCvu: datos.cbuCvu,
       ...(datos.alias.trim() ? { alias: datos.alias } : {}),
       ...(datos.banco.trim() ? { banco: datos.banco } : {}),
       ...(datos.titular.trim() ? { titular: datos.titular } : {}),
     });
-    if (resultado) alGuardar();
+    if (resultado) alGuardar(resultado.valor);
   }
 
   const error = guardado.error;
   return (
-    <form className={`${clases.tarjeta} ${clases.formulario}`} onSubmit={enviar} noValidate aria-labelledby="titulo-nueva-cuenta">
-      <h2 id="titulo-nueva-cuenta">Nueva cuenta</h2>
+    <section className={`${clases.tarjeta} ${clases.formulario}`} aria-labelledby="titulo-nueva-cuenta">
+      <h2 id="titulo-nueva-cuenta">{titulo}</h2>
       {error && error.errores.length === 0 ? <Aviso tipo="error">{error.message}</Aviso> : null}
       <CampoFormulario etiqueta="CBU o CVU" inputMode="numeric" ayuda="22 números" value={datos.cbuCvu} onChange={cambiar('cbuCvu')} error={error?.delCampo('cbuCvu')} />
       <CampoFormulario etiqueta="Alias (opcional)" value={datos.alias} onChange={cambiar('alias')} error={error?.delCampo('alias')} autoCapitalize="none" />
@@ -107,10 +113,10 @@ function NuevaCuenta({ alCerrar, alGuardar }: { alCerrar: () => void; alGuardar:
         <Boton variante="secundario" onClick={alCerrar}>
           Cancelar
         </Boton>
-        <Boton type="submit" cargando={guardado.cargando} disabled={!datos.cbuCvu.trim()}>
-          Guardar
+        <Boton onClick={() => void enviar()} cargando={guardado.cargando} disabled={!datos.cbuCvu.trim()}>
+          Guardar cuenta
         </Boton>
       </div>
-    </form>
+    </section>
   );
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { cifrar, descifrar } from '../comun/cripto.js';
 import { traducirDuplicado } from '../comun/errores-prisma.js';
@@ -13,9 +13,21 @@ import type { DatosCambioContrasena, DatosIngreso, DatosRegistro } from './esque
 import { SesionesService } from './sesiones.service.js';
 import type { UsuarioAutenticado } from './usuario-autenticado.js';
 
-export type PasoIngresoStaff = 'cambiar_contrasena' | 'configurar_2fa' | 'verificar_2fa';
+export type PasoIngresoStaff = 'cambiar_contrasena' | 'configurar_2fa' | 'verificar_2fa' | 'listo';
+
+/**
+ * DOS_FACTORES=no desactiva el código de la app de autenticación para el staff
+ * (solo para pruebas: el ingreso queda con usuario y contraseña). Por defecto está activo.
+ */
+export function dosFactoresActivo(): boolean {
+  return process.env.DOS_FACTORES?.trim().toLowerCase() !== 'no';
+}
 
 const CREDENCIALES_INVALIDAS = 'Usuario o contraseña incorrectos';
+/** Altas de jugadores desde una misma IP cada 15 minutos. */
+const MAXIMO_REGISTROS_POR_IP = 10;
+/** Ingresos fallidos desde una misma IP cada 15 minutos (sumando todos los usuarios). */
+const MAXIMO_FALLOS_POR_IP = 30;
 
 @Injectable()
 export class AuthService {
@@ -29,6 +41,12 @@ export class AuthService {
   // ---------- Jugadores ----------
 
   async registrarJugador(datos: DatosRegistro, ip?: string) {
+    // Freno a las altas masivas: cuenta todos los intentos de una misma IP.
+    if (ip) {
+      const claveIp = `registro:${ip}`;
+      this.limitador.verificar(claveIp, undefined, MAXIMO_REGISTROS_POR_IP);
+      this.limitador.registrarFallo(claveIp);
+    }
     const jugador = await this.prisma
       .$transaction(async (tx) => {
         const creado = await tx.usuario.create({
@@ -40,13 +58,12 @@ export class AuthService {
             contrasenaHash: await hashear(datos.contrasena),
           },
         });
-        // Los pedidos que hizo por WhatsApp antes de registrarse pasan a su cuenta.
-        const vinculados = await tx.pedido.updateMany({
-          where: { telefono: datos.telefono, jugadorId: null },
-          data: { jugadorId: creado.id },
-        });
+        // Los pedidos que se cargaron con su teléfono NO pasan a su cuenta todavía: el teléfono
+        // no está verificado y cualquiera podría registrarse con el número de otro. Se vinculan
+        // cuando el staff lo confirma desde la ficha del jugador.
+        const porVincular = await tx.pedido.count({ where: { telefono: datos.telefono, jugadorId: null } });
         await this.auditoria.registrar(
-          { actorId: creado.id, accion: 'jugador.registro', entidad: 'usuario', entidadId: creado.id, datos: { pedidosVinculados: vinculados.count }, ip },
+          { actorId: creado.id, accion: 'jugador.registro', entidad: 'usuario', entidadId: creado.id, datos: { pedidosPorVincular: porVincular }, ip },
           tx,
         );
         return creado;
@@ -68,7 +85,10 @@ export class AuthService {
   async validarIngreso(tipo: 'jugador' | 'staff', datos: DatosIngreso, ip?: string): Promise<Usuario> {
     const identificador = datos.identificador.toLowerCase();
     const claveLimite = `ingreso:${tipo}:${identificador}:${ip ?? ''}`;
+    // Además, una sola IP probando muchos usuarios distintos. No se limpia al acertar.
+    const claveIp = `ingreso:${tipo}:ip:${ip ?? ''}`;
     this.limitador.verificar(claveLimite);
+    this.limitador.verificar(claveIp, undefined, MAXIMO_FALLOS_POR_IP);
 
     const telefono = pareceTelefono(identificador) ? normalizarTelefono(identificador) : null;
     const usuario = await this.prisma.usuario.findFirst({
@@ -77,6 +97,7 @@ export class AuthService {
     const correcta = await verificarContrasena(usuario?.contrasenaHash, datos.contrasena);
     if (!usuario || !correcta) {
       this.limitador.registrarFallo(claveLimite);
+      this.limitador.registrarFallo(claveIp);
       await this.auditoria.registrar({ actorId: usuario?.id ?? null, accion: `${tipo}.ingreso_fallido`, entidad: 'usuario', entidadId: usuario?.id, datos: { identificador }, ip });
       throw new UnauthorizedException(CREDENCIALES_INVALIDAS);
     }
@@ -103,8 +124,28 @@ export class AuthService {
       data: { contrasenaHash: await hashear(datos.nueva), debeCambiarContrasena: false },
     });
     // Las otras sesiones (otro celular, otra compu) se cierran.
-    await this.sesiones.cerrarTodas(usuario.id, usuario.sesionId);
+    await this.sesiones.cerrarDe(usuario.id, 'cambio_contrasena', { excepto: usuario.sesionId });
     await this.auditoria.registrar({ actorId: usuario.id, accion: `${usuario.tipo}.cambio_contrasena`, entidad: 'usuario', entidadId: usuario.id, ip });
+  }
+
+  // ---------- Dispositivos conectados (sesiones propias) ----------
+
+  /** Dónde tiene abierta la cuenta la persona, con la sesión actual primero. */
+  async sesionesPropias(usuario: UsuarioAutenticado) {
+    const abiertas = await this.sesiones.abiertas(usuario.id);
+    const sesiones = abiertas.map((s) => ({ id: s.id, ip: s.ip, dispositivo: s.dispositivo, creadoEn: s.creadoEn, venceEn: s.venceEn, actual: s.id === usuario.sesionId }));
+    return { sesiones: sesiones.sort((a, b) => Number(b.actual) - Number(a.actual)) };
+  }
+
+  /** Cierra una de sus otras sesiones, o todas las demás (sin sesionId). La actual se cierra con "Salir". */
+  async cerrarSesionesPropias(usuario: UsuarioAutenticado, sesionId: string | null, ip?: string) {
+    if (sesionId === usuario.sesionId) throw new BadRequestException('Esta es la sesión que estás usando: para cerrarla tocá "Salir".');
+    const cerradas = await this.sesiones.cerrarDe(usuario.id, 'desde_otro_dispositivo', sesionId ? { solo: sesionId } : { excepto: usuario.sesionId });
+    if (sesionId && !cerradas) throw new NotFoundException('Esa sesión ya no está abierta');
+    if (cerradas) {
+      await this.auditoria.registrar({ actorId: usuario.id, accion: `${usuario.tipo}.cerrar_sesiones`, entidad: 'usuario', entidadId: usuario.id, datos: { cantidad: cerradas }, ip });
+    }
+    return this.sesionesPropias(usuario);
   }
 
   // ---------- Staff: contraseña inicial y 2FA ----------
@@ -115,6 +156,7 @@ export class AuthService {
 
   siguientePasoStaff(staff: Pick<Usuario, 'debeCambiarContrasena' | 'dosFactoresSecreto'>): PasoIngresoStaff {
     if (staff.debeCambiarContrasena) return 'cambiar_contrasena';
+    if (!dosFactoresActivo()) return 'listo';
     return staff.dosFactoresSecreto ? 'verificar_2fa' : 'configurar_2fa';
   }
 

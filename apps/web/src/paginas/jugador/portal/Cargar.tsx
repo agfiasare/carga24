@@ -1,24 +1,29 @@
-import { calcularCarga, formatearPesos } from '@carga24/shared';
-import { Check, Copy } from 'lucide-react';
+import { calcularCargaConTramos, formatearPesos } from '@carga24/shared';
+import { Camera, Check, Copy, FileCheck2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { portal } from '../../../api/portal';
 import { promociones, type PromoPublica } from '../../../api/promociones';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { leerPesos } from '../../../comun/formato';
 import { Aviso, Boton, CampoFormulario, SelectorFormulario } from '../../../componentes';
+import { NuevaCuenta } from './Cuentas';
 import { PaginaJugador, plataformaElegida, SelectorPlataforma } from './comun';
 import clases from './portal.module.css';
+
+/** Valor del selector que abre el alta de otra cuenta. */
+const NUEVA = '__nueva';
 
 export function Cargar() {
   const navegar = useNavigate();
   const { datos: parametros } = useConsulta(portal.parametros, []);
-  const { datos: cuentas } = useConsulta(portal.cuentas, []);
+  const { datos: cuentas, recargar: recargarCuentas } = useConsulta(portal.cuentas, []);
+  const [agregando, setAgregando] = useState(false);
   const [montoTexto, setMontoTexto] = useState('');
   const [cuentaId, setCuentaId] = useState('');
   const [archivo, setArchivo] = useState<File | null>(null);
-  const [copiado, setCopiado] = useState(false);
+  const [copiado, setCopiado] = useState<string | null>(null);
   const [codigo, setCodigo] = useState('');
   const [promo, setPromo] = useState<PromoPublica | null>(null);
   const validacion = useAccion(promociones.validarJugador);
@@ -27,14 +32,15 @@ export function Cargar() {
 
   const monto = leerPesos(montoTexto);
   const descuento = parametros?.comision.modo === 'descuento';
-  const calculo = monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo) : null;
+  const calculo = monto && parametros ? calcularCargaConTramos(monto, { ...parametros.comision, tramos: parametros.comision.tramos ?? [] }) : null;
   const fueraDeRango = monto && parametros ? monto < parametros.montos.cargaMinima || monto > parametros.montos.cargaMaxima : false;
   const usables = (cuentas ?? []).filter((c) => c.estado !== 'rechazada');
   const cuentaElegida = cuentaId || (usables.length === 1 ? usables[0]!.id : '');
   const cuentaVerificada = usables.find((c) => c.id === cuentaElegida)?.estado === 'verificada';
   const pideComprobante = !cuentaVerificada;
   const plataforma = plataformaElegida(parametros?.plataformas ?? [], plataformaId);
-  const listo = Boolean(monto && !fueraDeRango && cuentaElegida && plataforma && (archivo || !pideComprobante));
+  const cuentasCobro = parametros?.cuentasCobro ?? [];
+  const listo = Boolean(monto && !fueraDeRango && cuentaElegida && plataforma && cuentasCobro.length > 0 && (archivo || !pideComprobante));
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -48,18 +54,17 @@ export function Cargar() {
     setPromo(resultado ? resultado.valor : null);
   }
 
-  async function copiarAlias() {
-    if (!parametros?.datosPago.alias) return;
+  async function copiarAlias(alias: string) {
     try {
-      await navigator.clipboard.writeText(parametros.datosPago.alias);
-      setCopiado(true);
+      await navigator.clipboard.writeText(alias);
+      setCopiado(alias);
     } catch {
-      setCopiado(false);
+      setCopiado(null);
     }
   }
 
   return (
-    <PaginaJugador titulo="Cargar saldo" volver={{ a: '/inicio', texto: 'Inicio' }}>
+    <PaginaJugador angosto titulo="Cargar saldo" volver={{ a: '/inicio', texto: 'Inicio' }}>
       {parametros && cuentas ? (
         <form className={clases.formulario} onSubmit={enviar} noValidate>
           {pedido.error ? <Aviso tipo="error">{pedido.error.message}</Aviso> : null}
@@ -77,41 +82,61 @@ export function Cargar() {
             <dl className={clases.calculo} aria-live="polite">
               <dt>Transferís</dt>
               <dd className={clases.total}>{formatearPesos(calculo.pagado)}</dd>
-              <dt>Comisión ({parametros.comision.porcentajePb / 100} %)</dt>
+              <dt>Comisión ({String(calculo.porcentaje / 100).replace('.', ',')} %)</dt>
               <dd>{formatearPesos(calculo.ganancia)}</dd>
-              <dt>Recibís en tu usuario</dt>
-              <dd>{formatearPesos(calculo.acreditado)}</dd>
+              <dt>Se carga en tu usuario</dt>
+              <dd>{formatearPesos(calculo.ticket)}</dd>
             </dl>
           ) : null}
 
-          {usables.length === 0 ? (
-            <Aviso tipo="info">
-              Primero cargá la cuenta desde la que vas a transferir. <Link to="/cuentas">Agregar cuenta</Link>
-            </Aviso>
-          ) : (
+          {usables.length > 0 && !agregando ? (
             <SelectorFormulario
               etiqueta="¿Desde qué cuenta transferís?"
               vacio={usables.length > 1 ? 'Elegí una cuenta' : undefined}
-              opciones={usables.map((c) => ({ valor: c.id, texto: `${c.alias ?? `CBU …${c.cbuCvu.slice(-6)}`}${c.estado === 'pendiente' ? ' (se verifica con este pago)' : ''}` }))}
+              opciones={[
+                ...usables.map((c) => ({ valor: c.id, texto: `${c.alias ?? `CBU …${c.cbuCvu.slice(-6)}`}${c.estado === 'pendiente' ? ' (se verifica con este pago)' : ''}` })),
+                { valor: NUEVA, texto: '+ Otra cuenta…' },
+              ]}
               value={cuentaElegida}
-              onChange={(e) => setCuentaId(e.target.value)}
-              ayuda="Tiene que ser desde una cuenta que cargaste. Si es otra, agregala en Cuentas."
+              onChange={(e) => (e.target.value === NUEVA ? setAgregando(true) : setCuentaId(e.target.value))}
+              ayuda="La cuenta desde la que hacés la transferencia. Si es otra, elegí “Otra cuenta…”."
+            />
+          ) : (
+            // Sin cuentas (o eligió "Otra cuenta…"): se agrega acá mismo, sin salir de la carga.
+            <NuevaCuenta
+              titulo={usables.length === 0 ? '¿Desde qué cuenta vas a transferir?' : 'Otra cuenta'}
+              alCerrar={() => setAgregando(false)}
+              alGuardar={(cuenta) => {
+                setAgregando(false);
+                setCuentaId(cuenta.id);
+                recargarCuentas();
+              }}
             />
           )}
 
-          {parametros.datosPago.alias ? (
-            <div className={clases.datosPago}>
-              <span>
-                Transferí a
-                <strong>{parametros.datosPago.alias}</strong>
-                {parametros.datosPago.titular ? <span className={clases.secundario}>{parametros.datosPago.titular}{parametros.datosPago.banco ? ` · ${parametros.datosPago.banco}` : ''}</span> : null}
-              </span>
-              <Boton variante="secundario" onClick={() => void copiarAlias()} icono={copiado ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}>
-                {copiado ? 'Copiado' : 'Copiar'}
-              </Boton>
+          {cuentasCobro.length > 0 ? (
+            <div className={clases.cuentasCobro} role="group" aria-label="Dónde transferir">
+              {cuentasCobro.length > 1 ? <p className={clases.secundario}>Transferí a cualquiera de estas cuentas:</p> : null}
+              {cuentasCobro.map((cuenta) => (
+                <div key={cuenta.id} className={clases.datosPago}>
+                  <span>
+                    {cuentasCobro.length === 1 ? 'Transferí a' : null}
+                    <strong>{cuenta.alias}</strong>
+                    {cuenta.titular || cuenta.banco ? <span className={clases.secundario}>{[cuenta.titular, cuenta.banco].filter(Boolean).join(' · ')}</span> : null}
+                  </span>
+                  <Boton
+                    variante="secundario"
+                    onClick={() => void copiarAlias(cuenta.alias)}
+                    aria-label={`${copiado === cuenta.alias ? 'Copiado' : 'Copiar'} ${cuenta.alias}`}
+                    icono={copiado === cuenta.alias ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+                  >
+                    {copiado === cuenta.alias ? 'Copiado' : 'Copiar'}
+                  </Boton>
+                </div>
+              ))}
             </div>
           ) : (
-            <Aviso tipo="info">Pedinos los datos para transferir por WhatsApp.</Aviso>
+            <Aviso tipo="error">Ahora no estamos recibiendo transferencias. Escribinos por WhatsApp y te decimos cómo cargar.</Aviso>
           )}
 
           <div className={clases.formulario} style={{ gap: 6 }}>
@@ -137,14 +162,19 @@ export function Cargar() {
             ) : null}
           </div>
 
-          <label className={clases.archivo}>
-            <span>
-              {pideComprobante
-                ? 'Comprobante de la transferencia (foto o PDF, hasta 10 MB). Es tu primer pago desde esta cuenta.'
-                : 'Comprobante (opcional): desde esta cuenta verificada lo vemos en el banco.'}
-            </span>
-            <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} />
-          </label>
+          <section className={`${clases.comprobante} ${pideComprobante ? clases.comprobanteObligatorio : ''}`} aria-labelledby="titulo-comprobante">
+            <div className={clases.comprobanteCabecera}>
+              <h2 id="titulo-comprobante">Comprobante de la transferencia</h2>
+              <span className={pideComprobante ? clases.marcaObligatorio : clases.marcaOpcional}>{pideComprobante ? 'Obligatorio' : 'Opcional'}</span>
+            </div>
+            <p>{pideComprobante ? 'Es tu primer pago desde esta cuenta: con el comprobante la verificamos.' : 'Desde esta cuenta verificada lo vemos en el banco, pero si lo subís lo acreditamos más rápido.'}</p>
+            <label className={clases.subir}>
+              {archivo ? <FileCheck2 size={22} aria-hidden="true" /> : <Camera size={22} aria-hidden="true" />}
+              <span>{archivo ? archivo.name : 'Sacar foto o elegir archivo'}</span>
+              <small>{archivo ? 'Tocá para cambiarlo' : 'Foto o PDF, hasta 10 MB'}</small>
+              <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} aria-label="Subir comprobante" />
+            </label>
+          </section>
           <Boton type="submit" tamano="lg" anchoCompleto cargando={pedido.cargando} disabled={!listo}>
             Enviar pedido
           </Boton>

@@ -5,7 +5,7 @@ import { Navigate, useNavigate } from 'react-router';
 import { authStaff, type PasoIngresoStaff, type StaffYo } from '../../api/auth';
 import { useAccion } from '../../api/useAccion';
 import { Aviso, Boton, CampoFormulario, PlantillaAcceso } from '../../componentes';
-import { useSesionStaff } from '../../sesion/sesion';
+import { useMotivoSalida, useSesionStaff } from '../../sesion/sesion';
 import { CambioContrasena } from '../CambioContrasena';
 import clases from '../formularios.module.css';
 
@@ -15,6 +15,7 @@ const TITULOS: Record<Paso, { titulo: string; bajada: string }> = {
   credenciales: { titulo: 'Ingreso del staff', bajada: 'Con tu usuario y contraseña del panel.' },
   cambiar_contrasena: { titulo: 'Elegí tu contraseña', bajada: 'Estás usando una contraseña temporal. Elegí una tuya, de al menos 8 caracteres.' },
   configurar_2fa: { titulo: 'Activá la verificación en dos pasos', bajada: 'El panel pide un código de tu celular cada vez que ingresás.' },
+  listo: { titulo: 'Ingresando…', bajada: 'Un momento.' },
   verificar_2fa: { titulo: 'Código de verificación', bajada: 'Abrí tu app de autenticación y escribí el código de 6 dígitos de Carga24.' },
 };
 
@@ -23,6 +24,8 @@ export function IngresoPanel() {
   const { usuario, establecer } = useSesionStaff();
   const navegar = useNavigate();
   const [paso, setPaso] = useState<Paso | null>(null);
+  // Por qué quedó afuera (ingresó en otro dispositivo, lo cerró un admin). Se muestra una vez.
+  const motivoSalida = useMotivoSalida();
 
   // Si se recarga la página a mitad del ingreso, se retoma donde quedó.
   useEffect(() => {
@@ -33,6 +36,15 @@ export function IngresoPanel() {
       .catch(() => setPaso((actual) => actual ?? 'credenciales'));
   }, []);
 
+  // Sin 2FA (DOS_FACTORES=no en el servidor) el ingreso termina con la contraseña.
+  useEffect(() => {
+    if (paso !== 'listo') return;
+    void authStaff.yo().then((staff) => {
+      establecer(staff);
+      navegar('/panel', { replace: true });
+    });
+  }, [paso, establecer, navegar]);
+
   if (usuario) return <Navigate to="/panel" replace />;
   if (paso === null) return null;
 
@@ -40,6 +52,7 @@ export function IngresoPanel() {
     establecer(staff);
     navegar('/panel', { replace: true });
   }
+
 
   async function cancelar() {
     await authStaff.salir().catch(() => undefined);
@@ -55,6 +68,7 @@ export function IngresoPanel() {
 
   return (
     <PlantillaAcceso marca="Panel del staff" titulo={TITULOS[paso].titulo} bajada={TITULOS[paso].bajada} pie={cancelarBoton}>
+      {paso === 'credenciales' && motivoSalida ? <Aviso tipo="info">{motivoSalida}</Aviso> : null}
       {paso === 'credenciales' ? <Credenciales alContinuar={setPaso} /> : null}
       {paso === 'cambiar_contrasena' ? (
         <CambioContrasena

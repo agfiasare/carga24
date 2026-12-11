@@ -13,7 +13,7 @@ import { StaffDetalle } from './StaffDetalle';
 const OPERADOR = PERFILES_INICIALES.Operador ?? [];
 const yoAdmin = { id: 'adm', nombreUsuario: 'admin', nombreVisible: 'Admin', perfil: { id: 'p-admin', nombre: 'Admin' }, permisos: ['jugadores.ver', 'jugadores.crear', 'jugadores.editar', 'jugadores.bloquear', 'jugadores.resetear_contrasena', 'staff.gestionar', 'perfiles.gestionar'] };
 const yoOperador = { ...yoAdmin, id: 'op', nombreVisible: 'Laura', perfil: { id: 'p-op', nombre: 'Operador' }, permisos: OPERADOR };
-const ana = { id: 'j1', nombreUsuario: 'ana', telefono: '5491144441234', usuarioPlataforma: 'ana99', estado: 'activo', debeCambiarContrasena: false, creadoEn: '2026-11-20T00:00:00Z', notasInternas: null };
+const ana = { id: 'j1', nombreUsuario: 'ana', telefono: '5491144441234', telefonoConfirmado: true, usuarioPlataforma: 'ana99', estado: 'activo', debeCambiarContrasena: false, creadoEn: '2026-11-20T00:00:00Z', notasInternas: null };
 const perfilesLista = [
   { id: 'p-admin', nombre: 'Admin', descripcion: null, permisos: yoAdmin.permisos, cantidadUsuarios: 1 },
   { id: 'p-op', nombre: 'Operador', descripcion: null, permisos: OPERADOR, cantidadUsuarios: 1 },
@@ -48,7 +48,7 @@ describe('Jugadores', () => {
     });
     montar('/panel/jugadores', '/panel/jugadores', <Jugadores />);
 
-    expect(await screen.findByRole('link', { name: 'ana' })).toHaveAttribute('href', '/panel/jugadores/j1');
+    expect(await screen.findByRole('link', { name: 'Ver detalle de ana' })).toHaveAttribute('href', '/panel/jugadores/j1');
     expect(screen.getByText('+54 9 11 4444-1234')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Buscar jugadores'), 'juan');
@@ -108,6 +108,51 @@ describe('Detalle de jugador', () => {
     expect(await screen.findByText('Bloqueado')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desbloquear' })).toBeInTheDocument();
   });
+
+  it('un jugador que se registró solo tiene el teléfono sin confirmar hasta que el staff lo confirma', async () => {
+    const sinConfirmar = { ...ana, telefonoConfirmado: false, pedidosPorVincular: 2 };
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yoAdmin),
+      'GET /jugadores/j1': respuesta(200, sinConfirmar),
+      'POST /jugadores/j1/confirmar-telefono': respuesta(200, { vinculados: 2, jugador: { ...ana, pedidosPorVincular: 0 } }),
+    });
+    montar('/panel/jugadores/j1', '/panel/jugadores/:id', <JugadorDetalle />);
+
+    const tarjeta = await screen.findByRole('region', { name: 'Teléfono sin confirmar' });
+    expect(tarjeta).toHaveTextContent('hay 2 pedidos cargados con ese número que todavía no ve en su cuenta');
+    expect(screen.getAllByText('Teléfono sin confirmar').length).toBeGreaterThan(1); // también la etiqueta del estado
+    await userEvent.click(within(tarjeta).getByRole('button', { name: 'Confirmar teléfono' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Confirmar el +54 9 11 4444-1234' });
+    expect(dialogo).toHaveTextContent('Los 2 pedidos con ese número pasan a su cuenta');
+    expect(api.enviado('POST /jugadores/j1/confirmar-telefono')).toHaveLength(0);
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar teléfono' }));
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Teléfono sin confirmar' })).not.toBeInTheDocument());
+    expect(screen.queryByText('Teléfono sin confirmar')).not.toBeInTheDocument();
+    expect(screen.getByText(/Teléfono confirmado. Se vincularon 2 pedidos a su cuenta./)).toBeInTheDocument();
+  });
+
+  it('muestra sus pedidos con totales, también los rechazados', async () => {
+    const ahora = new Date().toISOString();
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, { ...yoAdmin, permisos: [...yoAdmin.permisos, 'pedidos.ver'] }),
+      'GET /jugadores/j1': respuesta(200, ana),
+      'GET /jugadores/j1/pedidos': respuesta(200, {
+        totales: { cargas: { cantidad: 1, monto: 1_000_000 }, retiros: { cantidad: 0, monto: 0 }, ganancia: 50_000, rechazados: 1, enCurso: 0, pedidos: 2 },
+        pedidos: [
+          { id: 8, tipo: 'carga', estado: 'rechazado', canal: 'web', monto: 500_000, montoPagado: 525_000, ganancia: 0, motivoRechazo: 'El pago no llegó', creadoEn: ahora, ejecutadoEn: null, operador: 'Laura' },
+          { id: 7, tipo: 'carga', estado: 'acreditado', canal: 'manual', monto: 1_000_000, montoPagado: 1_050_000, ganancia: 50_000, motivoRechazo: null, creadoEn: ahora, ejecutadoEn: ahora, operador: 'Laura' },
+        ],
+      }),
+    });
+    montar('/panel/jugadores/j1', '/panel/jugadores/:id', <JugadorDetalle />);
+    const seccion = await screen.findByRole('region', { name: 'Pedidos' });
+    expect(await within(seccion).findByText('Carga #8')).toBeInTheDocument();
+    expect(within(seccion).getByText('El pago no llegó')).toBeInTheDocument();
+    expect(within(seccion).getByText('Cargado').nextSibling).toHaveTextContent('$ 10.000');
+    await userEvent.click(within(seccion).getByRole('button', { name: 'Rechazados' }));
+    expect(within(seccion).queryByText('Carga #7')).not.toBeInTheDocument();
+    expect(within(seccion).getByText('Carga #8')).toBeInTheDocument();
+  });
 });
 
 describe('Detalle de staff', () => {
@@ -129,6 +174,32 @@ describe('Detalle de staff', () => {
     expect(api.enviado('PUT /staff/op/ajustes')).toEqual([
       { ajustes: [{ permiso: 'jugadores.bloquear', tipo: 'agregar' }, { permiso: 'pedidos.rechazar', tipo: 'quitar' }] },
     ]);
+  });
+
+  it('muestra las sesiones abiertas y deja cerrar una o todas', async () => {
+    const sesion = (id: string, ua: string, ip: string) => ({ id, completa: true, ip, dispositivo: ua, creadoEn: '2026-12-06T10:00:00Z', venceEn: '2026-12-06T22:00:00Z', actual: false });
+    const compu = sesion('s1', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36', '190.1.1.1');
+    const celu = sesion('s2', 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', '190.2.2.2');
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yoAdmin),
+      'GET /staff/op': respuesta(200, laura),
+      'GET /perfiles': respuesta(200, perfilesLista),
+      'GET /staff/op/sesiones': respuesta(200, { maximo: 2, sesiones: [compu, celu] }),
+      'DELETE /staff/op/sesiones/s1': respuesta(200, { maximo: 2, sesiones: [celu] }),
+      'DELETE /staff/op/sesiones': respuesta(200, { maximo: 2, sesiones: [] }),
+    });
+    montar('/panel/staff/op', '/panel/staff/:id', <StaffDetalle />);
+    const tarjeta = (await screen.findByRole('heading', { name: 'Sesiones abiertas' })).closest('section') as HTMLElement;
+    expect(await within(tarjeta).findByText('Chrome en Windows')).toBeInTheDocument();
+    expect(within(tarjeta).getByText(/hasta 2 dispositivos/)).toBeInTheDocument();
+
+    await userEvent.click(within(tarjeta).getByRole('button', { name: 'Cerrar la sesión de Chrome en Windows' }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cerrar sesión' }));
+    expect(api.llamadas.some((l) => l.clave === 'DELETE /staff/op/sesiones/s1')).toBe(true);
+    expect(await within(tarjeta).findByText('Chrome en Android')).toBeInTheDocument();
+    expect(within(tarjeta).queryByText('Chrome en Windows')).not.toBeInTheDocument();
+    // Con una sola sesión no hace falta "Cerrar todas".
+    expect(within(tarjeta).queryByRole('button', { name: 'Cerrar todas' })).not.toBeInTheDocument();
   });
 
   it('sin el permiso de gestionar staff no muestra la ficha', async () => {
@@ -153,6 +224,8 @@ describe('Detalle de staff', () => {
     expect(screen.getByLabelText('Ver jugadores')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Guardar permisos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bloquear' })).not.toBeInTheDocument();
+    expect(await screen.findByText(/Para cerrar tu sesión usá/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cerrar la sesión/ })).not.toBeInTheDocument();
   });
 });
 

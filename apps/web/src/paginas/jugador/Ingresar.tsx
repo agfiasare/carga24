@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 import { authJugador } from '../../api/auth';
 import { useAccion } from '../../api/useAccion';
 import { Aviso, Boton, CampoFormulario, PlantillaAcceso } from '../../componentes';
-import { useSesionJugador } from '../../sesion/sesion';
+import { useMotivoSalida, useSesionJugador } from '../../sesion/sesion';
 import clases from '../formularios.module.css';
 
 export function Ingresar() {
@@ -14,6 +14,8 @@ export function Ingresar() {
   const navegar = useNavigate();
   const desde = (useLocation().state as { desde?: string } | null)?.desde ?? '/inicio';
   const { ejecutar, cargando, error } = useAccion(authJugador.ingresar);
+  // Por qué quedó afuera (la cerró desde otro dispositivo, cambió la contraseña…). Se muestra una vez.
+  const motivoSalida = useMotivoSalida();
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -38,6 +40,7 @@ export function Ingresar() {
       }
     >
       <form className={clases.formulario} onSubmit={enviar} noValidate>
+        {motivoSalida && !error ? <Aviso tipo="info">{motivoSalida}</Aviso> : null}
         {error ? <Aviso tipo="error">{error.message}</Aviso> : null}
         <CampoFormulario
           etiqueta="Teléfono o usuario"

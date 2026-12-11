@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -19,7 +20,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { SoloStaff } from '../auth/acceso.decorator.js';
 import { hashear } from '../auth/contrasenas.js';
-import { INCLUIR_PERMISOS, permisosDe } from '../auth/permisos-usuario.js';
+import { exigirQueLosTenga, INCLUIR_PERMISOS, NO_DAR, NO_TOCAR, permisosDe } from '../auth/permisos-usuario.js';
 import { RequierePermisos } from '../auth/permisos.decorator.js';
 import { SesionesService } from '../auth/sesiones.service.js';
 import { Usuario } from '../auth/usuario.decorator.js';
@@ -78,13 +79,25 @@ export class StaffService {
   }
 
   async obtener(id: string) {
+    return this.presentar(await this.buscar(id));
+  }
+
+  private async buscar(id: string) {
     const staff = await this.prisma.usuario.findFirst({ where: { id, tipo: 'staff' }, include: INCLUIR_PERMISOS });
     if (!staff) throw new NotFoundException('No encontramos a esa persona del staff');
-    return this.presentar(staff);
+    return staff;
+  }
+
+  /** Busca a la persona y verifica que el actor tenga todos sus permisos (si no, no la puede tocar). */
+  private async buscarParaTocar(id: string, actor: UsuarioAutenticado) {
+    const staff = await this.buscar(id);
+    exigirQueLosTenga(actor, permisosDe(staff), NO_TOCAR);
+    return staff;
   }
 
   async crear(datos: DatosCrear, actor: UsuarioAutenticado, ip?: string) {
-    await this.verificarPerfil(datos.perfilId);
+    const perfil = await this.verificarPerfil(datos.perfilId);
+    exigirQueLosTenga(actor, permisosDe({ perfil, ajustesPermisos: datos.ajustes }), NO_DAR);
     const contrasenaTemporal = generarContrasenaTemporal();
     const creado = await this.prisma
       .$transaction(async (tx) => {
@@ -116,8 +129,11 @@ export class StaffService {
     if (esUnoMismo && Object.keys(datos).some((campo) => campo !== 'nombreVisible')) {
       throw new ForbiddenException('No podés cambiar tu propio perfil, estado ni comisión. Pedíselo a otra persona con el permiso.');
     }
-    await this.obtener(id);
-    if (datos.perfilId) await this.verificarPerfil(datos.perfilId);
+    const staff = esUnoMismo ? await this.buscar(id) : await this.buscarParaTocar(id, actor);
+    if (datos.perfilId) {
+      const perfil = await this.verificarPerfil(datos.perfilId);
+      exigirQueLosTenga(actor, permisosDe({ perfil, ajustesPermisos: staff.ajustesPermisos }), NO_DAR);
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.usuario.update({
         where: { id },
@@ -126,13 +142,14 @@ export class StaffService {
       await verificarQueQuedaAdministrador(tx);
       await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.editar', entidad: 'usuario', entidadId: id, datos: { ...datos }, ip }, tx);
     });
-    if (datos.estado === 'bloqueado') await this.sesiones.cerrarTodas(id);
+    if (datos.estado === 'bloqueado') await this.sesiones.cerrarPorAdministrador(id);
     return this.obtener(id);
   }
 
   async reemplazarAjustes(id: string, ajustes: Ajuste[], actor: UsuarioAutenticado, ip?: string) {
     if (id === actor.id) throw new ForbiddenException('No podés cambiar tus propios permisos. Pedíselo a otra persona con el permiso.');
-    await this.obtener(id);
+    const staff = await this.buscarParaTocar(id, actor);
+    exigirQueLosTenga(actor, permisosDe({ perfil: staff.perfil, ajustesPermisos: ajustes }), NO_DAR);
     await this.prisma.$transaction(async (tx) => {
       await tx.ajustePermiso.deleteMany({ where: { usuarioId: id } });
       await tx.ajustePermiso.createMany({ data: ajustes.map((a) => ({ ...a, usuarioId: id, otorgadoPorId: actor.id })) });
@@ -144,10 +161,10 @@ export class StaffService {
 
   async resetearContrasena(id: string, actor: UsuarioAutenticado, ip?: string) {
     this.noAUnoMismo(id, actor, 'Para cambiar tu contraseña usá "Mi cuenta".');
-    await this.obtener(id);
+    await this.buscarParaTocar(id, actor);
     const contrasenaTemporal = generarContrasenaTemporal();
     await this.prisma.usuario.update({ where: { id }, data: { contrasenaHash: await hashear(contrasenaTemporal), debeCambiarContrasena: true } });
-    await this.sesiones.cerrarTodas(id);
+    await this.sesiones.cerrarPorAdministrador(id);
     await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.resetear_contrasena', entidad: 'usuario', entidadId: id, ip });
     return { contrasenaTemporal };
   }
@@ -155,19 +172,49 @@ export class StaffService {
   /** Para cuando alguien pierde el celular: en su próximo ingreso vuelve a escanear el QR. */
   async resetear2fa(id: string, actor: UsuarioAutenticado, ip?: string) {
     this.noAUnoMismo(id, actor, 'Pedile a otra persona con el permiso que te resetee el 2FA.');
-    await this.obtener(id);
+    await this.buscarParaTocar(id, actor);
     await this.prisma.usuario.update({ where: { id }, data: { dosFactoresSecreto: null } });
-    await this.sesiones.cerrarTodas(id);
+    await this.sesiones.cerrarPorAdministrador(id);
     await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.resetear_2fa', entidad: 'usuario', entidadId: id, ip });
+  }
+
+  /** Sesiones abiertas de una persona del staff, para verlas y cerrarlas desde su ficha. */
+  async sesionesDe(id: string, actor: UsuarioAutenticado) {
+    await this.obtener(id);
+    const [abiertas, maximo] = await Promise.all([this.sesiones.abiertas(id), this.sesiones.maximoStaff()]);
+    return {
+      maximo,
+      sesiones: abiertas.map((s) => ({
+        id: s.id,
+        // "pendiente": ingresó la contraseña pero le falta el código de verificación.
+        completa: s.nivel === 'completa',
+        ip: s.ip,
+        dispositivo: s.dispositivo,
+        creadoEn: s.creadoEn,
+        venceEn: s.venceEn,
+        actual: s.id === actor.sesionId,
+      })),
+    };
+  }
+
+  /** Cierra una sesión (o todas, sin sesionId). La pantalla de esa persona ve que la cerró un administrador. */
+  async cerrarSesiones(id: string, sesionId: string | null, actor: UsuarioAutenticado, ip?: string) {
+    this.noAUnoMismo(id, actor, 'Para cerrar tu sesión usá "Salir".');
+    await this.buscarParaTocar(id, actor);
+    const cerradas = await this.sesiones.cerrarPorAdministrador(id, sesionId ?? undefined);
+    if (sesionId && cerradas === 0) throw new NotFoundException('Esa sesión ya no está abierta');
+    await this.auditoria.registrar({ actorId: actor.id, accion: 'staff.cerrar_sesiones', entidad: 'usuario', entidadId: id, datos: { cerradas, ...(sesionId ? { sesionId } : {}) }, ip });
+    return this.sesionesDe(id, actor);
   }
 
   private noAUnoMismo(id: string, actor: UsuarioAutenticado, mensaje: string): void {
     if (id === actor.id) throw new ForbiddenException(mensaje);
   }
 
-  private async verificarPerfil(perfilId: string): Promise<void> {
-    const existe = await this.prisma.perfil.findUnique({ where: { id: perfilId } });
-    if (!existe) throw new BadRequestException('Ese perfil no existe');
+  private async verificarPerfil(perfilId: string) {
+    const perfil = await this.prisma.perfil.findUnique({ where: { id: perfilId }, include: { permisos: true } });
+    if (!perfil) throw new BadRequestException('Ese perfil no existe');
+    return perfil;
   }
 
   private presentar(staff: Prisma.UsuarioGetPayload<{ include: typeof INCLUIR_PERMISOS }>) {
@@ -232,6 +279,26 @@ export class StaffController {
   @HttpCode(200)
   resetearContrasena(@Param('id', ParseUUIDPipe) id: string, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
     return this.staff.resetearContrasena(id, actor, peticion.ip);
+  }
+
+  @Get(':id/sesiones')
+  sesiones(@Param('id', ParseUUIDPipe) id: string, @Usuario() actor: UsuarioAutenticado) {
+    return this.staff.sesionesDe(id, actor);
+  }
+
+  @Delete(':id/sesiones')
+  cerrarTodas(@Param('id', ParseUUIDPipe) id: string, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
+    return this.staff.cerrarSesiones(id, null, actor, peticion.ip);
+  }
+
+  @Delete(':id/sesiones/:sesionId')
+  cerrarUna(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('sesionId', ParseUUIDPipe) sesionId: string,
+    @Usuario() actor: UsuarioAutenticado,
+    @Req() peticion: Peticion,
+  ) {
+    return this.staff.cerrarSesiones(id, sesionId, actor, peticion.ip);
   }
 
   @Post(':id/resetear-2fa')

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { CuentasCobroService } from '../cobro/cuentas-cobro.js';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
@@ -38,7 +39,8 @@ export function pedidoParaJugador(p: PedidoCompleto) {
     medioPago: p.medioPago,
     monto: p.monto,
     montoPagado: p.montoPagado,
-    comision: p.ganancia,
+    // Lo que se le cobró (descuento o recargo).
+    comision: p.montoPagado !== null ? p.montoPagado - p.monto : 0,
     comisionPb: p.comisionPb,
     modoComision: p.modoComision,
     motivoRechazo: p.motivoRechazo,
@@ -60,28 +62,39 @@ export class PortalService {
     private readonly pedidos: PedidosService,
     private readonly archivos: AlmacenArchivos,
     private readonly auditoria: AuditoriaService,
+    private readonly cuentasCobro: CuentasCobroService,
   ) {}
 
-  async parametros() {
-    const [parametros, pago, plataformas] = await Promise.all([
+  async parametros(jugadorId: string) {
+    const [parametros, atencion, plataformas, cuentasCobro] = await Promise.all([
       this.configuracion.parametrosPedidos(),
-      this.prisma.configuracion.findMany({ where: { clave: { in: ['pago.alias', 'pago.titular', 'pago.banco', 'atencion.horario', 'atencion.whatsapp'] } } }),
-      this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true } }),
+      this.prisma.configuracion.findMany({ where: { clave: { in: ['atencion.horario', 'atencion.whatsapp'] } } }),
+      this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true, comisionRetiroPb: true, retiroDiasSinCarga: true } }),
+      this.cuentasCobro.activas(),
     ]);
     const valor = (clave: string) => {
-      const v = pago.find((f) => f.clave === clave)?.valor;
+      const v = atencion.find((f) => f.clave === clave)?.valor;
       return typeof v === 'string' ? v : '';
     };
+    // Comisión de retiro de cada plataforma: si a este jugador le corresponde (no cargó con nosotros).
+    const conRetiro = await Promise.all(
+      plataformas.map(async (p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        retiro: { comisionPb: p.comisionRetiroPb, aplica: p.comisionRetiroPb > 0 && !(await this.pedidos.cargoAntes(jugadorId, null, p.retiroDiasSinCarga)) },
+      })),
+    );
     return {
       comision: parametros.comision,
       montos: parametros.montos,
       cuentasPendientesMaximas: parametros.cuentasPendientesMaximas,
-      datosPago: { alias: valor('pago.alias'), titular: valor('pago.titular'), banco: valor('pago.banco') },
+      // Dónde transferir: las cuentas de cobro activas (puede haber una de respaldo).
+      cuentasCobro,
       horario: valor('atencion.horario'),
       whatsapp: valor('atencion.whatsapp'),
-      plataformas,
+      plataformas: conRetiro,
       // La primera, para pantallas que muestran una sola.
-      plataforma: plataformas[0] ?? null,
+      plataforma: conRetiro[0] ?? null,
     };
   }
 
@@ -96,6 +109,31 @@ export class PortalService {
   }
 
   /** Cuentas ilimitadas, pero como mucho N pendientes: cada una se verifica con el primer pago confirmado desde ella. */
+  async usuariosEnPlataformas(jugadorId: string) {
+    const [plataformas, propios] = await Promise.all([
+      this.prisma.plataforma.findMany({ where: { activa: true }, orderBy: { nombre: 'asc' }, select: { id: true, nombre: true, comisionRetiroPb: true, retiroDiasSinCarga: true } }),
+      this.prisma.usuarioEnPlataforma.findMany({ where: { jugadorId } }),
+    ]);
+    return plataformas.map((p) => ({ plataformaId: p.id, plataforma: p.nombre, usuario: propios.find((u) => u.plataformaId === p.id)?.usuario ?? null }));
+  }
+
+  /** Guarda los usuarios por plataforma; uno vacío se borra. */
+  async guardarUsuariosEnPlataformas(jugador: UsuarioAutenticado, usuarios: { plataformaId: string; usuario: string }[], ip?: string) {
+    const activas = new Set((await this.prisma.plataforma.findMany({ where: { activa: true }, select: { id: true } })).map((p) => p.id));
+    await this.prisma.$transaction(async (tx) => {
+      for (const { plataformaId, usuario } of usuarios) {
+        if (!activas.has(plataformaId)) continue;
+        if (usuario) {
+          await tx.usuarioEnPlataforma.upsert({ where: { jugadorId_plataformaId: { jugadorId: jugador.id, plataformaId } }, update: { usuario }, create: { jugadorId: jugador.id, plataformaId, usuario } });
+        } else {
+          await tx.usuarioEnPlataforma.deleteMany({ where: { jugadorId: jugador.id, plataformaId } });
+        }
+      }
+      await this.auditoria.registrar({ actorId: jugador.id, accion: 'jugador.usuarios_plataformas', entidad: 'usuario', entidadId: jugador.id, ip }, tx);
+    });
+    return this.usuariosEnPlataformas(jugador.id);
+  }
+
   async agregarCuenta(jugador: UsuarioAutenticado, datos: DatosCuenta, ip?: string) {
     const { cuentasPendientesMaximas } = await this.configuracion.parametrosPedidos();
     const existente = await this.prisma.cuentaBancaria.findUnique({ where: { cbuCvu: datos.cbuCvu } });
@@ -132,6 +170,9 @@ export class PortalService {
   async crearPedido(jugador: UsuarioAutenticado, datos: DatosPedidoWeb, archivo: { buffer: Buffer; size: number } | undefined, ip?: string) {
     const abierto = await this.prisma.pedido.findFirst({ where: { jugadorId: jugador.id, estado: { in: [...ABIERTOS] } }, select: { id: true } });
     if (abierto) throw new ConflictException(`Ya tenés un pedido en curso (#${abierto.id}). Esperá a que termine para hacer otro.`);
+    if (datos.tipo === 'carga' && (await this.cuentasCobro.activas()).length === 0) {
+      throw new ConflictException('Ahora no estamos recibiendo transferencias. Escribinos por WhatsApp.');
+    }
     // Desde una cuenta ya verificada el comprobante es opcional: el pago se busca en el banco.
     // La primera vez desde una cuenta nueva sí hace falta, porque ese pago es el que la verifica.
     if (datos.tipo === 'carga' && !archivo) {

@@ -1,4 +1,4 @@
-import { calcularCarga, formatearPesos, type MedioPago, type TipoPedido } from '@carga24/shared';
+import { calcularCargaConTramos, calcularImpuestos, formatearPesos, type MedioPago, type TipoPedido } from '@carga24/shared';
 import { Search, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { jugadores, type CuentaJugador, type JugadorPanel } from '../../../api/gestion';
@@ -14,11 +14,11 @@ const MEDIOS: Record<TipoPedido, { valor: MedioPago; texto: string }[]> = {
   carga: [
     { valor: 'otra_cuenta', texto: 'Transferencia desde otra cuenta' },
     { valor: 'cuenta_registrada', texto: 'Transferencia desde una cuenta del jugador' },
-    { valor: 'efectivo', texto: 'Efectivo' },
+    { valor: 'efectivo', texto: 'Efectivo (paga en persona)' },
   ],
   retiro: [
     { valor: 'cuenta_registrada', texto: 'Transferencia a una cuenta verificada' },
-    { valor: 'efectivo', texto: 'Efectivo' },
+    { valor: 'efectivo', texto: 'Efectivo (se le da en persona)' },
   ],
 };
 
@@ -80,7 +80,12 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
 
   const monto = leerPesos(montoTexto);
   const cuentasValidas = cuentas.filter((c) => (tipo === 'retiro' ? c.estado === 'verificada' : c.estado !== 'rechazada'));
-  const calculo = tipo === 'carga' && monto && parametros ? calcularCarga(monto, parametros.comision.porcentajePb, parametros.comision.modo) : null;
+  const calculo = tipo === 'carga' && monto && parametros ? calcularCargaConTramos(monto, { ...parametros.comision, tramos: parametros.comision.tramos ?? [] }) : null;
+  // Reglas de la plataforma elegida: comisión de retiro e impuestos del banco (en efectivo no hay).
+  const elegida = parametros?.plataformas.find((p) => p.id === plataformaId);
+  const retiro = elegida?.retiro;
+  const impuestosBanco =
+    calculo && medioPago !== 'efectivo' ? calcularImpuestos(calculo.pagado, elegida?.impuestosCarga ?? []).total : 0;
   const etiquetaMonto =
     tipo === 'retiro' ? 'Monto a retirar' : parametros?.comision.modo === 'descuento' ? 'Monto que transfiere' : 'Monto a cargar';
 
@@ -199,8 +204,20 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
         </div>
         {calculo && parametros ? (
           <p className={clases.calculo} aria-live="polite">
-            Transfiere <strong>{formatearPesos(calculo.pagado)}</strong> · se acreditan <strong>{formatearPesos(calculo.acreditado)}</strong> · comisión{' '}
-            {formatearPesos(calculo.ganancia)} ({parametros.comision.porcentajePb / 100} % {parametros.comision.modo})
+            Se carga en la plataforma (le llega entero) <strong>{formatearPesos(calculo.ticket)}</strong> · transfiere <strong>{formatearPesos(calculo.pagado)}</strong> · porcentaje{' '}
+            {formatearPesos(calculo.ganancia)} ({String(calculo.porcentaje / 100).replace('.', ',')} % {parametros.comision.modo})
+            {impuestosBanco > 0 ? (
+              <>
+                {' '}
+                · impuestos del banco {formatearPesos(impuestosBanco)} (salen de la caja)
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        {tipo === 'retiro' && retiro && retiro.comisionPb > 0 ? (
+          <p className={clases.calculo}>
+            Si el jugador no cargó con nosotros{retiro.diasSinCarga ? ` en los últimos ${retiro.diasSinCarga} días` : ''}, se descuenta una comisión del{' '}
+            {String(retiro.comisionPb / 100).replace('.', ',')} % de lo que se le transfiere. El detalle del pedido lo muestra.
           </p>
         ) : null}
 

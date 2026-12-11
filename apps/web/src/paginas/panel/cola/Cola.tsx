@@ -1,5 +1,5 @@
 import { columnaDe, type ColumnaCola } from '@carga24/shared';
-import { Bell, BellOff, Plus, Search, X } from 'lucide-react';
+import { ArrowDownAZ, Bell, BellOff, Clock, Plus, Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pedidos, type Pedido } from '../../../api/pedidos';
 import { useAccion } from '../../../api/useAccion';
@@ -8,6 +8,7 @@ import { useConsulta } from '../../../api/useConsulta';
 import { formatearHace, formatearHora } from '../../../comun/formato';
 import { Aviso, Boton, Campo, Selector, TarjetaPedido } from '../../../componentes';
 import { useSesionStaff } from '../../../sesion/sesion';
+import { useTurno } from '../caja/turno';
 import { PaginaPanel, usePermisos } from '../PaginaPanel';
 import { coincide } from './busqueda';
 import { nombreJugador } from './comun';
@@ -24,6 +25,25 @@ const COLUMNAS: { clave: ColumnaCola; titulo: string }[] = [
 ];
 
 const CLAVE_SONIDO = 'carga24.cola.sonido';
+const CLAVE_ORDEN = 'carga24.cola.orden';
+
+/** Orden de cada columna: por llegada (el más viejo primero; en cerrados, el último cerrado) o alfabético por jugador. */
+type Orden = 'llegada' | 'az';
+type Ordenes = Record<ColumnaCola, Orden>;
+const ORDEN_INICIAL: Ordenes = { pendientes: 'llegada', en_proceso: 'llegada', por_completar: 'llegada', cerrados: 'llegada' };
+
+function leerOrdenes(): Ordenes {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_ORDEN) ?? '{}') as Partial<Ordenes>;
+    const ordenes = { ...ORDEN_INICIAL };
+    for (const c of Object.keys(ordenes) as ColumnaCola[]) if (guardado[c] === 'az') ordenes[c] = 'az';
+    return ordenes;
+  } catch {
+    return { ...ORDEN_INICIAL };
+  }
+}
+
+const SIN_BUSQUEDAS: Record<ColumnaCola, string> = { pendientes: '', en_proceso: '', por_completar: '', cerrados: '' };
 
 function leerSonido(): boolean {
   try {
@@ -37,10 +57,21 @@ function leerSonido(): boolean {
 export function Cola() {
   const { usuario } = useSesionStaff();
   const { tiene } = usePermisos();
-  const { datos, error, recargar } = useConsulta(pedidos.cola, []);
+  const { datos, error, recargar: recargarCola } = useConsulta(pedidos.cola, []);
+  const turno = useTurno();
+  const recargarTurno = turno?.recargar;
+  // Cada cambio en la cola puede mover el balance del turno.
+  const recargar = useCallback(() => {
+    recargarCola();
+    recargarTurno?.();
+  }, [recargarCola, recargarTurno]);
+  // Sin turno (y sin el permiso para operar sin turno) se ve todo, pero no se opera. La API también lo controla.
+  const conTurno = turno ? turno.puedeOperar : true;
   const [filtroTipo, setFiltroTipo] = useState('');
   const [filtroCanal, setFiltroCanal] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [busquedaColumna, setBusquedaColumna] = useState(SIN_BUSQUEDAS);
+  const [ordenes, setOrdenes] = useState(leerOrdenes);
   const campoBusqueda = useRef<HTMLInputElement>(null);
   const [sonido, setSonido] = useState(leerSonido);
   const [nuevos, setNuevos] = useState<Set<number>>(new Set());
@@ -81,12 +112,40 @@ export function Cola() {
     () => (datos ?? []).filter((p) => (!filtroTipo || p.tipo === filtroTipo) && (!filtroCanal || p.canal === filtroCanal) && coincide(p, busqueda)),
     [datos, filtroTipo, filtroCanal, busqueda],
   );
-  const porColumna = useMemo(() => {
-    const grupos: Record<ColumnaCola, Pedido[]> = { pendientes: [], en_proceso: [], por_completar: [], cerrados: [] };
-    for (const p of visibles) grupos[columnaDe(p.estado)].push(p);
-    grupos.cerrados.sort((a, b) => b.actualizadoEn.localeCompare(a.actualizadoEn));
+  // Lo que pasa los filtros de arriba, por columna (para el "3 de 7" de cada una).
+  const totalPorColumna = useMemo(() => {
+    const grupos: Record<ColumnaCola, number> = { pendientes: 0, en_proceso: 0, por_completar: 0, cerrados: 0 };
+    for (const p of visibles) grupos[columnaDe(p.estado)] += 1;
     return grupos;
   }, [visibles]);
+  const porColumna = useMemo(() => {
+    const grupos: Record<ColumnaCola, Pedido[]> = { pendientes: [], en_proceso: [], por_completar: [], cerrados: [] };
+    for (const p of visibles) {
+      const columna = columnaDe(p.estado);
+      if (coincide(p, busquedaColumna[columna])) grupos[columna].push(p);
+    }
+    for (const columna of Object.keys(grupos) as ColumnaCola[]) {
+      const porLlegada = columna === 'cerrados'
+        ? (a: Pedido, b: Pedido) => b.actualizadoEn.localeCompare(a.actualizadoEn)
+        : (a: Pedido, b: Pedido) => a.creadoEn.localeCompare(b.creadoEn) || a.id - b.id;
+      grupos[columna].sort(
+        ordenes[columna] === 'az'
+          ? (a, b) => nombreJugador(a).localeCompare(nombreJugador(b), 'es', { sensitivity: 'base', numeric: true }) || porLlegada(a, b)
+          : porLlegada,
+      );
+    }
+    return grupos;
+  }, [visibles, busquedaColumna, ordenes]);
+
+  function alternarOrden(columna: ColumnaCola) {
+    const nuevas: Ordenes = { ...ordenes, [columna]: ordenes[columna] === 'az' ? 'llegada' : 'az' };
+    setOrdenes(nuevas);
+    try {
+      localStorage.setItem(CLAVE_ORDEN, JSON.stringify(nuevas));
+    } catch {
+      /* sin almacenamiento: queda solo para esta visita */
+    }
+  }
   const pendientes = (datos ?? []).filter((p) => p.estado === 'pendiente').length;
 
   useEffect(() => {
@@ -126,7 +185,7 @@ export function Cola() {
   }
 
   function accionesDe(p: Pedido) {
-    const botones: { texto: string; alHacer: () => void; variante?: 'primario' | 'secundario' | 'peligro' | 'fantasma' }[] = [];
+    const botones: { texto: string; alHacer: () => void; variante?: 'primario' | 'secundario' | 'peligro' | 'fantasma'; sinTurno?: boolean }[] = [];
     const abrir = (accion: AccionModal) => () => setModal({ accion, pedido: p });
     const mio = p.tomadoPor?.id === usuario?.id;
     switch (p.estado) {
@@ -140,10 +199,10 @@ export function Cola() {
         if (tiene('pedidos.rechazar')) {
           botones.push(p.tipo === 'carga' && p.medioPago !== 'efectivo' ? { texto: 'No llegó', alHacer: abrir('no_llego'), variante: 'secundario' } : { texto: 'Rechazar', alHacer: abrir('rechazar'), variante: 'secundario' });
         }
-        botones.push({ texto: 'Liberar', alHacer: () => void liberar(p), variante: 'fantasma' });
+        botones.push({ texto: 'Liberar', alHacer: () => void liberar(p), variante: 'fantasma', sinTurno: true });
         break;
       case 'espera_aprobacion':
-        if (tiene('pedidos.aprobar_retiro')) botones.push({ texto: 'Aprobar', alHacer: abrir('aprobar') });
+        if (tiene('pedidos.aprobar_retiro')) botones.push({ texto: 'Aprobar', alHacer: abrir('aprobar'), sinTurno: true });
         if (tiene('pedidos.aprobar_retiro') && tiene('pedidos.rechazar')) botones.push({ texto: 'Rechazar', alHacer: abrir('rechazar'), variante: 'fantasma' });
         break;
       case 'verificado':
@@ -153,7 +212,7 @@ export function Cola() {
     }
     if (botones.length === 0) return undefined;
     return botones.map((b) => (
-      <Boton key={b.texto} variante={b.variante ?? 'primario'} onClick={b.alHacer}>
+      <Boton key={b.texto} variante={b.variante ?? 'primario'} onClick={b.alHacer} disabled={!b.sinTurno && !conTurno} title={!b.sinTurno && !conTurno ? 'Iniciá tu turno para operar' : undefined}>
         {b.texto}
       </Boton>
     ));
@@ -169,13 +228,14 @@ export function Cola() {
             {sonido ? 'Sonido activado' : 'Sonido apagado'}
           </Boton>
           {tiene('pedidos.crear') ? (
-            <Boton icono={<Plus size={18} aria-hidden="true" />} onClick={() => setRegistrando(true)}>
+            <Boton icono={<Plus size={18} aria-hidden="true" />} onClick={() => setRegistrando(true)} disabled={!conTurno} title={conTurno ? undefined : 'Iniciá tu turno para registrar pedidos'}>
               Registrar pedido
             </Boton>
           ) : null}
         </>
       }
     >
+      {turno?.estado && !conTurno ? <Aviso tipo="info">Para tomar, verificar, acreditar o pagar pedidos, iniciá tu turno con el botón de arriba.</Aviso> : null}
       <div className={clases.filtros}>
         <div className={clases.buscador}>
           <Campo
@@ -217,8 +277,37 @@ export function Cola() {
           <section key={columna.clave} className={clases.columna} aria-labelledby={`columna-${columna.clave}`}>
             <h2 id={`columna-${columna.clave}`} className={clases.tituloColumna}>
               {columna.titulo}
-              <span className={clases.contador}>{porColumna[columna.clave].length}</span>
+              <span className={clases.contador}>
+                {busquedaColumna[columna.clave].trim() ? `${porColumna[columna.clave].length} de ${totalPorColumna[columna.clave]}` : porColumna[columna.clave].length}
+              </span>
             </h2>
+            <div className={clases.herramientasColumna}>
+              <div className={clases.buscadorColumna}>
+                <Search size={14} aria-hidden="true" className={clases.lupa} />
+                <input
+                  type="search"
+                  enterKeyHint="search"
+                  autoComplete="off"
+                  placeholder="Alias, monto, usuario…"
+                  aria-label={`Buscar en ${columna.titulo}`}
+                  value={busquedaColumna[columna.clave]}
+                  onChange={(e) => setBusquedaColumna({ ...busquedaColumna, [columna.clave]: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setBusquedaColumna({ ...busquedaColumna, [columna.clave]: '' });
+                  }}
+                />
+              </div>
+              <button
+                type="button"
+                className={clases.orden}
+                onClick={() => alternarOrden(columna.clave)}
+                aria-label={`Orden de ${columna.titulo}: ${ordenes[columna.clave] === 'az' ? 'alfabético' : 'por llegada'}. Cambiar`}
+                title={ordenes[columna.clave] === 'az' ? 'Orden alfabético por jugador (tocá para ordenar por llegada)' : 'Orden por llegada (tocá para ordenar alfabéticamente)'}
+              >
+                {ordenes[columna.clave] === 'az' ? <ArrowDownAZ size={15} aria-hidden="true" /> : <Clock size={15} aria-hidden="true" />}
+                {ordenes[columna.clave] === 'az' ? 'A–Z' : 'Llegada'}
+              </button>
+            </div>
             <div className={clases.lista}>
               {porColumna[columna.clave].map((p) => (
                 <TarjetaPedido
@@ -236,7 +325,7 @@ export function Cola() {
                   }}
                 />
               ))}
-              {datos && porColumna[columna.clave].length === 0 ? <p className={clases.vacia}>{busqueda.trim() ? 'Sin coincidencias.' : 'Nada por acá.'}</p> : null}
+              {datos && porColumna[columna.clave].length === 0 ? <p className={clases.vacia}>{busqueda.trim() || busquedaColumna[columna.clave].trim() ? 'Sin coincidencias.' : 'Nada por acá.'}</p> : null}
             </div>
           </section>
         ))}

@@ -58,13 +58,18 @@ if [ "${ENDURECER_SSH:-si}" = no ]; then
   echo "AVISO: ENDURECER_SSH=no: dejo el SSH como está (root y contraseña siguen habilitados)."
   echo "       Cuando tengas acceso con clave desde tu computadora, volvé a correr este script sin esa opción."
 elif [ -s "/home/$USUARIO/.ssh/authorized_keys" ]; then
-  cat > /etc/ssh/sshd_config.d/90-carga24.conf <<'CONF'
+  # Va con 01-: sshd se queda con el PRIMER valor que lee, y Ubuntu trae 50-cloud-init.conf con
+  # PasswordAuthentication yes. Con 90- ese archivo ganaba y la contraseña seguía habilitada.
+  rm -f /etc/ssh/sshd_config.d/90-carga24.conf
+  cat > /etc/ssh/sshd_config.d/01-carga24.conf <<'CONF'
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
 CONF
+  sshd -t
   systemctl reload ssh
+  sshd -T | grep -Ei '^(permitrootlogin|passwordauthentication) '
 else
   echo "AVISO: no encontré una clave SSH en /root/.ssh/authorized_keys." >&2
   echo "       No cierro el ingreso por contraseña para no dejarte afuera." >&2
