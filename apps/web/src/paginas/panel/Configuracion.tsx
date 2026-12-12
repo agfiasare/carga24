@@ -507,7 +507,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
   const impuestosCarga = leerImpuestos(impCarga);
   const comisionRetiroPb = leerPorcentaje(retiroPct);
   const diasSinCarga = Number(retiroDias);
-  const diasValidos = Number.isInteger(diasSinCarga) && diasSinCarga >= 0 && diasSinCarga <= 365;
+  const diasValidos = /^\d+$/.test(retiroDias.trim()) && Number.isInteger(diasSinCarga) && diasSinCarga >= 0 && diasSinCarga <= 365;
   const impuestosExtraccion = leerImpuestos(impExtraccion);
   const retencionPb = leerPorcentaje(retencion);
   const comisionPb = leerPorcentaje(comision);
@@ -596,11 +596,11 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
             />
             <CampoFormulario
               etiqueta="Sin cargas en los últimos (días)"
-              ayuda="0 = solo si nunca cargó con ustedes."
+              ayuda="Días enteros. 0 = solo si nunca cargó con ustedes."
               inputMode="numeric"
               value={retiroDias}
               onChange={(e) => setRetiroDias(e.target.value)}
-              error={diasValidos ? undefined : 'Entre 0 y 365'}
+              error={diasValidos ? undefined : /[.,]/.test(retiroDias) ? 'Días enteros, sin coma (0 a 365). El % va en Comisión de retiro.' : 'Días enteros, de 0 a 365'}
             />
           </div>
           {comisionRetiroPb ? (

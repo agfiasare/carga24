@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Comisión de retiro → "Sin cargas en los últimos (días)"**: van días enteros. Si se escribe con coma (p. ej. `1,5`), el aviso ahora explica que no lleva decimales y que el porcentaje va en "Comisión de retiro" (antes solo decía "Entre 0 y 365").
 - **Botones y campos parejos**: campos, selectores, botones, filtros de período y el selector Carga/Retiro tienen el mismo alto (40 px en el panel, 46 px en el portal del jugador). Antes los botones del panel quedaban más bajos que los campos al lado (Reportes, Arqueo, impuestos). En las filas de impuestos, el botón Quitar queda a la altura del campo aunque aparezca un error.
 - **Campos de porcentaje** (impuestos, comisiones, retención, tramos y comisión propia del staff): solo aceptan números y una coma decimal, con hasta dos decimales. Se puede escribir con punto o con coma (`2.5` queda `2,5`); letras, espacios y signos no entran.
 - **Buscar jugador al registrar un pedido** (Cola → Registrar pedido): el buscador muestra un indicador de carga mientras busca, cada resultado muestra el nombre del jugador (usuario, o el de la plataforma) y abajo el teléfono y sus usuarios en plataformas, y si no hay coincidencias lo avisa. La búsqueda también encuentra por usuario en cualquier plataforma. Antes, los jugadores sin nombre de usuario (los que entraron por WhatsApp) aparecían solo con el teléfono.
