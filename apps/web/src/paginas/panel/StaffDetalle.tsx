@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router';
 import { calcularAjustes, perfiles, staff, type Perfil, type StaffPanel } from '../../api/gestion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
-import { formatearFecha } from '../../comun/formato';
+import { escribirPorcentaje, formatearFecha } from '../../comun/formato';
 import { Aviso, Boton, CampoFormulario, ContrasenaTemporal, ModalConfirmacion, SelectorFormulario, SelectorPermisos } from '../../componentes';
 import { useSesionStaff } from '../../sesion/sesion';
 import { PaginaPanel } from './PaginaPanel';
@@ -102,7 +102,7 @@ function DatosStaff({ persona, perfiles: lista, esUnoMismo, alGuardar }: Seccion
             placeholder="La general"
             ayuda="Vacío = usa la comisión general de operadores."
             value={datos.comision}
-            onChange={cambiar('comision')}
+            onChange={(e) => cambiar('comision')({ target: { value: escribirPorcentaje(e.target.value) } })}
             disabled={esUnoMismo}
             error={comisionInvalida ? 'Poné un porcentaje entre 0 y 100' : error?.delCampo('comisionOperadorPb')}
           />

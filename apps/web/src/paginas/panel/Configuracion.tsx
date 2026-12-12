@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { administracion, type Configuracion as Config, type ImpuestoComision, type Plataforma } from '../../api/administracion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
-import { formatearFecha, formatearHora, leerPesos } from '../../comun/formato';
+import { formatearFecha, formatearHora, escribirPorcentaje, leerPesos } from '../../comun/formato';
 import { Aviso, Boton, CampoFormulario, Etiqueta, ModalConfirmacion, SelectorFormulario } from '../../componentes';
 import { PaginaPanel, usePermisos } from './PaginaPanel';
 import clases from './panel.module.css';
@@ -162,7 +162,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
             ayuda={tramos.length ? 'Desde $ 0 hasta el primer tramo.' : undefined}
             inputMode="decimal"
             value={pct}
-            onChange={(e) => setPct(e.target.value)}
+            onChange={(e) => setPct(escribirPorcentaje(e.target.value))}
             error={pb === null ? 'Entre 0 y 50' : undefined}
           />
         </div>
@@ -181,7 +181,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
                 onChange={(e) => cambiarTramo(i, { desde: e.target.value })}
                 error={!tramosLeidos[i]!.desde ? 'Más de $ 0' : desdeRepetido(i) ? 'Ya hay un tramo con ese monto' : undefined}
               />
-              <CampoFormulario etiqueta="%" inputMode="decimal" value={t.porcentaje} onChange={(e) => cambiarTramo(i, { porcentaje: e.target.value })} error={tramosLeidos[i]!.pb === null ? 'Entre 0 y 50' : undefined} />
+              <CampoFormulario etiqueta="%" inputMode="decimal" value={t.porcentaje} onChange={(e) => cambiarTramo(i, { porcentaje: escribirPorcentaje(e.target.value) })} error={tramosLeidos[i]!.pb === null ? 'Entre 0 y 50' : undefined} />
               <Boton variante="secundario" onClick={() => setTramos((lista) => lista.filter((_, j) => j !== i))} aria-label={`Quitar el tramo desde ${t.desde || 'sin monto'}`}>
                 Quitar
               </Boton>
@@ -464,7 +464,7 @@ function EditorImpuestos({ titulo, filas, alCambiar, ayuda, placeholder }: { tit
       {filas.map((imp, i) => (
         <div key={i} className={clases.impuesto}>
           <CampoFormulario etiqueta="Impuesto" placeholder={placeholder} value={imp.nombre} maxLength={40} onChange={(e) => cambiar(i, { nombre: e.target.value })} error={imp.nombre.trim() ? undefined : 'Poné el nombre'} />
-          <CampoFormulario etiqueta="%" inputMode="decimal" value={imp.porcentaje} onChange={(e) => cambiar(i, { porcentaje: e.target.value })} error={leerPorcentaje(imp.porcentaje) === null ? 'Entre 0 y 50' : undefined} />
+          <CampoFormulario etiqueta="%" inputMode="decimal" value={imp.porcentaje} onChange={(e) => cambiar(i, { porcentaje: escribirPorcentaje(e.target.value) })} error={leerPorcentaje(imp.porcentaje) === null ? 'Entre 0 y 50' : undefined} />
           <Boton variante="secundario" onClick={() => alCambiar(filas.filter((_, j) => j !== i))} aria-label={`Quitar ${imp.nombre || 'impuesto'}`}>
             Quitar
           </Boton>
@@ -591,7 +591,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
               ayuda="Ingreso de la agencia: se cobra a quien retira sin haber cargado con ustedes y se descuenta de lo que se le transfiere. Con 0 no se cobra."
               inputMode="decimal"
               value={retiroPct}
-              onChange={(e) => setRetiroPct(e.target.value)}
+              onChange={(e) => setRetiroPct(escribirPorcentaje(e.target.value))}
               error={comisionRetiroPb === null ? 'Entre 0 y 50' : undefined}
             />
             <CampoFormulario
@@ -625,7 +625,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
             ayuda="Sobre el neto cargado (las extracciones no la cambian); la paga al rendir. Palpitos: 2,5."
             inputMode="decimal"
             value={comision}
-            onChange={(e) => setComision(e.target.value)}
+            onChange={(e) => setComision(escribirPorcentaje(e.target.value))}
             error={comisionPb === null ? 'Entre 0 y 50' : undefined}
           />
           <EditorImpuestos titulo="Impuestos que le descuenta a la comisión" filas={impComision} alCambiar={setImpComision} placeholder="Ej.: Ingresos Brutos" ayuda="Palpitos: PyP 2,3 · Ingresos Brutos 6,5 · Provincia 1,5." />
@@ -640,7 +640,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
             ayuda="Si la plataforma se queda con un % de lo cargado. Palpitos: 0 (los impuestos sobre lo transferido los paga la agencia)."
             inputMode="decimal"
             value={retencion}
-            onChange={(e) => setRetencion(e.target.value)}
+            onChange={(e) => setRetencion(escribirPorcentaje(e.target.value))}
             error={retencionPb === null ? 'Entre 0 y 50' : undefined}
           />
           {retencionPb ? (

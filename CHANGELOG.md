@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Campos de porcentaje** (impuestos, comisiones, retención, tramos y comisión propia del staff): solo aceptan números y una coma decimal, con hasta dos decimales. Se puede escribir con punto o con coma (`2.5` queda `2,5`); letras, espacios y signos no entran.
 - **Buscar jugador al registrar un pedido** (Cola → Registrar pedido): el buscador muestra un indicador de carga mientras busca, cada resultado muestra el nombre del jugador (usuario, o el de la plataforma) y abajo el teléfono y sus usuarios en plataformas, y si no hay coincidencias lo avisa. La búsqueda también encuentra por usuario en cualquier plataforma. Antes, los jugadores sin nombre de usuario (los que entraron por WhatsApp) aparecían solo con el teléfono.
 - **Seguridad**: la API ya no manda el encabezado `X-Powered-By: Express` (aviso del escaneo de OWASP ZAP; el resto del escaneo dio 0 fallas).
 - **Disco del servidor**: `actualizar` ahora borra la caché de compilación de Docker de más de una semana (había llegado a 21 GB de 26 GB usados).

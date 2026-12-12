@@ -54,3 +54,16 @@ export function formatearDuracion(desde: string, hasta: string | number = Date.n
   const horas = Math.floor(minutos / 60);
   return horas > 0 ? `${horas} h ${String(minutos % 60).padStart(2, '0')} min` : `${minutos} min`;
 }
+
+/**
+ * Lo que se escribe en un campo de porcentaje: solo dígitos y una coma decimal (el punto se toma como coma),
+ * con hasta dos decimales. "2.5" → "2,5"; "3%a" → "3"; "1,234" → "1,23".
+ */
+export function escribirPorcentaje(texto: string): string {
+  const limpio = texto.replace(/\./g, ',').replace(/[^\d,]/g, '');
+  const coma = limpio.indexOf(',');
+  if (coma === -1) return limpio;
+  const entero = limpio.slice(0, coma) || '0';
+  const decimales = limpio.slice(coma + 1).replace(/,/g, '').slice(0, 2);
+  return `${entero},${decimales}`;
+}
