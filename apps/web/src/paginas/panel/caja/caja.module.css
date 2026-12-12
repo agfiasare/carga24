@@ -68,7 +68,7 @@
 .cerrar {
   display: inline-flex;
   align-items: center;
-  min-height: var(--tamano-tactil);
+  min-height: var(--alto-control);
   padding: 0 18px;
   border-radius: var(--radio-md);
   background: var(--color-primario);

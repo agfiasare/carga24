@@ -31,6 +31,8 @@
   --radio-lg: 14px;
   --radio-pill: 999px;
   --tamano-tactil: 44px;
+  /* Alto de campos, selectores y botones: los que van en la misma fila quedan parejos. */
+  --alto-control: 46px;
 
   color-scheme: dark;
 }
@@ -49,6 +51,7 @@
   --radio-lg: 4px;
   --radio-pill: 3px;
   --tamano-tactil: 36px;
+  --alto-control: 40px;
   --fuente-texto: 'IBM Plex Sans', system-ui, sans-serif;
   --fuente-titulos: 'IBM Plex Sans', system-ui, sans-serif;
   --fuente-numeros: 'IBM Plex Mono', ui-monospace, monospace;

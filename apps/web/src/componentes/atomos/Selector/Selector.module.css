@@ -2,7 +2,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  min-height: 46px;
+  min-height: var(--alto-control);
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-md);
   background: var(--color-superficie);
@@ -21,7 +21,7 @@
   appearance: none;
   flex: 1;
   min-width: 0;
-  min-height: 44px;
+  min-height: calc(var(--alto-control) - 2px);
   padding: 0 40px 0 14px;
   border: 0;
   /* Fondo propio (no transparente): la lista desplegable del sistema lo toma de acá. */

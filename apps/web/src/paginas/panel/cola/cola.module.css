@@ -467,7 +467,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: var(--tamano-tactil);
+  min-height: var(--alto-control);
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-md);
   font-weight: 700;
@@ -498,7 +498,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 46px;
+  min-height: var(--alto-control);
   padding: 0 6px 0 14px;
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-md);
