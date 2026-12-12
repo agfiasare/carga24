@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **`actualizar` más seguro**: el script de operación se lee entero antes de correr. Antes, si `actualizar` bajaba una versión nueva del propio `deploy/carga24.sh`, seguía leyendo el archivo nuevo desde la mitad y se podía saltear pasos (por ejemplo, reconstruir la API).
 - **Limpiar lo operado sin borrar jugadores**: `./deploy/carga24.sh limpiar-operaciones dejar-jugadores` borra pedidos, turnos, caja, arqueos, rendiciones y liquidaciones, pero deja los jugadores con sus cuentas (y, como siempre, staff, plataformas con sus impuestos y comisiones, y configuración).
 - **Tablas del panel más claras**: el encabezado tiene una franja de color. La fila que se abre con el ojito queda resaltada y con una barra a la izquierda que sigue en el detalle; el detalle tiene un título ("Cierres que incluye", "Liquidaciones que se rindieron") y su tabla va en un recuadro aparte. Las filas de total tienen una línea más marcada. En Rendiciones, las liquidaciones elegidas se resaltan y las que no van a rendirse quedan en gris. En el celular, el detalle entra en la pantalla y su tabla se desplaza sola.
 - **Turnos → liquidación → rendición** (Caja y Rendiciones, como trabaja la agencia):

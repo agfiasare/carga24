@@ -12,6 +12,10 @@
 #   ./deploy/carga24.sh limpiar-operaciones [dejar-jugadores]   Borra lo operado en pruebas (pedidos, turnos, caja y,
 #                                       si no se pide dejarlos, los jugadores).
 set -euo pipefail
+# Todo va entre llaves: bash lee el script entero antes de correrlo. Así, cuando `actualizar` baja una
+# versión nueva de este mismo archivo, sigue corriendo la que arrancó (si no, leería el archivo nuevo
+# desde la mitad y podría saltearse pasos).
+{
 cd "$(dirname "$0")/.."
 
 paso() { printf '\n\033[1;33m==> %s\033[0m\n' "$*"; }
@@ -222,7 +226,9 @@ case "${1:-}" in
     echo "Restauración lista. Las sesiones abiertas siguen valiendo solo si existían en ese backup."
     ;;
   *)
-    sed -n '2,10p' "$0"
+    sed -n '2,13p' "$0"
     exit 1
     ;;
 esac
+exit
+}
