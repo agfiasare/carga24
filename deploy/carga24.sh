@@ -9,7 +9,8 @@
 #   ./deploy/carga24.sh backup          Hace un backup ahora.
 #   ./deploy/carga24.sh restaurar <archivo.sql.gz>   Restaura la base desde un backup.
 #   ./deploy/carga24.sh demo-caja cargar|borrar      Datos de prueba de turnos, caja y rendiciones.
-#   ./deploy/carga24.sh limpiar-operaciones          Borra lo operado en pruebas (pedidos, turnos, caja, jugadores).
+#   ./deploy/carga24.sh limpiar-operaciones [dejar-jugadores]   Borra lo operado en pruebas (pedidos, turnos, caja y,
+#                                       si no se pide dejarlos, los jugadores).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -172,17 +173,29 @@ case "${1:-}" in
     compose exec -T api node --no-deprecation dist/demo-caja.js "$2"
     ;;
   limpiar-operaciones)
+    extra=()
+    case "${2:-}" in
+      "") ;;
+      dejar-jugadores) extra=(--dejar-jugadores) ;;
+      *) error "Usá: ./deploy/carga24.sh limpiar-operaciones [dejar-jugadores]" ;;
+    esac
     echo "Esto BORRA de la base de ESTE servidor todo lo operado:"
-    compose exec -T api node --no-deprecation dist/limpiar-operaciones.js contar
-    echo "y también arqueos, rendiciones, liquidaciones, notificaciones, comprobantes y los jugadores con sus cuentas."
-    echo "Quedan: el staff, perfiles, plataformas, cuentas de cobro, configuración, promociones, novedades y la auditoría."
+    compose exec -T api node --no-deprecation dist/limpiar-operaciones.js contar "${extra[@]}"
+    if [ ${#extra[@]} -gt 0 ]; then
+      echo "y también arqueos, rendiciones, liquidaciones, notificaciones y comprobantes."
+      echo "Quedan: el staff, los JUGADORES con sus cuentas, perfiles, plataformas (con sus impuestos y comisiones), cuentas de cobro, configuración, promociones, novedades y la auditoría."
+    else
+      echo "y también arqueos, rendiciones, liquidaciones, notificaciones, comprobantes y los jugadores con sus cuentas."
+      echo "Quedan: el staff, perfiles, plataformas (con sus impuestos y comisiones), cuentas de cobro, configuración, promociones, novedades y la auditoría."
+      echo "(Para no borrar los jugadores: ./deploy/carga24.sh limpiar-operaciones dejar-jugadores)"
+    fi
     echo "Antes se hace un backup (local y, si está configurada, en la copia externa)."
     read -r -p "Escribí LIMPIAR para seguir: " confirma
     [ "$confirma" = LIMPIAR ] || error "Cancelado"
     paso "Backup previo"
     compose run --rm -e UNA_VEZ=1 backup || error "Falló el backup: no se borró nada"
     paso "Borrando lo operado"
-    compose exec -T api node --no-deprecation dist/limpiar-operaciones.js borrar
+    compose exec -T api node --no-deprecation dist/limpiar-operaciones.js borrar "${extra[@]}"
     ;;
   logs)
     compose logs -f --tail 100 ${2:+"$2"}

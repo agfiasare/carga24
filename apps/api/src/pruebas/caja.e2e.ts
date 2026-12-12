@@ -370,7 +370,7 @@ describe('Turnos, caja y rendiciones', () => {
         { nombre: 'Impuesto 0,6 %', pb: 60 },
       ];
       await admin.patch(`${API}/plataformas/${plataformaId}`).send({ impuestosCarga: [{ nombre: '', pb: 10 }] }).expect(400);
-      await admin.patch(`${API}/plataformas/${plataformaId}`).send({ impuestosCarga, impuestosExtraccion: [{ nombre: 'Débitos', pb: 60 }] }).expect(200);
+      await admin.patch(`${API}/plataformas/${plataformaId}`).send({ impuestosCarga, impuestosExtraccion: [{ nombre: 'Débitos', pb: 60 }], comisionPb: 250 }).expect(200);
       const tomas = await alta('tomas', 'Supervisor');
       try {
         const { body: abierto } = await tomas.post(`${API}/turnos`).expect(201);
@@ -405,6 +405,18 @@ describe('Turnos, caja y rendiciones', () => {
         const movimiento = await prisma.movimientoCaja.findFirstOrThrow({ where: { tipo: 'impuestos', monto: -carga.impuestosOperacion } });
         expect(movimiento).toMatchObject({ saldoPosterior: cerrado.cajaAlCerrar, nota: 'Impuestos del banco de las transferencias del turno de Tomas' });
 
+        // Al liquidar el turno: en la caja, lo transferido menos los impuestos; a rendir, el ticket; comisión 2,5 % del ticket.
+        const liquidada = (await admin.post(`${API}/caja/liquidaciones`).send({ turnos: [turnoId] }).expect(201)).body.liquidaciones[0];
+        expect(liquidada).toMatchObject({
+          cantidadTurnos: 1,
+          resultado: transferido - carga.impuestosOperacion,
+          cargasNetas: carga.monto,
+          retirosFichas: 0,
+          aRendir: carga.monto,
+          comisionPlataforma: Math.round(carga.monto * 0.025),
+        });
+        expect(liquidada.turnos[0]).toMatchObject({ resultado: transferido - carga.impuestosOperacion });
+
         // Sin turno (admin): la carga y sus impuestos, en dos movimientos.
         const { body: sinTurno } = await admin.post(`${API}/pedidos`).send({ tipo: 'carga', jugadorId, plataformaId, monto: 2_000_000, medioPago: 'otra_cuenta' }).expect(201);
         await admin.post(`${API}/pedidos/${sinTurno.id}/tomar`).expect(200);
@@ -425,7 +437,7 @@ describe('Turnos, caja y rendiciones', () => {
         expect(despues.movimientos[0]).toMatchObject({ tipo: 'impuestos', monto: -6_000, nota: expect.stringMatching(/^Impuestos del retiro del dueño: Débitos \$\s60$/) });
       } finally {
         await admin.put(`${API}/configuracion`).send({ retiroDueno: { impuestos: [] } }).expect(200);
-        await admin.patch(`${API}/plataformas/${plataformaId}`).send({ impuestosCarga: [], impuestosExtraccion: [] }).expect(200);
+        await admin.patch(`${API}/plataformas/${plataformaId}`).send({ impuestosCarga: [], impuestosExtraccion: [], comisionPb: 0 }).expect(200);
       }
     });
   });
