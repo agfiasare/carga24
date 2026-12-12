@@ -5,9 +5,9 @@ import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { balance, comisionDelPeriodo, cortesRendicion, DIAS_CORTE_POR_DEFECTO, efectivo, impuestosDe, impuestosDelTurno, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
+import { balance, comisionDelPeriodo, efectivo, impuestosDe, impuestosDelTurno, inicioDeSemana, saldoCaja, type Balance } from './balance.js';
 import { bloquearCaja, turnoAbiertoDe } from './candado.js';
-import type { DatosAjuste, DatosArqueo, DatosCierre, DatosLiquidacion, DatosPeriodo, DatosRendicion } from './esquemas.js';
+import type { DatosAjuste, DatosArqueo, DatosCierre, DatosLiquidacionTurnos, DatosPeriodo, DatosRendicion, DatosRetiroDueno } from './esquemas.js';
 import { inicioDeFecha } from '../reportes/fechas.js';
 
 type Tx = Prisma.TransactionClient;
@@ -17,22 +17,40 @@ const PERSONA = { select: { id: true, nombreVisible: true, nombreUsuario: true }
 
 type MovimientoConDatos = Prisma.MovimientoCajaGetPayload<{ include: { creadoPor: typeof PERSONA; turno: { include: { usuario: typeof PERSONA } } } }>;
 
-/** Corte de rendición (martes o viernes 00:00) → "lunes 08/12 a las 23:59". */
-const FORMATO_CORTE = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
+/** "08/12 06:00" en hora de Argentina. */
+const FORMATO_FECHA = new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' });
+const fechaCorta = (fecha: Date) => FORMATO_FECHA.format(fecha).replace(',', '');
 
-/**
- * "lunes 07/12 a las 23:59". Los cortes son a las 00:00 (exclusivo), así que se muestra el minuto anterior;
- * una rendición de antes de los cortes fijos tiene una hora cualquiera y se muestra tal cual.
- */
-function describirCorte(corte: Date): string {
-  const partesDe = (fecha: Date) => {
-    const partes = FORMATO_CORTE.formatToParts(fecha);
-    return (tipo: Intl.DateTimeFormatPartTypes) => partes.find((p) => p.type === tipo)?.value ?? '';
+/** Pedidos que cuentan para la caja y la plataforma: los acreditados o pagados. */
+const CERRADOS = { estado: { in: ['acreditado', 'pagado'] } } satisfies Prisma.PedidoWhereInput;
+
+const LIQUIDACION = {
+  include: {
+    creadoPor: { select: { id: true, nombreVisible: true, nombreUsuario: true } },
+    turnos: { include: { usuario: { select: { id: true, nombreVisible: true, nombreUsuario: true } } }, orderBy: { cerradoEn: 'asc' } },
+    rendicion: { select: { id: true, creadoEn: true } },
+  },
+} as const satisfies Prisma.LiquidacionTurnosDefaultArgs;
+
+type LiquidacionConDatos = Prisma.LiquidacionTurnosGetPayload<typeof LIQUIDACION>;
+
+/** Una liquidación de turnos con sus cierres y lo que queda para rendir (en fichas). */
+function presentarLiquidacion({ creadoPor, creadoPorId: _c, turnos, rendicion, rendicionId: _r, ...l }: LiquidacionConDatos) {
+  return {
+    ...l,
+    aRendir: l.cargasNetas - l.retirosFichas,
+    creadoPor: nombreDe(creadoPor),
+    rendicion,
+    turnos: turnos.map((t) => ({
+      id: t.id,
+      usuario: nombreDe(t.usuario),
+      abiertoEn: t.abiertoEn,
+      cerradoEn: t.cerradoEn,
+      resultado: t.resultado - impuestosDelTurno(t),
+      cargasNetas: t.cargasNetas,
+      retirosFichas: t.retirosFichas,
+    })),
   };
-  const original = partesDe(corte);
-  const esCorte = original('hour') === '00' && original('minute') === '00' && corte.getTime() % 60_000 === 0;
-  const parte = esCorte ? partesDe(new Date(corte.getTime() - 60_000)) : original;
-  return `${parte('weekday')} ${parte('day')}/${parte('month')} a las ${parte('hour')}:${parte('minute')}`;
 }
 
 function presentarMovimiento(m: MovimientoConDatos) {
@@ -254,37 +272,99 @@ export class CajaService {
 
   // ---------- Caja ----------
 
+  /** Lo operado sin turno (por quien tiene turnos.opcional) que todavía no entró en una liquidación. */
+  private async sinTurnoSinLiquidar(tx: Pick<Tx, 'pedido'>) {
+    const donde = { turnoId: null, liquidacionTurnosId: null, ...CERRADOS } satisfies Prisma.PedidoWhereInput;
+    const [b, primero] = await Promise.all([balance(tx, donde), tx.pedido.findFirst({ where: donde, orderBy: { ejecutadoEn: 'asc' }, select: { ejecutadoEn: true } })]);
+    const cantidad = b.cantidadCargas + b.cantidadRetiros;
+    return { cantidad, desde: primero?.ejecutadoEn ?? null, resultado: b.resultado - impuestosDelTurno(b), cargasNetas: b.cargasNetas, retirosFichas: b.retirosFichas };
+  }
+
   async caja() {
-    const ultimaLiquidacion = await this.prisma.movimientoCaja.findFirst({ where: { tipo: 'liquidacion' }, orderBy: { creadoEn: 'desc' } });
-    const [saldo, abiertos, sinLiquidar, semana, movimientos, impuestosLiquidacion] = await Promise.all([
+    const [saldo, abiertos, sinLiquidar, sinTurno, semana, movimientos, impuestosRetiro, liquidaciones] = await Promise.all([
       saldoCaja(this.prisma),
       this.prisma.turno.findMany({ where: { cerradoEn: null }, include: { usuario: PERSONA, cerradoPor: PERSONA }, orderBy: { abiertoEn: 'asc' } }),
-      this.prisma.turno.findMany({
-        where: { cerradoEn: ultimaLiquidacion ? { gt: ultimaLiquidacion.creadoEn } : { not: null } },
-        include: { usuario: PERSONA, cerradoPor: PERSONA },
-        orderBy: { cerradoEn: 'asc' },
-      }),
-      this.prisma.pedido.aggregate({ where: { estado: { in: ['acreditado', 'pagado'] }, ejecutadoEn: { gte: inicioDeSemana() } }, _sum: { ganancia: true } }),
+      this.prisma.turno.findMany({ where: { cerradoEn: { not: null }, liquidacionId: null }, include: { usuario: PERSONA, cerradoPor: PERSONA }, orderBy: { cerradoEn: 'asc' } }),
+      this.sinTurnoSinLiquidar(this.prisma),
+      this.prisma.pedido.aggregate({ where: { ...CERRADOS, ejecutadoEn: { gte: inicioDeSemana() } }, _sum: { ganancia: true } }),
       this.prisma.movimientoCaja.findMany({ include: { creadoPor: PERSONA, turno: { include: { usuario: PERSONA } } }, orderBy: { creadoEn: 'desc' }, take: 50 }),
       this.prisma.configuracion.findUnique({ where: { clave: 'liquidacion.impuestos' } }),
+      this.prisma.liquidacionTurnos.findMany({ ...LIQUIDACION, orderBy: { creadoEn: 'desc' }, take: 30 }),
     ]);
     return {
       saldo,
-      // Para mostrar al liquidar cuánto sale con los impuestos.
-      impuestosLiquidacion: impuestosDe(impuestosLiquidacion?.valor),
-      ultimaLiquidacion: ultimaLiquidacion?.creadoEn ?? null,
+      // Para mostrar al retirar cuánto sale con los impuestos.
+      impuestosRetiro: impuestosDe(impuestosRetiro?.valor),
       gananciaSemana: semana._sum.ganancia ?? 0,
       turnosAbiertos: await Promise.all(abiertos.map((t) => this.conBalance(t))),
       turnosSinLiquidar: await Promise.all(sinLiquidar.map((t) => this.conBalance(t))),
+      sinTurnoSinLiquidar: sinTurno,
+      liquidaciones: liquidaciones.map(presentarLiquidacion),
       movimientos: movimientos.map(presentarMovimiento),
     };
+  }
+
+  /**
+   * Liquida turnos: agrupa los cierres elegidos (y, si se pide, lo operado sin turno que falta liquidar) y
+   * congela sus totales. No mueve plata: la plata sale de la caja al rendir a la plataforma.
+   */
+  async liquidarTurnos(datos: DatosLiquidacionTurnos, actor: UsuarioAutenticado, ip?: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await bloquearCaja(tx);
+      const turnos = await tx.turno.findMany({ where: { id: { in: datos.turnos } }, orderBy: { abiertoEn: 'asc' } });
+      if (turnos.length !== datos.turnos.length) throw new NotFoundException('Alguno de esos turnos no existe');
+      const abierto = turnos.find((t) => !t.cerradoEn);
+      if (abierto) throw new ConflictException('Hay un turno abierto: primero hay que cerrarlo');
+      if (turnos.some((t) => t.liquidacionId)) throw new ConflictException('Alguno de esos turnos ya está liquidado. Actualizá la página.');
+      const sinTurno = datos.incluirSinTurno
+        ? await tx.pedido.findMany({ where: { turnoId: null, liquidacionTurnosId: null, ...CERRADOS }, select: { id: true, ejecutadoEn: true } })
+        : [];
+      if (turnos.length === 0 && sinTurno.length === 0) throw new BadRequestException('No hay nada para liquidar');
+
+      const ahora = new Date();
+      const fechas = [...turnos.flatMap((t) => [t.abiertoEn, t.cerradoEn!]), ...sinTurno.map((p) => p.ejecutadoEn ?? ahora)];
+      const liquidacion = await tx.liquidacionTurnos.create({
+        data: {
+          desde: new Date(Math.min(...fechas.map((f) => f.getTime()))),
+          hasta: new Date(Math.max(...fechas.map((f) => f.getTime()))),
+          cantidadTurnos: turnos.length,
+          cantidadSinTurno: sinTurno.length,
+          nota: datos.nota || null,
+          creadoPorId: actor.id,
+          creadoEn: ahora,
+        },
+      });
+      await tx.turno.updateMany({ where: { id: { in: turnos.map((t) => t.id) } }, data: { liquidacionId: liquidacion.id } });
+      await tx.pedido.updateMany({
+        where: { OR: [{ turnoId: { in: turnos.map((t) => t.id) } }, { id: { in: sinTurno.map((p) => p.id) } }] },
+        data: { liquidacionTurnosId: liquidacion.id },
+      });
+      // Los totales salen de los pedidos que quedaron adentro (los de un turno cerrado ya no cambian).
+      const donde = { liquidacionTurnosId: liquidacion.id };
+      const [b, c] = await Promise.all([balance(tx, donde), comisionDelPeriodo(tx, donde)]);
+      const totales = {
+        resultado: b.resultado - impuestosDelTurno(b),
+        cargasNetas: b.cargasNetas,
+        retirosFichas: b.retirosFichas,
+        retencion: b.impuesto,
+        comisionPlataforma: c.bruta,
+        impuestosComision: c.totalImpuestos,
+        comisionNeta: c.neta,
+      };
+      await tx.liquidacionTurnos.update({ where: { id: liquidacion.id }, data: totales });
+      await this.auditoria.registrar(
+        { actorId: actor.id, accion: 'caja.liquidar_turnos', entidad: 'liquidacion_turnos', entidadId: liquidacion.id, datos: { turnos: turnos.map((t) => t.id), sinTurno: sinTurno.length, ...totales }, ip },
+        tx,
+      );
+    });
+    return this.caja();
   }
 
   // ---------- Arqueo ----------
 
   /**
    * Lo que tendría que haber en la caja al final del período, como la planilla:
-   *   Saldo inicial + cierres de turno + pedidos sin turno ± ajustes − liquidaciones − rendiciones a Palpitos
+   *   Saldo inicial + cierres de turno + pedidos sin turno ± ajustes − retiros del dueño − rendiciones a Palpitos
    *   − impuestos del banco = Tenés que tener (banco + efectivo; el Mercado Pago de extracciones va aparte).
    * Cuenta cada movimiento por su fecha (un turno cuenta el día que se cierra). Al lado, lo de la plataforma
    * (Ticket, Extracciones, RDO neto) de esos mismos turnos y pedidos, para compararlo con su ticket.
@@ -319,7 +399,7 @@ export class CajaService {
       cierres: suma('cierre_turno'),
       sinTurno: suma('pedido_sin_turno'),
       ajustes: suma('ajuste'),
-      liquidaciones: suma('liquidacion'),
+      retirosDueno: suma('retiro_dueno'),
       rendiciones: suma('rendicion'),
       impuestos: suma('impuestos'),
       comisiones: suma('comision_plataforma'),
@@ -327,13 +407,13 @@ export class CajaService {
         cierres: cantidad('cierre_turno'),
         sinTurno: cantidad('pedido_sin_turno'),
         ajustes: cantidad('ajuste'),
-        liquidaciones: cantidad('liquidacion'),
+        retirosDueno: cantidad('retiro_dueno'),
         rendiciones: cantidad('rendicion'),
         impuestos: cantidad('impuestos'),
         comisiones: cantidad('comision_plataforma'),
       },
     };
-    const esperado = saldoInicial + caja.cierres + caja.sinTurno + caja.ajustes + caja.liquidaciones + caja.rendiciones + caja.impuestos + caja.comisiones;
+    const esperado = saldoInicial + caja.cierres + caja.sinTurno + caja.ajustes + caja.retirosDueno + caja.rendiciones + caja.impuestos + caja.comisiones;
     const deTurnos = (f: (t: (typeof turnos)[number]) => number) => turnos.reduce((n, t) => n + f(t), 0);
     const ticket = deTurnos((t) => t.cargasNetas) + sinTurno.cargasNetas;
     const extracciones = deTurnos((t) => t.retirosFichas) + sinTurno.retirosFichas;
@@ -388,7 +468,7 @@ export class CajaService {
           cierres: c.cierres,
           sinTurno: c.sinTurno,
           ajustes: c.ajustes,
-          liquidaciones: c.liquidaciones,
+          retirosDueno: c.retirosDueno,
           rendiciones: c.rendiciones,
           impuestos: c.impuestos,
           comisiones: c.comisiones,
@@ -410,38 +490,38 @@ export class CajaService {
     return this.arqueo(periodo);
   }
 
-  /** Registra lo que se sacó de la caja (todo el saldo o una parte). */
-  async liquidar(datos: DatosLiquidacion, actor: UsuarioAutenticado, ip?: string) {
+  /** Registra lo que se llevó el dueño de la caja (todo el saldo o una parte). */
+  async retirarDueno(datos: DatosRetiroDueno, actor: UsuarioAutenticado, ip?: string) {
     await this.prisma.$transaction(async (tx) => {
       await bloquearCaja(tx);
       const saldo = await saldoCaja(tx);
-      if (saldo <= 0) throw new ConflictException('No hay saldo para liquidar');
-      // Impuestos de la liquidación (configurables; por ahora ninguno), sobre lo que se saca.
+      if (saldo <= 0) throw new ConflictException('No hay saldo en la caja para retirar');
+      // Impuestos del retiro (configurables; por ahora ninguno), sobre lo que se saca.
       const config = await tx.configuracion.findUnique({ where: { clave: 'liquidacion.impuestos' } });
       const impuestos = calcularImpuestos(datos.monto, impuestosDe(config?.valor));
       if (datos.monto + impuestos.total > saldo) {
         throw new BadRequestException(
           impuestos.total > 0
-            ? `No alcanza el saldo de la caja (${formatearPesos(saldo)}): con los impuestos de la liquidación salen ${formatearPesos(datos.monto + impuestos.total)}`
-            : `No podés liquidar más que el saldo de la caja (${formatearPesos(saldo)})`,
+            ? `No alcanza el saldo de la caja (${formatearPesos(saldo)}): con los impuestos del retiro salen ${formatearPesos(datos.monto + impuestos.total)}`
+            : `No podés retirar más que el saldo de la caja (${formatearPesos(saldo)})`,
         );
       }
       const ahora = new Date();
-      const movimiento = await tx.movimientoCaja.create({ data: { tipo: 'liquidacion', monto: -datos.monto, saldoPosterior: saldo - datos.monto, nota: datos.nota || null, creadoPorId: actor.id, creadoEn: ahora } });
+      const movimiento = await tx.movimientoCaja.create({ data: { tipo: 'retiro_dueno', monto: -datos.monto, saldoPosterior: saldo - datos.monto, nota: datos.nota || null, creadoPorId: actor.id, creadoEn: ahora } });
       if (impuestos.total > 0) {
         await tx.movimientoCaja.create({
           data: {
             tipo: 'impuestos',
             monto: -impuestos.total,
             saldoPosterior: saldo - datos.monto - impuestos.total,
-            nota: `Impuestos de la liquidación: ${impuestos.impuestos.filter((i) => i.monto > 0).map((i) => `${i.nombre} ${formatearPesos(i.monto)}`).join(', ')}`,
+            nota: `Impuestos del retiro del dueño: ${impuestos.impuestos.filter((i) => i.monto > 0).map((i) => `${i.nombre} ${formatearPesos(i.monto)}`).join(', ')}`,
             creadoPorId: actor.id,
             creadoEn: new Date(ahora.getTime() + 1),
           },
         });
       }
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'caja.liquidar', entidad: 'caja', entidadId: movimiento.id, datos: { monto: datos.monto, impuestos: impuestos.total, saldoAnterior: saldo }, ip },
+        { actorId: actor.id, accion: 'caja.retiro_dueno', entidad: 'caja', entidadId: movimiento.id, datos: { monto: datos.monto, impuestos: impuestos.total, saldoAnterior: saldo }, ip },
         tx,
       );
     });
@@ -465,97 +545,84 @@ export class CajaService {
   // ---------- Rendiciones ----------
 
   /**
-   * Lo que corresponde rendir a la plataforma: cargas netas − premios (en fichas) desde la última rendición
-   * hasta el último corte (por defecto martes 00:00 = hasta el lunes 23:59 y viernes 00:00 = hasta el jueves 23:59;
-   * se configura, y sin días de corte es hasta este momento), más lo que quedó pendiente.
-   * `disponible` es false si ese corte ya está rendido. Aparte, la facturación del período: lo que retiene
-   * la plataforma y la comisión que le paga a la agencia al rendir: neto × %, menos los impuestos que le descuenta.
+   * Rendiciones a la plataforma: se rinde cuando se quiere, eligiendo liquidaciones de turnos sin rendir.
+   * Lo que corresponde rendir (en fichas) es lo cargado menos lo que volvió por extracciones de esas
+   * liquidaciones, más lo que quedó pendiente de la rendición anterior (correspondía − rendido).
+   * Aparte, la comisión que la plataforma le paga a la agencia al rendir (la neta de esas liquidaciones).
    */
-  private async pendiente(tx: Pick<Tx, 'rendicion' | 'pedido' | 'configuracion' | 'plataforma'>, ahora = new Date()) {
-    const fila = await tx.configuracion.findUnique({ where: { clave: 'rendicion.dias_corte' } });
-    const dias = Array.isArray(fila?.valor) && fila.valor.every((d) => Number.isInteger(d) && Number(d) >= 0 && Number(d) <= 6) ? (fila.valor as number[]) : DIAS_CORTE_POR_DEFECTO;
-    const { ultimo: hasta, siguiente } = cortesRendicion(ahora, dias);
-    const ultima = await tx.rendicion.findFirst({ orderBy: { creadoEn: 'desc' } });
-    const desde = ultima?.hasta ?? null;
-    const disponible = !desde || desde < hasta;
-    const periodo = { ejecutadoEn: { ...(desde ? { gte: desde } : {}), lt: hasta } };
-    const b = disponible
-      ? await balance(tx, periodo)
-      : { cargasNetas: 0, retirosFichas: 0, comision: 0, cantidadCargas: 0, cantidadRetiros: 0, impuesto: 0, comisionPlataforma: 0 };
-    const c = disponible ? await comisionDelPeriodo(tx, periodo) : { bruta: 0, impuestos: [], totalImpuestos: 0, neta: 0 };
-    const arrastre = ultima ? ultima.correspondia - ultima.rendido : 0;
-    // Se rinde en fichas: lo cargado en la plataforma menos lo que salió por extracciones.
-    return {
-      desde,
-      hasta,
-      siguiente,
-      disponible,
-      cargasNetas: b.cargasNetas,
-      premios: b.retirosFichas,
-      comision: b.comision,
-      cantidadPedidos: b.cantidadCargas + b.cantidadRetiros,
-      arrastre,
-      correspondia: b.cargasNetas - b.retirosFichas + arrastre,
-      diasCorte: dias,
-      // Facturación con la plataforma: neto = cargas − lo que retiene; la comisión es sobre el neto.
-      retencion: b.impuesto,
-      netoFacturar: b.cargasNetas - b.impuesto,
-      comisionPlataforma: c.bruta,
-      impuestosComision: c.impuestos,
-      totalImpuestosComision: c.totalImpuestos,
-      /** Ganancia de la agencia con la plataforma en el período. */
-      comisionNeta: c.neta,
-      /** Lo que la plataforma paga al rendir. */
-      comisionACobrar: Math.max(c.neta, 0),
-    };
-  }
-
   async rendiciones() {
-    const [pendiente, historial] = await Promise.all([
-      this.pendiente(this.prisma),
-      this.prisma.rendicion.findMany({ include: { creadoPor: PERSONA }, orderBy: { creadoEn: 'desc' }, take: 50 }),
+    const [pendientes, ultima, historial] = await Promise.all([
+      this.prisma.liquidacionTurnos.findMany({ where: { rendicionId: null }, ...LIQUIDACION, orderBy: { creadoEn: 'asc' } }),
+      this.prisma.rendicion.findFirst({ orderBy: { creadoEn: 'desc' } }),
+      this.prisma.rendicion.findMany({
+        include: { creadoPor: PERSONA, liquidaciones: { select: { id: true, desde: true, hasta: true, cantidadTurnos: true, cantidadSinTurno: true, cargasNetas: true, retirosFichas: true, creadoEn: true }, orderBy: { creadoEn: 'asc' } } },
+        orderBy: { creadoEn: 'desc' },
+        take: 50,
+      }),
     ]);
-    return { pendiente, historial: historial.map(({ creadoPor, creadoPorId: _c, ...r }) => ({ ...r, creadoPor: nombreDe(creadoPor) })) };
+    return {
+      pendientes: pendientes.map(presentarLiquidacion),
+      arrastre: ultima ? ultima.correspondia - ultima.rendido : 0,
+      historial: historial.map(({ creadoPor, creadoPorId: _c, liquidaciones, ...r }) => ({
+        ...r,
+        creadoPor: nombreDe(creadoPor),
+        liquidaciones: liquidaciones.map((l) => ({ ...l, aRendir: l.cargasNetas - l.retirosFichas })),
+      })),
+    };
   }
 
   async rendir(datos: DatosRendicion, actor: UsuarioAutenticado, ip?: string) {
     await this.prisma.$transaction(async (tx) => {
       await bloquearCaja(tx);
-      const p = await this.pendiente(tx);
-      if (!p.disponible) {
-        const proxima = p.siguiente ? ` La próxima rendición cierra el ${describirCorte(p.siguiente)}.` : '';
-        throw new ConflictException(`Ya está rendido hasta el ${describirCorte(p.desde ?? p.hasta)}.${proxima}`);
-      }
-      const cobrada = datos.comisionCobrada ?? p.comisionACobrar;
+      const liquidaciones = await tx.liquidacionTurnos.findMany({ where: { id: { in: datos.liquidaciones } }, orderBy: { desde: 'asc' } });
+      if (liquidaciones.length !== datos.liquidaciones.length) throw new NotFoundException('Alguna de esas liquidaciones no existe');
+      if (liquidaciones.some((l) => l.rendicionId)) throw new ConflictException('Alguna de esas liquidaciones ya está rendida. Actualizá la página.');
+      const ultima = await tx.rendicion.findFirst({ orderBy: { creadoEn: 'desc' } });
+      const arrastre = ultima ? ultima.correspondia - ultima.rendido : 0;
+      const sumar = (f: (l: (typeof liquidaciones)[number]) => number) => liquidaciones.reduce((n, l) => n + f(l), 0);
+      const cargasNetas = sumar((l) => l.cargasNetas);
+      const premios = sumar((l) => l.retirosFichas);
+      const comisionNeta = sumar((l) => l.comisionNeta);
+      const cobrada = datos.comisionCobrada ?? Math.max(comisionNeta, 0);
+      const desde = new Date(Math.min(...liquidaciones.map((l) => l.desde.getTime())));
+      const hasta = new Date(Math.max(...liquidaciones.map((l) => l.hasta.getTime())));
       const rendicion = await tx.rendicion.create({
         data: {
-          desde: p.desde ?? new Date(0),
-          hasta: p.hasta,
-          cargasNetas: p.cargasNetas,
-          premios: p.premios,
-          arrastre: p.arrastre,
-          correspondia: p.correspondia,
-          retencion: p.retencion,
-          comisionPlataforma: p.comisionPlataforma,
-          impuestosComision: p.totalImpuestosComision,
+          desde,
+          hasta,
+          cargasNetas,
+          premios,
+          arrastre,
+          correspondia: cargasNetas - premios + arrastre,
+          retencion: sumar((l) => l.retencion),
+          comisionPlataforma: sumar((l) => l.comisionPlataforma),
+          impuestosComision: sumar((l) => l.impuestosComision),
           comisionCobrada: cobrada,
           rendido: datos.monto,
           nota: datos.nota || null,
           creadoPorId: actor.id,
         },
       });
+      await tx.liquidacionTurnos.updateMany({ where: { id: { in: datos.liquidaciones } }, data: { rendicionId: rendicion.id } });
       // Se le paga a la plataforma desde el banco: sale de la caja. La comisión que paga la plataforma entra.
-      const corte = describirCorte(p.hasta);
+      const cuales = `${liquidaciones.length === 1 ? '1 liquidación' : `${liquidaciones.length} liquidaciones`} (${fechaCorta(desde)} a ${fechaCorta(hasta)})`;
       if (datos.monto !== 0) {
         const saldo = await saldoCaja(tx);
-        await tx.movimientoCaja.create({ data: { tipo: 'rendicion', monto: -datos.monto, saldoPosterior: saldo - datos.monto, nota: `Rendición a la plataforma hasta el ${corte}`, creadoPorId: actor.id } });
+        await tx.movimientoCaja.create({ data: { tipo: 'rendicion', monto: -datos.monto, saldoPosterior: saldo - datos.monto, nota: `Rendición a la plataforma: ${cuales}`, creadoPorId: actor.id } });
       }
       if (cobrada !== 0) {
         const saldo = await saldoCaja(tx);
-        await tx.movimientoCaja.create({ data: { tipo: 'comision_plataforma', monto: cobrada, saldoPosterior: saldo + cobrada, nota: `Comisión de la plataforma hasta el ${corte}`, creadoPorId: actor.id } });
+        await tx.movimientoCaja.create({ data: { tipo: 'comision_plataforma', monto: cobrada, saldoPosterior: saldo + cobrada, nota: `Comisión de la plataforma: ${cuales}`, creadoPorId: actor.id } });
       }
       await this.auditoria.registrar(
-        { actorId: actor.id, accion: 'rendicion.registrar', entidad: 'rendicion', entidadId: rendicion.id, datos: { correspondia: p.correspondia, rendido: datos.monto, comisionNeta: p.comisionNeta, comisionCobrada: cobrada }, ip },
+        {
+          actorId: actor.id,
+          accion: 'rendicion.registrar',
+          entidad: 'rendicion',
+          entidadId: rendicion.id,
+          datos: { liquidaciones: datos.liquidaciones, correspondia: rendicion.correspondia, rendido: datos.monto, comisionNeta, comisionCobrada: cobrada },
+          ip,
+        },
         tx,
       );
     });

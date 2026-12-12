@@ -40,7 +40,7 @@ Lista de cosas para hacer cuando no haya nada urgente. Se va completando a medid
 - ~~Confirmar con la agencia: "Dev. extracción", el 3 %, "Inicio" y la rendición~~ (respondido el 07/12: fondo fijo de Mercado Pago para extracciones, comisión en modo Descuento 3 % sobre lo transferido (transfiere $ 100.000 → se cargan $ 97.000), Inicio = cierre anterior después de impuestos y rendición, rendición martes y viernes con cortes; hecho). Falta: si lo contado (la "Sobra") incluye efectivo y bancos.
 - ~~Confirmar con el cliente: período de facturación de la comisión de Palpitos~~ (09/12: 2,5 % del neto cargado, la paga al rendir, con impuestos PyP 2,3 %, IIBB 6,5 % y Provincia 1,5 %; hecho). Falta confirmar: si el 0,6 % es el impuesto a los débitos y créditos (se carga a mano en Caja → Impuestos del banco) y cuál es el otro impuesto del 2,5 %; qué es "PyP".
 - Con varias plataformas, la rendición sigue siendo una sola (suma de todas): separarla por plataforma si hace falta.
-- A futuro: registrar la devolución al Mercado Pago como movimiento (hoy se informa en el cierre y se controla en el arqueo). ~~Rendición que no sea por los cortes fijos~~ (hecho: días de corte configurables o rendición libre).
+- A futuro: registrar la devolución al Mercado Pago como movimiento (hoy se informa en el cierre y se controla en el arqueo). ~~Rendición que no sea por los cortes fijos~~ (hecho: se rinde cualquier día eligiendo las liquidaciones de turnos).
 - Guardar el monto del bono de las promociones.
 - Avisar comprobantes repetidos.
 - Cuentas de cobro: hecho (varios alias, activar/desactivar). A futuro: guardar en cada carga a qué cuenta transfirió el jugador (para el arqueo por banco) y que el jugador elija la cuenta si hay más de una activa.

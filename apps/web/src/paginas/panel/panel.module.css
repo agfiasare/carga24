@@ -370,30 +370,6 @@
   color: var(--color-texto);
 }
 
-/* Días de la semana (corte de la rendición). */
-.dias {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.dia {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  cursor: pointer;
-}
-
-.dia input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--color-primario);
-}
-
 /* Facturación de una plataforma: lista de impuestos sobre la comisión. */
 .impuestos {
   display: grid;

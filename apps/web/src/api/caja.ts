@@ -45,7 +45,7 @@ export interface TurnoActual {
   turno: Turno | null;
   /** false para quien tiene turnos.opcional: opera sin turno (puede abrir uno igual). */
   requiereTurno: boolean;
-  /** Saldo de la caja sin liquidar. */
+  /** Saldo de la caja. */
   caja: number;
   ultimoCierre: { usuario: string | null; cerradoEn: string } | null;
 }
@@ -65,7 +65,7 @@ export interface ComprobanteTurno extends ResumenTurno {
 
 export interface MovimientoCaja {
   id: string;
-  tipo: 'cierre_turno' | 'liquidacion' | 'ajuste' | 'pedido_sin_turno' | 'rendicion' | 'impuestos' | 'comision_plataforma';
+  tipo: 'cierre_turno' | 'retiro_dueno' | 'ajuste' | 'pedido_sin_turno' | 'rendicion' | 'impuestos' | 'comision_plataforma';
   monto: number;
   saldoPosterior: number;
   nota: string | null;
@@ -75,14 +75,56 @@ export interface MovimientoCaja {
   turno: { id: string; usuario: string | null; abiertoEn: string; cerradoEn: string | null } | null;
 }
 
+/** Un turno dentro de una liquidación: su cierre (pesos) y sus fichas. */
+export interface TurnoLiquidado {
+  id: string;
+  usuario: string | null;
+  abiertoEn: string;
+  cerradoEn: string | null;
+  /** Lo que sumó a la caja: resultado menos los impuestos del banco. */
+  resultado: number;
+  cargasNetas: number;
+  retirosFichas: number;
+}
+
+/** Liquidación de turnos: agrupa cierres para rendirlos a la plataforma (no mueve plata). */
+export interface LiquidacionTurnos {
+  id: string;
+  desde: string;
+  hasta: string;
+  cantidadTurnos: number;
+  cantidadSinTurno: number;
+  /** Lo que sumaron a la caja esos cierres (pesos). */
+  resultado: number;
+  /** Ticket y fichas que volvieron por extracciones; aRendir = cargasNetas − retirosFichas. */
+  cargasNetas: number;
+  retirosFichas: number;
+  aRendir: number;
+  retencion: number;
+  comisionPlataforma: number;
+  impuestosComision: number;
+  /** Lo que la plataforma le paga a la agencia por estas cargas (comisión − impuestos). */
+  comisionNeta: number;
+  nota: string | null;
+  creadoEn: string;
+  creadoPor: string | null;
+  /** null = sin rendir. */
+  rendicion: { id: string; creadoEn: string } | null;
+  turnos: TurnoLiquidado[];
+}
+
 export interface EstadoCaja {
   saldo: number;
-  /** Impuestos al liquidar (sobre lo que se saca). */
-  impuestosLiquidacion: { nombre: string; pb: number }[];
-  ultimaLiquidacion: string | null;
+  /** Impuestos del retiro del dueño (sobre lo que se saca). */
+  impuestosRetiro: { nombre: string; pb: number }[];
   gananciaSemana: number;
   turnosAbiertos: Turno[];
+  /** Turnos cerrados que todavía no entraron en una liquidación. */
   turnosSinLiquidar: Turno[];
+  /** Lo operado sin turno que falta liquidar. */
+  sinTurnoSinLiquidar: { cantidad: number; desde: string | null; resultado: number; cargasNetas: number; retirosFichas: number };
+  /** Las últimas 30, la más nueva primero. */
+  liquidaciones: LiquidacionTurnos[];
   movimientos: MovimientoCaja[];
 }
 
@@ -103,33 +145,15 @@ export interface Rendicion {
   nota: string | null;
   creadoEn: string;
   creadoPor: string | null;
+  /** Las liquidaciones que se rindieron. */
+  liquidaciones: { id: string; desde: string; hasta: string; cantidadTurnos: number; cantidadSinTurno: number; cargasNetas: number; retirosFichas: number; aRendir: number; creadoEn: string }[];
 }
 
 export interface EstadoRendiciones {
-  /**
-   * Lo que falta rendir hasta el último corte (martes y viernes 00:00: se rinde hasta el lunes o el jueves 23:59).
-   * disponible = false si ya se rindió hasta ese corte; la próxima se habilita en `siguiente`.
-   */
-  pendiente: {
-    desde: string | null;
-    hasta: string;
-    /** null: rendición libre (sin días de corte). */
-    siguiente: string | null;
-    disponible: boolean;
-    /** Días de corte (0 = domingo … 6 = sábado). */
-    diasCorte: number[];
-    /** Facturación del período con la plataforma: lo que retiene y el neto (cargas − retención). */
-    retencion: number;
-    netoFacturar: number;
-    /** Comisión de la plataforma: neto × %, antes de impuestos. */
-    comisionPlataforma: number;
-    impuestosComision: { nombre: string; monto: number }[];
-    totalImpuestosComision: number;
-    /** Ganancia de la agencia con la plataforma en el período. */
-    comisionNeta: number;
-    /** Lo que paga la plataforma al rendir. */
-    comisionACobrar: number;
-    cargasNetas: number; premios: number; comision: number; cantidadPedidos: number; arrastre: number; correspondia: number };
+  /** Liquidaciones sin rendir, la más vieja primero: se eligen al rendir. */
+  pendientes: LiquidacionTurnos[];
+  /** Lo que quedó de la rendición anterior (correspondía − rendido): se suma a la próxima. */
+  arrastre: number;
   historial: Rendicion[];
 }
 
@@ -147,7 +171,7 @@ export interface ArqueoGuardado {
   cierres: number;
   sinTurno: number;
   ajustes: number;
-  liquidaciones: number;
+  retirosDueno: number;
   rendiciones: number;
   impuestos: number;
   comisiones: number;
@@ -172,14 +196,15 @@ export interface Arqueo {
   cierres: number;
   sinTurno: number;
   ajustes: number;
-  liquidaciones: number;
+  /** Lo que se llevó el dueño. */
+  retirosDueno: number;
   /** Rendiciones a Palpitos (salen del banco). */
   rendiciones: number;
   /** Impuestos del banco. */
   impuestos: number;
   /** Comisiones que pagaron las plataformas al rendir (entran al banco). */
   comisiones: number;
-  cantidades: { cierres: number; sinTurno: number; ajustes: number; liquidaciones: number; rendiciones: number; impuestos: number; comisiones: number };
+  cantidades: { cierres: number; sinTurno: number; ajustes: number; retirosDueno: number; rendiciones: number; impuestos: number; comisiones: number };
   esperado: number;
   plataforma: { ticket: number; extracciones: number; rdoNeto: number; ganancia: number; ticketInformado: number | null; extraccionesInformadas: number | null };
   /** Sobra/falta que anotaron al cerrar los turnos del período (null si nadie anotó). */
@@ -204,10 +229,11 @@ export const caja = {
   comprobante: (id: string) => api<ComprobanteTurno>('GET', `/turnos/${id}/comprobante`),
   cerrarTurno: (id: string, datos: { saldoInformado?: number; ticketPlataforma?: number; extraccionesPlataforma?: number; nota?: string }) => api<ResumenTurno>('POST', `/turnos/${id}/cierre`, datos),
   estado: () => api<EstadoCaja>('GET', '/caja'),
-  liquidar: (datos: { monto: number; nota?: string }) => api<EstadoCaja>('POST', '/caja/liquidaciones', datos),
+  liquidarTurnos: (datos: { turnos: string[]; incluirSinTurno: boolean; nota?: string }) => api<EstadoCaja>('POST', '/caja/liquidaciones', datos),
+  retirarDueno: (datos: { monto: number; nota?: string }) => api<EstadoCaja>('POST', '/caja/retiros', datos),
   ajustar: (datos: { tipo: 'ajuste' | 'impuestos'; monto: number; nota: string }) => api<EstadoCaja>('POST', '/caja/ajustes', datos),
   arqueo: (desde: string, hasta: string) => api<Arqueo>('GET', `/caja/arqueo?desde=${desde}&hasta=${hasta}`),
   guardarArqueo: (datos: { desde: string; hasta: string; cuentas: CuentaContada[]; fondoContado?: number; nota?: string }) => api<Arqueo>('POST', '/caja/arqueos', datos),
   rendiciones: () => api<EstadoRendiciones>('GET', '/rendiciones'),
-  rendir: (datos: { monto: number; comisionCobrada?: number; nota?: string }) => api<EstadoRendiciones>('POST', '/rendiciones', datos),
+  rendir: (datos: { liquidaciones: string[]; monto: number; comisionCobrada?: number; nota?: string }) => api<EstadoRendiciones>('POST', '/rendiciones', datos),
 };

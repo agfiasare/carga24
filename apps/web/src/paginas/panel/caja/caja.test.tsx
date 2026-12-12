@@ -3,14 +3,14 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Arqueo as DatosArqueo, EstadoCaja, EstadoRendiciones, ResumenTurno } from '../../../api/caja';
+import type { Arqueo as DatosArqueo, EstadoCaja, EstadoRendiciones, LiquidacionTurnos, ResumenTurno } from '../../../api/caja';
 import { Arqueo } from './Arqueo';
 import { ProveedorSesionStaff } from '../../../sesion/sesion';
 import { apiFalsa, respuesta } from '../../../test/apiFalsa';
 import { Caja } from './Caja';
 import { CerrarTurno } from './CerrarTurno';
 import { ComprobanteTurno } from './ComprobanteTurno';
-import { describirCorte, Rendiciones } from './Rendiciones';
+import { Rendiciones } from './Rendiciones';
 
 const yo = (permisos: readonly string[] = TODOS_LOS_PERMISOS, id = 'laura') => ({ id, nombreUsuario: id, nombreVisible: 'Laura', perfil: { id: 'p', nombre: 'Admin' }, permisos });
 const ahora = new Date().toISOString();
@@ -112,32 +112,97 @@ describe('Cerrar turno', () => {
   });
 });
 
+const liquidacion: LiquidacionTurnos = {
+  id: 'l1',
+  desde: '2026-12-07T09:00:00.000Z',
+  hasta: '2026-12-08T01:00:00.000Z',
+  cantidadTurnos: 2,
+  cantidadSinTurno: 0,
+  resultado: 135_000_000,
+  cargasNetas: 1_842_000_000,
+  retirosFichas: 1_193_000_000,
+  aRendir: 649_000_000,
+  retencion: 0,
+  comisionPlataforma: 46_050_000,
+  impuestosComision: 4_743_150,
+  comisionNeta: 41_306_850,
+  nota: null,
+  creadoEn: '2026-12-08T12:00:00.000Z',
+  creadoPor: 'Admin',
+  rendicion: null,
+  turnos: [
+    { id: 't1', usuario: 'Laura', abiertoEn: '2026-12-07T09:00:00.000Z', cerradoEn: '2026-12-07T17:00:00.000Z', resultado: 100_000_000, cargasNetas: 1_000_000_000, retirosFichas: 700_000_000 },
+    { id: 't2', usuario: 'Martín', abiertoEn: '2026-12-07T17:00:00.000Z', cerradoEn: '2026-12-08T01:00:00.000Z', resultado: 35_000_000, cargasNetas: 842_000_000, retirosFichas: 493_000_000 },
+  ],
+};
+
 const estadoCaja: EstadoCaja = {
   saldo: 95_000_000,
-  impuestosLiquidacion: [],
-  ultimaLiquidacion: null,
+  impuestosRetiro: [],
   gananciaSemana: 81_240_000,
   turnosAbiertos: [],
   turnosSinLiquidar: [{ ...turno, cerradoEn: ahora }],
+  sinTurnoSinLiquidar: { cantidad: 0, desde: null, resultado: 0, cargasNetas: 0, retirosFichas: 0 },
+  liquidaciones: [liquidacion],
   movimientos: [{ id: 'm1', tipo: 'cierre_turno', monto: 135_000_000, saldoPosterior: 95_000_000, nota: null, creadoEn: ahora, creadoPor: 'Laura', pedidoId: null, turno: { id: 't1', usuario: 'Laura', abiertoEn: ahora, cerradoEn: ahora } }],
 };
 
 describe('Caja', () => {
-  it('muestra el saldo, los turnos y los movimientos; liquida con el saldo propuesto', async () => {
-    const api = apiFalsa({
+  it('muestra el saldo, los turnos sin liquidar, las liquidaciones con sus cierres y los movimientos', async () => {
+    apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo()),
       'GET /caja': respuesta(200, estadoCaja),
-      'POST /caja/liquidaciones': respuesta(201, { ...estadoCaja, saldo: 0, turnosSinLiquidar: [] }),
     });
     montar('/panel/caja', '/panel/caja', <Caja />);
-    expect(await screen.findByText('Caja sin liquidar')).toBeInTheDocument();
+    expect(await screen.findByText('Saldo de la caja')).toBeInTheDocument();
     const sinLiquidar = screen.getByRole('region', { name: 'Turnos sin liquidar' });
     expect(within(sinLiquidar).getAllByText('+$ 1.350.000')).toHaveLength(2);
     expect(within(screen.getByRole('region', { name: 'Movimientos de la caja' })).getByText('Cierre de turno')).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Registrar liquidación' }));
-    const modal = screen.getByRole('dialog', { name: 'Registrar liquidación' });
-    const monto = within(modal).getByLabelText('Monto que se liquida');
+    const liquidaciones = screen.getByRole('region', { name: 'Liquidaciones' });
+    expect(within(liquidaciones).getByText('2 turnos')).toBeInTheDocument();
+    expect(within(liquidaciones).getByText('$ 6.490.000')).toBeInTheDocument();
+    expect(within(liquidaciones).getByText('Sin rendir')).toBeInTheDocument();
+    // El ojito despliega los cierres que agrupa.
+    await userEvent.click(within(liquidaciones).getByRole('button', { name: /Ver detalle de la liquidación/ }));
+    const cierres = within(liquidaciones).getByRole('table', { name: /Cierres de la liquidación/ });
+    expect(within(cierres).getByText('Laura')).toBeInTheDocument();
+    expect(within(cierres).getByText('Martín')).toBeInTheDocument();
+    expect(within(cierres).getByRole('link', { name: /Ver detalle de el turno de Laura/ })).toHaveAttribute('href', '/panel/turnos/t1');
+  });
+
+  it('liquida los turnos elegidos sin mover plata', async () => {
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /caja': respuesta(200, estadoCaja),
+      'POST /caja/liquidaciones': respuesta(201, { ...estadoCaja, turnosSinLiquidar: [] }),
+    });
+    montar('/panel/caja', '/panel/caja', <Caja />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Liquidar turnos' }));
+    const modal = screen.getByRole('dialog', { name: 'Liquidar turnos' });
+    expect(within(modal).getByText(/No mueve plata/)).toBeInTheDocument();
+    const casilla = within(modal).getByRole('checkbox', { name: /Laura/ });
+    expect(casilla).toBeChecked();
+    expect(within(modal).getByText('A rendir a la plataforma (fichas)').nextSibling).toHaveTextContent('$ 1.246.500');
+    await userEvent.click(casilla);
+    expect(within(modal).getByRole('button', { name: 'Liquidar' })).toBeDisabled();
+    await userEvent.click(casilla);
+    await userEvent.type(within(modal).getByLabelText('Nota (opcional)'), 'Turnos del lunes');
+    await userEvent.click(within(modal).getByRole('button', { name: 'Liquidar' }));
+    expect(api.enviado('POST /caja/liquidaciones')).toEqual([{ turnos: ['t1'], incluirSinTurno: false, nota: 'Turnos del lunes' }]);
+    expect(await screen.findByText('No hay turnos cerrados sin liquidar.')).toBeInTheDocument();
+  });
+
+  it('el retiro del dueño propone todo el saldo y no deja sacar de más', async () => {
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /caja': respuesta(200, estadoCaja),
+      'POST /caja/retiros': respuesta(201, { ...estadoCaja, saldo: 0 }),
+    });
+    montar('/panel/caja', '/panel/caja', <Caja />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Retiro del dueño' }));
+    const modal = screen.getByRole('dialog', { name: 'Retiro del dueño' });
+    const monto = within(modal).getByLabelText('Monto que se retira');
     expect(monto).toHaveValue('950.000');
     await userEvent.clear(monto);
     await userEvent.type(monto, '1.000.000');
@@ -145,9 +210,8 @@ describe('Caja', () => {
     await userEvent.clear(monto);
     await userEvent.type(monto, '950.000');
     await userEvent.type(within(modal).getByLabelText('Nota (opcional)'), 'A caja de ahorro');
-    await userEvent.click(within(modal).getByRole('button', { name: 'Registrar liquidación' }));
-    expect(api.enviado('POST /caja/liquidaciones')).toEqual([{ monto: 95_000_000, nota: 'A caja de ahorro' }]);
-    expect(await screen.findByText('No hay turnos cerrados sin liquidar.')).toBeInTheDocument();
+    await userEvent.click(within(modal).getByRole('button', { name: 'Registrar retiro' }));
+    expect(api.enviado('POST /caja/retiros')).toEqual([{ monto: 95_000_000, nota: 'A caja de ahorro' }]);
   });
 
   it('el ajuste pide motivo y manda el monto con signo', async () => {
@@ -182,47 +246,55 @@ describe('Caja', () => {
     expect(api.enviado('POST /caja/ajustes')).toEqual([{ tipo: 'impuestos', monto: -1_200_000, nota: 'Impuesto al cheque semana 49' }]);
   });
 
-  it('sin caja.liquidar no ofrece liquidar', async () => {
+  it('sin caja.liquidar no ofrece liquidar ni retirar', async () => {
     apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo(['caja.ver'])),
       'GET /caja': respuesta(200, estadoCaja),
     });
     montar('/panel/caja', '/panel/caja', <Caja />);
-    expect(await screen.findByText('Caja sin liquidar')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Registrar liquidación' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Saldo de la caja')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Liquidar turnos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retiro del dueño' })).not.toBeInTheDocument();
   });
 });
 
 describe('Rendiciones', () => {
+  const otra: LiquidacionTurnos = { ...liquidacion, id: 'l2', cantidadTurnos: 1, cargasNetas: 100_000_000, retirosFichas: 0, aRendir: 100_000_000, comisionPlataforma: 2_500_000, impuestosComision: 257_500, comisionNeta: 2_242_500, creadoEn: '2026-12-09T12:00:00.000Z', turnos: [] };
   const estado: EstadoRendiciones = {
-    // Martes 08/12 00:00 (se rinde hasta el lunes 07/12 23:59); la próxima, viernes 11/12 00:00.
-    pendiente: { desde: '2026-12-04T03:00:00.000Z', hasta: '2026-12-08T03:00:00.000Z', siguiente: '2026-12-11T03:00:00.000Z', disponible: true, diasCorte: [2, 5], retencion: 0, netoFacturar: 1_842_000_000, comisionPlataforma: 46_050_000, impuestosComision: [{ nombre: 'PyP', monto: 1_059_150 }, { nombre: 'Ingresos Brutos', monto: 2_993_250 }, { nombre: 'Provincia', monto: 690_750 }], totalImpuestosComision: 4_743_150, comisionNeta: 41_306_850, comisionACobrar: 41_306_850, cargasNetas: 1_842_000_000, premios: 1_193_000_000, comision: 56_970_000, cantidadPedidos: 210, arrastre: 0, correspondia: 649_000_000 },
-    historial: [{ id: 'r1', desde: ahora, hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, retencion: 0, comisionPlataforma: 4_500_000, impuestosComision: 463_500, comisionCobrada: 4_036_500, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin' }],
+    pendientes: [liquidacion, otra],
+    arrastre: 0,
+    historial: [
+      {
+        id: 'r1', desde: '2026-12-01T09:00:00.000Z', hasta: '2026-12-04T03:00:00.000Z', cargasNetas: 0, premios: 0, arrastre: 0, correspondia: 573_000_000, retencion: 0, comisionPlataforma: 4_500_000, impuestosComision: 463_500, comisionCobrada: 4_036_500, rendido: 570_000_000, nota: null, creadoEn: ahora, creadoPor: 'Admin',
+        liquidaciones: [{ id: 'l0', desde: '2026-12-01T09:00:00.000Z', hasta: '2026-12-04T03:00:00.000Z', cantidadTurnos: 3, cantidadSinTurno: 0, cargasNetas: 600_000_000, retirosFichas: 27_000_000, aRendir: 573_000_000, creadoEn: '2026-12-04T12:00:00.000Z' }],
+      },
+    ],
   };
 
-  it('propone lo que corresponde y muestra cuánto pasa a la siguiente', async () => {
+  it('suma las liquidaciones elegidas, propone lo que corresponde y muestra cuánto pasa a la siguiente', async () => {
     const api = apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo()),
       'GET /rendiciones': respuesta(200, estado),
-      'POST /rendiciones': respuesta(201, estado),
+      'POST /rendiciones': respuesta(201, { ...estado, pendientes: [otra], historial: estado.historial }),
     });
     montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
-    const pendiente = await screen.findByRole('region', { name: 'A rendir hasta el lunes 07/12 23:59' });
-    expect(within(pendiente).getByText(/Desde el jueves 03\/12 23:59/)).toBeInTheDocument();
-    expect(within(pendiente).getByText('A rendir').nextSibling).toHaveTextContent('$ 6.490.000');
-    const historial = screen.getByRole('region', { name: 'Historial' });
-    expect(within(historial).getByText('+$ 30.000 a la siguiente')).toBeInTheDocument();
-    expect(within(historial).getByText('jueves 03/12 23:59')).toBeInTheDocument();
-    expect(screen.getByText(/sale de la caja/)).toBeInTheDocument();
-    expect(within(pendiente).getByText(/El martes se rinde hasta el lunes 23:59 y el viernes, hasta el jueves 23:59\./)).toBeInTheDocument();
-    // Comisión: 2,5 % del neto ($ 18.420.000), menos sus impuestos.
-    const comision = within(pendiente).getByLabelText('Comisión de la plataforma');
-    expect(within(comision).getByText('Sobre el neto cargado').nextSibling).toHaveTextContent('$ 18.420.000');
+    const aRendir = await screen.findByRole('region', { name: 'A rendir: 2 liquidaciones' });
+    expect(within(aRendir).getByText('A rendir').nextSibling).toHaveTextContent('$ 7.490.000');
+    // Se destilda una: queda solo la primera.
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Rendir la liquidación del 09/12/2026 09:00' }));
+    const una = screen.getByRole('region', { name: 'A rendir: 1 liquidación' });
+    expect(within(una).getByText('A rendir').nextSibling).toHaveTextContent('$ 6.490.000');
+    const comision = within(una).getByLabelText('Comisión de la plataforma');
     expect(within(comision).getByText('Comisión').nextSibling).toHaveTextContent('$ 460.500');
-    expect(within(comision).getByText('Ingresos Brutos').nextSibling).toHaveTextContent('−$ 29.932,50');
+    expect(within(comision).getByText('Impuestos que le descuenta').nextSibling).toHaveTextContent('−$ 47.431,50');
     expect(within(comision).getByText('Ganancia de la agencia').nextSibling).toHaveTextContent('$ 413.068,50');
     expect(within(comision).queryByText('Retiene la plataforma')).not.toBeInTheDocument();
+
+    const historial = screen.getByRole('region', { name: 'Historial' });
+    expect(within(historial).getByText('+$ 30.000 a la siguiente')).toBeInTheDocument();
     expect(within(historial).getByText('$ 40.365')).toBeInTheDocument();
+    await userEvent.click(within(historial).getByRole('button', { name: /Ver detalle de la rendición/ }));
+    expect(within(historial).getByRole('table', { name: /Liquidaciones de la rendición/ })).toHaveTextContent('3 turnos');
 
     await userEvent.type(screen.getByLabelText('Monto rendido'), '6.400.000');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar rendición' }));
@@ -230,36 +302,30 @@ describe('Rendiciones', () => {
     expect(within(modal).getByText('Pasa a la siguiente').nextSibling).toHaveTextContent('+$ 90.000');
     expect(within(modal).getByText('Comisión (entra a la caja)').nextSibling).toHaveTextContent('$ 413.068,50');
     await userEvent.click(within(modal).getByRole('button', { name: 'Registrar' }));
-    expect(api.enviado('POST /rendiciones')).toEqual([{ monto: 640_000_000, comisionCobrada: 41_306_850 }]);
+    expect(api.enviado('POST /rendiciones')).toEqual([{ liquidaciones: ['l1'], monto: 640_000_000, comisionCobrada: 41_306_850 }]);
     expect(await screen.findByText('Rendición registrada.')).toBeInTheDocument();
   });
 
-  it('si ya se rindió hasta el último corte, avisa cuándo es la próxima y no deja registrar', async () => {
+  it('sin liquidaciones elegidas no deja registrar', async () => {
     apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo()),
-      'GET /rendiciones': respuesta(200, { ...estado, pendiente: { ...estado.pendiente, desde: estado.pendiente.hasta, disponible: false, cargasNetas: 0, premios: 0, correspondia: 0 } }),
-
+      'GET /rendiciones': respuesta(200, { ...estado, pendientes: [liquidacion] }),
     });
     montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
-    expect(await screen.findByRole('region', { name: 'Próxima rendición: hasta el jueves 10/12 23:59' })).toBeInTheDocument();
-    expect(screen.getByText(/^Ya está rendido hasta el lunes 07\/12 23:59\. Lo que se opere de acá al jueves 10\/12 23:59 se rinde en la próxima/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Rendir la liquidación/ }));
+    expect(screen.getByRole('button', { name: 'Registrar rendición' })).toBeDisabled();
+    expect(screen.getByText('Elegí al menos una liquidación.')).toBeInTheDocument();
+  });
+
+  it('sin nada pendiente lo dice y manda a liquidar en Caja', async () => {
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yo()),
+      'GET /rendiciones': respuesta(200, { ...estado, pendientes: [] }),
+    });
+    montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
+    expect(await screen.findByText('No hay liquidaciones sin rendir.')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Liquidaciones sin rendir' })).getByRole('link', { name: 'Caja' })).toHaveAttribute('href', '/panel/caja');
     expect(screen.queryByLabelText('Monto rendido')).not.toBeInTheDocument();
-  });
-
-  it('sin días de corte la rendición es libre: hasta ahora', async () => {
-    apiFalsa({
-      'GET /auth/staff/yo': respuesta(200, yo()),
-      'GET /rendiciones': respuesta(200, { ...estado, pendiente: { ...estado.pendiente, hasta: ahora, siguiente: null, diasCorte: [] } }),
-    });
-    montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
-    const pendiente = await screen.findByRole('region', { name: 'A rendir hasta ahora' });
-    expect(within(pendiente).getByText(/Rendición libre/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Monto rendido')).toBeInTheDocument();
-  });
-
-  it('una rendición de antes de los cortes fijos muestra su hora real', () => {
-    expect(describirCorte('2026-12-08T03:00:00.000Z')).toBe('lunes 07/12 23:59');
-    expect(describirCorte('2026-12-05T19:29:30.000Z')).toBe('sábado 05/12 16:29');
   });
 });
 
@@ -331,11 +397,11 @@ describe('Arqueo', () => {
     cierres: 30_000_000,
     sinTurno: 0,
     ajustes: -1_000_000,
-    liquidaciones: -20_000_000,
+    retirosDueno: -20_000_000,
     rendiciones: 0,
     impuestos: 0,
     comisiones: 0,
-    cantidades: { cierres: 2, sinTurno: 0, ajustes: 1, liquidaciones: 1, rendiciones: 0, impuestos: 0, comisiones: 0 },
+    cantidades: { cierres: 2, sinTurno: 0, ajustes: 1, retirosDueno: 1, rendiciones: 0, impuestos: 0, comisiones: 0 },
     esperado: 59_000_000,
     plataforma: { ticket: 110_556_200, extracciones: 89_400_000, rdoNeto: 21_156_200, ganancia: 3_316_686, ticketInformado: null, extraccionesInformadas: null },
     diferenciaTurnos: null,
@@ -364,7 +430,7 @@ describe('Arqueo', () => {
     expect(screen.getByRole('button', { name: 'Semana pasada' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(cuenta).getByText('Saldo al empezar').nextSibling).toHaveTextContent('$ 500.000');
     expect(within(cuenta).getByText('Cierres de turno (2 turnos)').nextSibling).toHaveTextContent('+$ 300.000');
-    expect(within(cuenta).getByText('Liquidaciones (1 liquidación)').nextSibling).toHaveTextContent('−$ 200.000');
+    expect(within(cuenta).getByText('Retiros del dueño (1 retiro)').nextSibling).toHaveTextContent('−$ 200.000');
     expect(within(cuenta).getByText('Tiene que haber').nextSibling).toHaveTextContent('$ 590.000');
     expect(screen.getByText('RDO neto (Ticket − Extracciones)').nextSibling).toHaveTextContent('+$ 211.562');
 

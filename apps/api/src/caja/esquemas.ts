@@ -8,7 +8,16 @@ export const esquemaCierre = z.object({
   ticketPlataforma: z.number().int('El monto va en centavos enteros').min(0).max(100_000_000_000).optional(),
   extraccionesPlataforma: z.number().int('El monto va en centavos enteros').min(0).max(100_000_000_000).optional(),
 });
-export const esquemaLiquidacion = z.object({
+/** Liquidación de turnos: los cierres que agrupa y si entra lo operado sin turno. */
+export const esquemaLiquidacionTurnos = z
+  .object({
+    turnos: z.array(z.uuid('Turno inválido')).max(500, 'Son demasiados turnos').default([]),
+    incluirSinTurno: z.boolean().default(false),
+    nota: z.string().trim().max(300, 'La nota es muy larga').optional(),
+  })
+  .refine((d) => d.turnos.length > 0 || d.incluirSinTurno, { message: 'Elegí al menos un turno', path: ['turnos'] });
+/** Lo que se lleva el dueño de la caja. */
+export const esquemaRetiroDueno = z.object({
   monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').positive('El monto tiene que ser mayor a cero').max(100_000_000_000),
   nota: z.string().trim().max(300, 'La nota es muy larga').optional(),
 });
@@ -21,8 +30,10 @@ export const esquemaAjuste = z
   })
   .refine((d) => d.tipo !== 'impuestos' || d.monto < 0, { message: 'Los impuestos restan: el monto va en negativo', path: ['monto'] });
 export const esquemaRendicion = z.object({
+  /** Liquidaciones de turnos que se rinden. */
+  liquidaciones: z.array(z.uuid('Liquidación inválida'), { error: 'Elegí las liquidaciones' }).min(1, 'Elegí al menos una liquidación').max(200, 'Son demasiadas liquidaciones'),
   monto: z.number({ error: 'Escribí el monto' }).int('El monto va en centavos enteros').min(-100_000_000_000).max(100_000_000_000),
-  /** Lo que pagó la plataforma de comisión (si no se manda, la comisión neta calculada; 0 si dio negativa). */
+  /** Lo que pagó la plataforma de comisión (si no se manda, la comisión neta de esas liquidaciones; 0 si dio negativa). */
   comisionCobrada: z.number().int('El monto va en centavos enteros').min(0).max(100_000_000_000).optional(),
   nota: z.string().trim().max(300, 'La nota es muy larga').optional(),
 });
@@ -54,6 +65,7 @@ export const esquemaArqueo = z
 export type DatosPeriodo = z.infer<typeof esquemaPeriodo>;
 export type DatosArqueo = z.infer<typeof esquemaArqueo>;
 export type DatosCierre = z.infer<typeof esquemaCierre>;
-export type DatosLiquidacion = z.infer<typeof esquemaLiquidacion>;
+export type DatosLiquidacionTurnos = z.infer<typeof esquemaLiquidacionTurnos>;
+export type DatosRetiroDueno = z.infer<typeof esquemaRetiroDueno>;
 export type DatosAjuste = z.infer<typeof esquemaAjuste>;
 export type DatosRendicion = z.infer<typeof esquemaRendicion>;

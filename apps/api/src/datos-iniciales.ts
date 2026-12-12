@@ -10,7 +10,6 @@ const CONFIGURACION_INICIAL: Record<string, unknown> = {
   'comision.modo': 'recargo',
   'comision.porcentaje_pb': 500,
   'comision.tramos': [],
-  'rendicion.dias_corte': [2, 5],
   'comision_operadores.porcentaje_pb': 0,
   'comision_operadores.periodo': 'mensual',
   'montos.carga_minima': 100_000,

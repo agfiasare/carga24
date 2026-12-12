@@ -13,7 +13,7 @@ export function formatearTelefono(telefono: string | null | undefined): string {
 }
 
 export function formatearFecha(iso: string): string {
-  return new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso));
+  return new Intl.DateTimeFormat('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date(iso));
 }
 
 /** Puntos básicos → texto de porcentaje: 250 → "2,5 %". */

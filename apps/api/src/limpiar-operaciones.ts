@@ -34,7 +34,8 @@ export async function contar(prisma: PrismaService): Promise<Conteo> {
     prisma.movimientoCaja.count(),
     prisma.arqueo.count(),
     prisma.rendicion.count(),
-    prisma.liquidacion.count(),
+    // Liquidaciones de turnos y las de comisiones de operadores.
+    Promise.all([prisma.liquidacionTurnos.count(), prisma.liquidacion.count()]).then(([a, b]) => a + b),
   ]);
   return { jugadores, pedidos, turnos, movimientosCaja, arqueos, rendiciones, liquidaciones };
 }
@@ -50,6 +51,7 @@ export async function limpiar(prisma: PrismaService, archivos: Pick<AlmacenArchi
     await tx.pedido.deleteMany(); // eventos y comprobantes se van en cascada
     await tx.liquidacion.deleteMany();
     await tx.turno.deleteMany();
+    await tx.liquidacionTurnos.deleteMany();
     await tx.cuentaBancaria.deleteMany({ where: { usuario: { tipo: 'jugador' } } });
     await tx.usuario.deleteMany({ where: { tipo: 'jugador' } }); // sesiones y usuarios en plataformas en cascada
     await tx.$executeRawUnsafe(`SELECT setval(pg_get_serial_sequence('pedidos', 'id'), 1, false)`);

@@ -173,11 +173,11 @@ export function Arqueo() {
   );
 }
 
-/** Saldo inicial + cierres + sin turno ± ajustes − liquidaciones − rendiciones + comisiones − impuestos = Tiene que haber. */
+/** Saldo inicial + cierres + sin turno ± ajustes − retiros del dueño − rendiciones + comisiones − impuestos = Tiene que haber. */
 function PlanillaPeriodo({
   a,
 }: {
-  a: Pick<DatosArqueo, 'saldoInicial' | 'cierres' | 'sinTurno' | 'ajustes' | 'liquidaciones' | 'rendiciones' | 'comisiones' | 'impuestos' | 'esperado'> & { cantidades?: DatosArqueo['cantidades'] };
+  a: Pick<DatosArqueo, 'saldoInicial' | 'cierres' | 'sinTurno' | 'ajustes' | 'retirosDueno' | 'rendiciones' | 'comisiones' | 'impuestos' | 'esperado'> & { cantidades?: DatosArqueo['cantidades'] };
 }) {
   const n = (cantidad: number | undefined, uno: string, varios: string) => (cantidad === undefined ? '' : ` (${cantidad} ${cantidad === 1 ? uno : varios})`);
   return (
@@ -190,8 +190,8 @@ function PlanillaPeriodo({
       <dd className={signo(a.sinTurno)}>{formatearConSigno(a.sinTurno)}</dd>
       <dt>Ajustes{n(a.cantidades?.ajustes, 'ajuste', 'ajustes')}</dt>
       <dd className={signo(a.ajustes)}>{formatearConSigno(a.ajustes)}</dd>
-      <dt>Liquidaciones{n(a.cantidades?.liquidaciones, 'liquidación', 'liquidaciones')}</dt>
-      <dd className={signo(a.liquidaciones)}>{formatearConSigno(a.liquidaciones)}</dd>
+      <dt>Retiros del dueño{n(a.cantidades?.retirosDueno, 'retiro', 'retiros')}</dt>
+      <dd className={signo(a.retirosDueno)}>{formatearConSigno(a.retirosDueno)}</dd>
       {a.rendiciones !== 0 || a.cantidades?.rendiciones ? (
         <>
           <dt>Rendiciones a la plataforma{n(a.cantidades?.rendiciones, 'rendición', 'rendiciones')}</dt>
@@ -280,7 +280,7 @@ function Contado({ arqueo, desde, hasta, alGuardar }: { arqueo: DatosArqueo; des
       </Boton>
       <p className={panel.explicacion}>
         En el período se movió en efectivo {formatearConSigno(arqueo.efectivo.neto)} (cobrado {formatearPesos(arqueo.efectivo.cobrado)}, pagado{' '}
-        {formatearPesos(arqueo.efectivo.pagado)}); el resto, por transferencia. Las liquidaciones y los ajustes no distinguen efectivo de cuentas.
+        {formatearPesos(arqueo.efectivo.pagado)}); el resto, por transferencia. Los retiros del dueño y los ajustes no distinguen efectivo de cuentas.
       </p>
       <dl className={clases.recuadro}>
         <dt>Total contado</dt>

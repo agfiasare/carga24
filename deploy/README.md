@@ -189,8 +189,8 @@ Para probar el circuito completo en orden con números reales: cierres de turno 
 | Antes de operar de verdad: borrar todo lo operado en pruebas (pedidos, turnos, caja, arqueos, rendiciones, liquidaciones, jugadores). Muestra cuánto hay, pide escribir `LIMPIAR` y hace un backup antes. Deja staff, configuración y auditoría; el próximo pedido es el #1 | `./deploy/carga24.sh limpiar-operaciones` |
 
 - Crea personas (`demo_carla`, `demo_martin`, `demo_sofia`, `demo_admin`) y jugadores (`demo_juan`, `demo_maria`, `demo_lucas`, `demo_nuevo`) que **no pueden ingresar**, y recorre los escenarios con los mismos servicios que el panel: los números salen de la configuración actual (comisión, impuesto, montos).
-- Los turnos cerrados se ponen en los **dos días antes del último corte de rendición** (con horarios de turno de 06:00, 14:00 y 22:00) para que entren en el arqueo de esos días y en la rendición; el turno abierto queda hoy. Es lo único que la demo escribe a mano.
-- La rendición rinde a lo sumo lo que hay en la caja: si la base tiene pedidos reales sin rendir, el resto queda como pendiente para la siguiente.
+- Los turnos cerrados se ponen en **anteayer y ayer** (con horarios de turno de 06:00, 14:00 y 22:00) para que entren en el arqueo de esos días; después se **liquidan** (una liquidación por día; la de ayer incluye todo lo operado sin turno que no estaba liquidado, aunque no sea de la demo), se **rinden** las dos liquidaciones y el dueño **retira** lo que queda. El turno abierto queda hoy. Es lo único que la demo escribe a mano.
+- La rendición rinde solo las liquidaciones de la demo y a lo sumo lo que hay en la caja: lo que no se rinde pasa a la siguiente.
 - Se mira desde el panel con tu usuario: **Caja**, **Arqueo**, **Rendiciones**, **Reportes** y el comprobante de cada turno.
 - Es para el entorno de prueba: mientras esté cargada, la caja incluye la demo. Borrala antes de operar de verdad. La auditoría guarda el registro de la demo (no se puede borrar).
 

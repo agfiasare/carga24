@@ -22,8 +22,6 @@ const leerPorcentaje = (texto: string): number | null => {
   return texto.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) : null;
 };
 
-const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-
 type Seccion = 'comisiones' | 'montos' | 'atencion' | 'seguridad' | 'plataformas';
 
 const SECCIONES: { clave: Seccion; texto: string; permiso: 'configuracion.editar' | 'plataformas.gestionar' }[] = [
@@ -63,7 +61,6 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const [pct, setPct] = useState(porcentaje(config.comision.porcentajePb));
   const tramosGuardados = config.comision.tramos ?? [];
   const [tramos, setTramos] = useState(tramosGuardados.map((t) => ({ desde: pesos(t.desde), porcentaje: porcentaje(t.pb) })));
-  const [diasCorte, setDiasCorte] = useState<number[]>(config.rendicion?.diasCorte ?? [2, 5]);
   const [montos, setMontos] = useState({
     cargaMinima: pesos(config.montos.cargaMinima),
     cargaMaxima: pesos(config.montos.cargaMaxima),
@@ -72,7 +69,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   });
   const [pendientes, setPendientes] = useState(String(config.cuentasPendientesMaximas));
   const [fondo, setFondo] = useState(pesos(config.caja?.fondoExtracciones ?? 0));
-  const [impLiquidacion, setImpLiquidacion] = useState(aFilas(config.liquidacion?.impuestos ?? []));
+  const [impRetiro, setImpRetiro] = useState(aFilas(config.retiroDueno?.impuestos ?? []));
   const [horario, setHorario] = useState(config.horario);
   const [whatsapp, setWhatsapp] = useState(config.whatsapp ?? '');
   const [sesionesStaff, setSesionesStaff] = useState(String(config.seguridad?.sesionesStaff ?? 1));
@@ -92,21 +89,20 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const cambiaTramos = tramosFinales !== null && JSON.stringify(tramosFinales) !== JSON.stringify(tramosGuardados);
   const ejemplo = pb !== null && tramosFinales ? calcularCargaConTramos(1_000_000, { modo, porcentajePb: pb, tramos: tramosFinales }) : null;
   const cambiarTramo = (i: number, cambio: Partial<{ desde: string; porcentaje: string }>) => setTramos((lista) => lista.map((t, j) => (j === i ? { ...t, ...cambio } : t)));
-  const impuestosLiquidacion = leerImpuestos(impLiquidacion);
+  const impuestosRetiro = leerImpuestos(impRetiro);
   const montosLeidos = Object.fromEntries(Object.entries(montos).map(([k, v]) => [k, leerPesos(v)])) as Record<keyof typeof montos, number | null>;
   const cantidadPendientes = Number(pendientes);
   const fondoLeido = leerPesos(fondo);
-  const invalido = fondoLeido === null || pb === null || !tramosFinales || !impuestosLiquidacion || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
+  const invalido = fondoLeido === null || pb === null || !tramosFinales || !impuestosRetiro || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
   const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo || cambiaTramos;
 
   async function enviar() {
     if (invalido) return;
     const resultado = await guardar.ejecutar({
       comision: { modo, porcentajePb: pb!, tramos: tramosFinales! },
-      rendicion: { diasCorte },
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
-      liquidacion: { impuestos: impuestosLiquidacion! },
+      retiroDueno: { impuestos: impuestosRetiro! },
       caja: { fondoExtracciones: fondoLeido! },
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
@@ -203,32 +199,13 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
         ) : null}
       </section>
 
-      <section className={clases.tarjeta} aria-labelledby="t-rendicion">
-        <h2 id="t-rendicion">Rendición a la plataforma</h2>
+      <section className={clases.tarjeta} aria-labelledby="t-retiro-dueno">
+        <h2 id="t-retiro-dueno">Impuestos del retiro del dueño</h2>
         <p className={clases.explicacion}>
-          Los días en que corta la rendición: se rinde todo lo de antes de las 00:00 de ese día (con martes y viernes, el martes se rinde hasta el lunes 23:59 y el viernes, hasta el
-          jueves 23:59). Sin ningún día, se rinde cuando quieran, hasta ese momento. Lo que retiene cada plataforma y la comisión que les paga se configuran en Plataformas.
+          El retiro del dueño sale de toda la caja (no de una plataforma), por eso sus impuestos van acá. Se calculan sobre lo que se saca y salen de la caja en un movimiento
+          aparte. Por ahora no hay ninguno. Los de la carga, la extracción y la rendición son de cada plataforma (Plataformas → Impuestos y comisiones).
         </p>
-        <fieldset className={clases.dias} aria-label="Días de corte">
-          {DIAS_SEMANA.map((texto, dia) => (
-            <label key={dia} className={clases.dia}>
-              <input type="checkbox" checked={diasCorte.includes(dia)} onChange={(e) => setDiasCorte(e.target.checked ? [...diasCorte, dia].sort((a, b) => a - b) : diasCorte.filter((d) => d !== dia))} />
-              {texto}
-            </label>
-          ))}
-        </fieldset>
-        <p className={clases.explicacion}>
-          {diasCorte.length === 0 ? 'Rendición libre: no hay días fijos.' : `Corta ${new Intl.ListFormat('es', { type: 'conjunction' }).format(diasCorte.map((d) => `el ${DIAS_SEMANA[d]!.toLowerCase()}`))} a las 00:00.`}
-        </p>
-      </section>
-
-      <section className={clases.tarjeta} aria-labelledby="t-liquidacion">
-        <h2 id="t-liquidacion">Impuestos de la liquidación</h2>
-        <p className={clases.explicacion}>
-          La liquidación es de toda la caja (no de una plataforma), por eso sus impuestos van acá. Se calculan sobre lo que se saca y salen de la caja en un movimiento aparte.
-          Por ahora no hay ninguno. Los de la carga, la extracción y la rendición son de cada plataforma (Plataformas → Impuestos y comisiones).
-        </p>
-        <EditorImpuestos titulo="Impuestos al liquidar" filas={impLiquidacion} alCambiar={setImpLiquidacion} placeholder="Ej.: Débitos y créditos" />
+        <EditorImpuestos titulo="Impuestos al retirar" filas={impRetiro} alCambiar={setImpRetiro} placeholder="Ej.: Débitos y créditos" />
       </section>
 
         </>

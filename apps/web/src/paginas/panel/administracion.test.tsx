@@ -86,7 +86,7 @@ const config: Config = {
   comision: { modo: 'recargo', porcentajePb: 500 },
   montos: { cargaMinima: 100_000, cargaMaxima: 50_000_000, retiroMinimo: 200_000, retiroConAprobacionDesde: 10_000_000 },
   cuentasPendientesMaximas: 3,
-  liquidacion: { impuestos: [] },
+  retiroDueno: { impuestos: [] },
   horario: '',
   whatsapp: '',
   seguridad: { sesionesStaff: 1, inactividadStaff: 30, inactividadJugador: 0 },
