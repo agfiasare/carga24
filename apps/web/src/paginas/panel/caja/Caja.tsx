@@ -141,7 +141,7 @@ const cuantos = (l: Pick<LiquidacionTurnos, 'cantidadTurnos' | 'cantidadSinTurno
 /** Liquidaciones de turnos; el ojito despliega los cierres que agrupa cada una. */
 export function TablaLiquidaciones({ liquidaciones }: { liquidaciones: LiquidacionTurnos[] }) {
   const [abierta, setAbierta] = useState<string | null>(null);
-  if (liquidaciones.length === 0) return <p className={panel.vacio}>Todavía no hay liquidaciones.</p>;
+  if (liquidaciones.length === 0) return <p className={panel.vacio}>Todavía no hay liquidaciones. Con "Liquidar turnos" se agrupan los turnos cerrados; cada liquidación muestra lo que hay que rendir y la comisión de la plataforma.</p>;
   return (
     <div className={panel.envoltorioTabla}>
       <table className={panel.tabla}>
@@ -151,6 +151,9 @@ export function TablaLiquidaciones({ liquidaciones }: { liquidaciones: Liquidaci
             <th scope="col">Qué incluye</th>
             <th scope="col" className={reportes.numero}>En la caja</th>
             <th scope="col" className={reportes.numero}>A rendir (fichas)</th>
+            <th scope="col" className={reportes.numero} title="Comisión de la plataforma antes de impuestos: los impuestos se descuentan al rendir">
+              Comisión
+            </th>
             <th scope="col">Rendición</th>
             <ColumnaVer />
           </tr>
@@ -173,14 +176,15 @@ export function TablaLiquidaciones({ liquidaciones }: { liquidaciones: Liquidaci
                   <td className={reportes.numero}>
                     <strong>{formatearPesos(l.aRendir)}</strong>
                   </td>
-                  <td>{l.rendicion ? `Rendida el ${momento(l.rendicion.creadoEn)}` : <span className={`${clases.insignia} ${clases.liquidacion_pendiente}`}>Sin rendir</span>}</td>
+                  <td className={reportes.numero}>{formatearPesos(l.comisionPlataforma)}</td>
+                  <td>{l.rendicion ? <>Rendida<div className={clases.secundario}>{momento(l.rendicion.creadoEn)}</div></> : <span className={`${clases.insignia} ${clases.liquidacion_pendiente}`}>Sin rendir</span>}</td>
                   <td>
                     <BotonVer que={`la liquidación del ${momento(l.creadoEn)}`} abierto={esta} onClick={() => setAbierta(esta ? null : l.id)} />
                   </td>
                 </tr>
                 {esta ? (
                   <tr className={panel.filaDetalle}>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <DetalleLiquidacion liquidacion={l} />
                     </td>
                   </tr>

@@ -162,6 +162,9 @@ describe('Caja', () => {
     const liquidaciones = screen.getByRole('region', { name: 'Liquidaciones' });
     expect(within(liquidaciones).getByText('2 turnos')).toBeInTheDocument();
     expect(within(liquidaciones).getByText('$ 6.490.000')).toBeInTheDocument();
+    // Comisión de la plataforma (bruta) en su columna.
+    expect(within(liquidaciones).getByRole('columnheader', { name: 'Comisión' })).toBeInTheDocument();
+    expect(within(liquidaciones).getAllByText('$ 460.500').length).toBeGreaterThan(0);
     expect(within(liquidaciones).getByText('Sin rendir')).toBeInTheDocument();
     // El ojito despliega los cierres que agrupa.
     await userEvent.click(within(liquidaciones).getByRole('button', { name: /Ver detalle de la liquidación/ }));
@@ -170,7 +173,7 @@ describe('Caja', () => {
     expect(within(cierres).getByText('Martín')).toBeInTheDocument();
     expect(within(cierres).getByRole('link', { name: /Ver detalle de el turno de Laura/ })).toHaveAttribute('href', '/panel/turnos/t1');
     // La comisión va bruta: los impuestos se descuentan al rendir.
-    expect(within(liquidaciones).getByText('$ 460.500')).toBeInTheDocument();
+    expect(within(liquidaciones).getAllByText('$ 460.500')).toHaveLength(2);
     expect(within(liquidaciones).getByText(/los impuestos se descuentan al rendir/)).toBeInTheDocument();
   });
 
@@ -331,7 +334,7 @@ describe('Rendiciones', () => {
       'GET /rendiciones': respuesta(200, { ...estado, pendientes: [] }),
     });
     montar('/panel/rendiciones', '/panel/rendiciones', <Rendiciones />);
-    expect(await screen.findByText('No hay liquidaciones sin rendir.')).toBeInTheDocument();
+    expect(await screen.findByText(/No hay liquidaciones sin rendir/)).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Liquidaciones sin rendir' })).getByRole('link', { name: 'Caja' })).toHaveAttribute('href', '/panel/caja');
     expect(screen.queryByLabelText('Monto rendido')).not.toBeInTheDocument();
   });

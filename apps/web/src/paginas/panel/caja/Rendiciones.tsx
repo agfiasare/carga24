@@ -184,7 +184,7 @@ export function Rendiciones() {
 /** Liquidaciones sin rendir con una casilla cada una; el ojito despliega sus cierres. */
 function TablaPendientes({ pendientes, elegidas, alElegir }: { pendientes: LiquidacionTurnos[]; elegidas: string[]; alElegir?: (ids: string[]) => void }) {
   const [abierta, setAbierta] = useState<string | null>(null);
-  if (pendientes.length === 0) return <p className={panel.vacio}>No hay liquidaciones sin rendir.</p>;
+  if (pendientes.length === 0) return <p className={panel.vacio}>No hay liquidaciones sin rendir. Liquidá los turnos en Caja y acá vas a ver lo que hay que rendir y la comisión de la plataforma.</p>;
   return (
     <div className={panel.envoltorioTabla}>
       <table className={panel.tabla}>
@@ -200,13 +200,16 @@ function TablaPendientes({ pendientes, elegidas, alElegir }: { pendientes: Liqui
             <th scope="col" className={reportes.numero}>Ticket</th>
             <th scope="col" className={reportes.numero}>Extracciones</th>
             <th scope="col" className={reportes.numero}>A rendir</th>
+            <th scope="col" className={reportes.numero} title="Comisión de la plataforma antes de impuestos: los impuestos se descuentan al rendir">
+              Comisión
+            </th>
             <ColumnaVer />
           </tr>
         </thead>
         <tbody>
           {pendientes.map((l) => {
             const esta = abierta === l.id;
-            const columnas = alElegir ? 7 : 6;
+            const columnas = alElegir ? 8 : 7;
             return (
               <Fragment key={l.id}>
                 <tr className={[esta ? panel.filaAbierta : '', alElegir ? (elegidas.includes(l.id) ? panel.filaElegida : panel.filaApagada) : ''].filter(Boolean).join(' ') || undefined}>
@@ -234,6 +237,7 @@ function TablaPendientes({ pendientes, elegidas, alElegir }: { pendientes: Liqui
                   <td className={reportes.numero}>
                     <strong>{formatearPesos(l.aRendir)}</strong>
                   </td>
+                  <td className={reportes.numero}>{formatearPesos(l.comisionPlataforma)}</td>
                   <td>
                     <BotonVer que={`la liquidación del ${momento(l.creadoEn)}`} abierto={esta} onClick={() => setAbierta(esta ? null : l.id)} />
                   </td>
