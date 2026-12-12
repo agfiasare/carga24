@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Tablas del panel más claras**: el encabezado tiene una franja de color. La fila que se abre con el ojito queda resaltada y con una barra a la izquierda que sigue en el detalle; el detalle tiene un título ("Cierres que incluye", "Liquidaciones que se rindieron") y su tabla va en un recuadro aparte. Las filas de total tienen una línea más marcada. En Rendiciones, las liquidaciones elegidas se resaltan y las que no van a rendirse quedan en gris. En el celular, el detalle entra en la pantalla y su tabla se desplaza sola.
 - **Turnos → liquidación → rendición** (Caja y Rendiciones, como trabaja la agencia):
   - **Liquidar turnos** (Caja, botón nuevo): se eligen los turnos cerrados (y lo operado sin turno) y quedan agrupados en una liquidación. **No mueve plata**: solo agrupa. En Caja → Liquidaciones, el ojito de cada una muestra qué cierres incluye (con link a cada turno), cuánto sumaron a la caja y cuánto hay que rendir en fichas.
   - **Rendiciones**: se rinde **cualquier día**, eligiendo con casillas qué liquidaciones sin rendir entran (por defecto, todas). Lo que corresponde es ticket − extracciones de esas liquidaciones, más la diferencia de la rendición anterior. En el historial, el ojito muestra qué liquidaciones se rindieron. **Ya no hay días de corte** (se sacó de Configuración).

@@ -107,8 +107,101 @@
   border-bottom: 0;
 }
 
+.tabla thead th {
+  background: color-mix(in srgb, var(--color-fondo) 55%, var(--color-superficie));
+}
+
 .tabla tbody tr:hover {
   background: var(--color-fondo);
+}
+
+/* Fila abierta con el ojito: queda marcada con una barra a la izquierda y sigue en el detalle. */
+.tabla tr.filaAbierta,
+.tabla tr.filaAbierta:hover {
+  background: color-mix(in srgb, var(--color-primario) 7%, var(--color-superficie));
+}
+
+.tabla tr.filaAbierta > td {
+  border-bottom: 0;
+  font-weight: 600;
+}
+
+.tabla tr.filaAbierta > td:first-child,
+.tabla tr.filaDetalle > td {
+  box-shadow: inset 4px 0 0 var(--color-primario);
+}
+
+.tabla tr.filaDetalle,
+.tabla tr.filaDetalle:hover {
+  background: var(--color-fondo);
+}
+
+.tabla tr.filaDetalle > td {
+  padding: 4px 16px 16px 20px;
+  white-space: normal;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+/* Tabla dentro del detalle: tarjeta blanca con borde, para separarla de la de afuera. */
+.tabla tr.filaDetalle .tabla {
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  overflow: hidden;
+}
+
+.tabla tr.filaDetalle .tabla th {
+  padding: 8px 16px;
+}
+
+.tabla tr.filaDetalle .tabla tr:last-child td {
+  border-bottom: 0;
+}
+
+.tituloDetalle {
+  margin: 8px 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-texto-secundario);
+}
+
+/* En el celular el detalle queda a la vista (la tabla de afuera se desplaza de costado) y su tabla se desplaza sola. */
+@media (max-width: 860px) {
+  .tabla tr.filaDetalle > td > * {
+    position: sticky;
+    left: 20px;
+    max-width: calc(100vw - 100px);
+  }
+
+  .tabla tr.filaDetalle .tabla {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* Fila de total: separada con una línea más marcada. */
+.tabla tr.filaTotal > td {
+  border-top: 2px solid var(--color-texto);
+  background: color-mix(in srgb, var(--color-fondo) 55%, var(--color-superficie));
+}
+
+/* Fila elegida con su casilla (p. ej. las liquidaciones que se van a rendir). */
+.tabla tr.filaElegida {
+  background: color-mix(in srgb, var(--color-primario) 8%, var(--color-superficie));
+}
+
+/* La columna fija del ojito toma el color de la fila marcada. */
+.tabla tr.filaAbierta > td:last-child,
+.tabla tr.filaElegida > td:last-child {
+  background: inherit;
+}
+
+.tabla tr.filaApagada > td {
+  color: var(--color-texto-secundario);
 }
 
 .tabla a {

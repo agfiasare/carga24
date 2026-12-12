@@ -286,7 +286,7 @@ function Desglose({ titulo, columnas, filas, desde, hasta }: { titulo: string; c
                   const abiertaEsta = abierta === fila.clave;
                   return (
                     <Fragment key={fila.clave}>
-                      <tr>
+                      <tr className={abiertaEsta ? clases.filaAbierta : undefined}>
                         {fila.celdas.map((celda, j) => (
                           <td key={j} className={j > 0 ? propias.numero : undefined}>
                             {celda}
@@ -301,7 +301,7 @@ function Desglose({ titulo, columnas, filas, desde, hasta }: { titulo: string; c
                         ) : null}
                       </tr>
                       {abiertaEsta && fila.filtros ? (
-                        <tr>
+                        <tr className={clases.filaDetalle}>
                           <td colSpan={columnas.length + 1} className={propias.detalleFila}>
                             <PedidosDelGrupo filtros={{ desde, hasta, ...fila.filtros, pagina: 1 }} />
                           </td>

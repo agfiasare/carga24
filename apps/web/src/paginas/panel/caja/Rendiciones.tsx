@@ -209,7 +209,7 @@ function TablaPendientes({ pendientes, elegidas, alElegir }: { pendientes: Liqui
             const columnas = alElegir ? 7 : 6;
             return (
               <Fragment key={l.id}>
-                <tr>
+                <tr className={[esta ? panel.filaAbierta : '', alElegir ? (elegidas.includes(l.id) ? panel.filaElegida : panel.filaApagada) : ''].filter(Boolean).join(' ') || undefined}>
                   {alElegir ? (
                     <td>
                       <input
@@ -239,7 +239,7 @@ function TablaPendientes({ pendientes, elegidas, alElegir }: { pendientes: Liqui
                   </td>
                 </tr>
                 {esta ? (
-                  <tr>
+                  <tr className={panel.filaDetalle}>
                     <td colSpan={columnas}>
                       <DetalleLiquidacion liquidacion={l} />
                     </td>
@@ -279,7 +279,7 @@ function Historial({ historial }: { historial: Rendicion[] }) {
             const liquidaciones = r.liquidaciones ?? [];
             return (
               <Fragment key={r.id}>
-                <tr>
+                <tr className={esta ? panel.filaAbierta : undefined}>
                   <td>
                     {momento(r.creadoEn)}
                     {r.creadoPor ? <div className={clases.secundario}>{r.creadoPor}</div> : null}
@@ -297,8 +297,9 @@ function Historial({ historial }: { historial: Rendicion[] }) {
                   <td>{liquidaciones.length || r.nota || r.comisionPlataforma || r.comisionCobrada ? <BotonVer que={`la rendición del ${momento(r.creadoEn)}`} abierto={esta} onClick={() => setAbierta(esta ? null : r.id)} /> : null}</td>
                 </tr>
                 {esta ? (
-                  <tr>
+                  <tr className={panel.filaDetalle}>
                     <td colSpan={7}>
+                      {liquidaciones.length ? <p className={panel.tituloDetalle}>Liquidaciones que se rindieron</p> : null}
                       {liquidaciones.length ? (
                       <table className={panel.tabla} aria-label={`Liquidaciones de la rendición del ${momento(r.creadoEn)}`}>
                         <thead>

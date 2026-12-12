@@ -160,7 +160,7 @@ export function TablaLiquidaciones({ liquidaciones }: { liquidaciones: Liquidaci
             const esta = abierta === l.id;
             return (
               <Fragment key={l.id}>
-                <tr>
+                <tr className={esta ? panel.filaAbierta : undefined}>
                   <td>
                     {momento(l.creadoEn)}
                     <div className={clases.secundario}>{l.creadoPor ?? '—'}</div>
@@ -179,7 +179,7 @@ export function TablaLiquidaciones({ liquidaciones }: { liquidaciones: Liquidaci
                   </td>
                 </tr>
                 {esta ? (
-                  <tr>
+                  <tr className={panel.filaDetalle}>
                     <td colSpan={6}>
                       <DetalleLiquidacion liquidacion={l} />
                     </td>
@@ -200,6 +200,7 @@ export function DetalleLiquidacion({ liquidacion: l }: { liquidacion: Liquidacio
   const deTurnos = (f: (t: LiquidacionTurnos['turnos'][number]) => number) => l.turnos.reduce((n, t) => n + f(t), 0);
   return (
     <div className={clases.detalleLiquidacion}>
+      <p className={panel.tituloDetalle}>Cierres que incluye</p>
       <table className={panel.tabla} aria-label={`Cierres de la liquidación del ${momento(l.creadoEn)}`}>
         <thead>
           <tr>
@@ -332,7 +333,7 @@ export function TablaTurnos({ turnos, vacio = 'No hay turnos cerrados sin liquid
               </td>
             </tr>
           ))}
-          <tr>
+          <tr className={panel.filaTotal}>
             <td colSpan={5}>
               <strong>Total</strong>
             </td>
