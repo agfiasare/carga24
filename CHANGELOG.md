@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Buscar jugador al registrar un pedido** (Cola → Registrar pedido): el buscador muestra un indicador de carga mientras busca, cada resultado muestra el nombre del jugador (usuario, o el de la plataforma) y abajo el teléfono y sus usuarios en plataformas, y si no hay coincidencias lo avisa. La búsqueda también encuentra por usuario en cualquier plataforma. Antes, los jugadores sin nombre de usuario (los que entraron por WhatsApp) aparecían solo con el teléfono.
 - **Seguridad**: la API ya no manda el encabezado `X-Powered-By: Express` (aviso del escaneo de OWASP ZAP; el resto del escaneo dio 0 fallas).
 - **Disco del servidor**: `actualizar` ahora borra la caché de compilación de Docker de más de una semana (había llegado a 21 GB de 26 GB usados).
 - **Franja "Entorno de prueba"**: en el servidor de prueba (`MODO=interno`) la web muestra arriba un borde rayado naranja con la pestaña "Entorno de prueba", en la landing, el portal y el panel. No tapa clics ni mueve la pantalla. En producción no aparece.

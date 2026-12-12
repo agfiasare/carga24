@@ -6,6 +6,8 @@ export interface CampoProps extends InputHTMLAttributes<HTMLInputElement> {
   /** Ícono al inicio del campo (decorativo). */
   icono?: ReactNode;
   invalido?: boolean;
+  /** Muestra un indicador de carga al final (por ejemplo, mientras busca). */
+  cargando?: boolean;
   /** Para darle foco desde afuera (React 19 pasa ref como una prop más). */
   ref?: Ref<HTMLInputElement>;
 }
@@ -14,7 +16,7 @@ export interface CampoProps extends InputHTMLAttributes<HTMLInputElement> {
  * Campo de texto base. Para usarlo con etiqueta y mensajes, ver la molécula CampoFormulario.
  * Las contraseñas traen un ojito para verlas mientras se escriben.
  */
-export function Campo({ icono, invalido = false, className, ref, type, ...resto }: CampoProps) {
+export function Campo({ icono, invalido = false, cargando = false, className, ref, type, ...resto }: CampoProps) {
   const [visible, setVisible] = useState(false);
   const esContrasena = type === 'password';
   return (
@@ -24,7 +26,8 @@ export function Campo({ icono, invalido = false, className, ref, type, ...resto 
           {icono}
         </span>
       ) : null}
-      <input ref={ref} className={clases.campo} aria-invalid={invalido || undefined} type={esContrasena && visible ? 'text' : type} {...resto} />
+      <input ref={ref} className={clases.campo} aria-invalid={invalido || undefined} aria-busy={cargando || undefined} type={esContrasena && visible ? 'text' : type} {...resto} />
+      {cargando ? <span className={clases.cargando} aria-hidden="true" data-testid="campo-cargando" /> : null}
       {esContrasena ? (
         <button
           type="button"

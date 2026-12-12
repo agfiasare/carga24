@@ -326,3 +326,43 @@ describe('leerPesos', () => {
     expect(leerPesos('1,234')).toBeNull();
   });
 });
+
+describe('Registrar pedido: búsqueda de jugadores', () => {
+  const parametros = {
+    comision: { modo: 'descuento', porcentajePb: 300 },
+    montos: { cargaMinima: 100_000, cargaMaxima: 50_000_000, retiroMinimo: 100_000, retiroConAprobacionDesde: 10_000_000 },
+    plataformas: [{ id: 'pl', nombre: 'Palpitos' }],
+  };
+  const jugadorWhatsapp = {
+    id: 'j9', nombreUsuario: null, telefono: '5491166667777', telefonoConfirmado: true, usuarioPlataforma: 'pepe_palpitos',
+    estado: 'activo', debeCambiarContrasena: false, creadoEn: ahora, usuariosEnPlataformas: [],
+  };
+
+  it('muestra el usuario aunque no tenga cuenta en Carga24, avisa mientras busca y cuando no hay nadie', async () => {
+    let soltar: ((r: Response) => void) | null = null;
+    apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, { ...laura, permisos: TODOS_LOS_PERMISOS }),
+      'GET /turnos/actual': respuesta(200, conTurno),
+      'GET /pedidos/cola': respuesta(200, []),
+      'GET /pedidos/parametros': respuesta(200, parametros),
+      'GET /jugadores?buscar=pepe&pagina=1': () => new Promise<Response>((r) => (soltar = r)) as unknown as Response,
+      'GET /jugadores?buscar=nadie&pagina=1': respuesta(200, { jugadores: [], total: 0 }),
+    });
+    await montar();
+    await userEvent.click(screen.getByRole('button', { name: /Registrar pedido/ }));
+    const buscador = await screen.findByLabelText('Buscar jugador');
+    await userEvent.type(buscador, 'pepe');
+    expect(screen.getByTestId('campo-cargando')).toBeInTheDocument();
+    await vi.waitFor(() => expect(soltar).not.toBeNull());
+    expect(screen.getByTestId('campo-cargando')).toBeInTheDocument();
+    await act(async () => soltar!(respuesta(200, { jugadores: [jugadorWhatsapp], total: 1 })));
+    const lista = await screen.findByRole('list', { name: 'Jugadores encontrados' });
+    expect(within(lista).getByText('pepe_palpitos')).toBeInTheDocument();
+    expect(within(lista).getByText('+54 9 11 6666-7777')).toBeInTheDocument();
+    expect(screen.queryByTestId('campo-cargando')).not.toBeInTheDocument();
+
+    await userEvent.clear(buscador);
+    await userEvent.type(buscador, 'nadie');
+    expect(await screen.findByText(/No hay jugadores con «nadie»/)).toBeInTheDocument();
+  });
+});

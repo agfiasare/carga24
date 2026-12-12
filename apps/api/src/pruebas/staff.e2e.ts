@@ -130,6 +130,14 @@ describe('Staff: ingreso con 2FA, gestión de jugadores, staff y perfiles', () =
       await operador.get(`${API}/jugadores/${operadorId}`).expect(404); // el staff no aparece como jugador
     });
 
+    it('la búsqueda también encuentra al jugador por su usuario en una plataforma y lo devuelve', async () => {
+      const plataforma = await prisma.plataforma.findFirstOrThrow();
+      await prisma.usuarioEnPlataforma.create({ data: { jugadorId, plataformaId: plataforma.id, usuario: 'AnaPalpitos77' } });
+      const lista = await operador.get(`${API}/jugadores?buscar=palpitos77`).expect(200);
+      expect(lista.body.total).toBe(1);
+      expect(lista.body.jugadores[0].usuariosEnPlataformas).toEqual([{ usuario: 'AnaPalpitos77', plataforma: { id: plataforma.id, nombre: plataforma.nombre } }]);
+    });
+
     it('resetear la contraseña cierra las sesiones del jugador', async () => {
       const jugador = agente(app);
       await jugador.post(`${API}/auth/jugador/ingreso`).send({ identificador: 'ana', contrasena: 'ana-clave-nueva' }).expect(200);
