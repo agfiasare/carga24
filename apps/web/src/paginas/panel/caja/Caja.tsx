@@ -241,7 +241,8 @@ export function DetalleLiquidacion({ liquidacion: l }: { liquidacion: Liquidacio
       </table>
       <p className={panel.explicacion}>
         A rendir: ticket {formatearPesos(l.cargasNetas)} − extracciones {formatearPesos(l.retirosFichas)} = <strong>{formatearPesos(l.aRendir)}</strong>. Comisión de la
-        plataforma por estas cargas: {formatearPesos(l.comisionNeta)}.{l.nota ? ` Nota: ${l.nota}` : ''}
+        plataforma por estas cargas: <strong>{formatearPesos(l.comisionPlataforma)}</strong> (antes de impuestos: los impuestos se descuentan al rendir).
+        {l.nota ? ` Nota: ${l.nota}` : ''}
       </p>
     </div>
   );

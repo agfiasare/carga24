@@ -326,6 +326,26 @@ dd.total {
   color: var(--color-en-proceso);
 }
 
+.gananciaRendicion {
+  /* Pegado a la izquierda de lo visible: en el celular la tabla se desplaza de costado. */
+  position: sticky;
+  left: 16px;
+  max-width: min(480px, calc(100vw - 96px));
+  margin: 12px 0 4px;
+  white-space: normal;
+}
+
+.notaRendicion {
+  position: sticky;
+  left: 16px;
+  max-width: calc(100vw - 96px);
+  white-space: normal;
+}
+
+.detalleLiquidacion > p {
+  white-space: normal;
+}
+
 .detalleLiquidacion {
   display: grid;
   gap: 8px;

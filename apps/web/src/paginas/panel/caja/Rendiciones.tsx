@@ -294,7 +294,7 @@ function Historial({ historial }: { historial: Rendicion[] }) {
                   </td>
                   <td className={reportes.numero}>{diferencia === 0 ? '—' : `${formatearConSigno(diferencia)} a la siguiente`}</td>
                   <td className={reportes.numero}>{r.comisionCobrada ? formatearPesos(r.comisionCobrada) : '—'}</td>
-                  <td>{liquidaciones.length || r.nota ? <BotonVer que={`la rendición del ${momento(r.creadoEn)}`} abierto={esta} onClick={() => setAbierta(esta ? null : r.id)} /> : null}</td>
+                  <td>{liquidaciones.length || r.nota || r.comisionPlataforma || r.comisionCobrada ? <BotonVer que={`la rendición del ${momento(r.creadoEn)}`} abierto={esta} onClick={() => setAbierta(esta ? null : r.id)} /> : null}</td>
                 </tr>
                 {esta ? (
                   <tr>
@@ -326,7 +326,8 @@ function Historial({ historial }: { historial: Rendicion[] }) {
                         </tbody>
                       </table>
                       ) : null}
-                      {r.nota ? <p className={clases.secundario}>Nota: {r.nota}</p> : null}
+                      <GananciaRendicion rendicion={r} />
+                      {r.nota ? <p className={`${clases.secundario} ${clases.notaRendicion}`}>Nota: {r.nota}</p> : null}
                     </td>
                   </tr>
                 ) : null}
@@ -336,5 +337,28 @@ function Historial({ historial }: { historial: Rendicion[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** Comisión de la plataforma de una rendición: bruta, impuestos que descontó y lo que entró a la caja. */
+function GananciaRendicion({ rendicion: r }: { rendicion: Rendicion }) {
+  if (!r.comisionPlataforma && !r.comisionCobrada) return null;
+  const calculada = r.comisionPlataforma - r.impuestosComision;
+  const diferencia = r.comisionCobrada - calculada;
+  return (
+    <dl className={`${clases.balance} ${clases.gananciaRendicion}`} aria-label={`Ganancia de la rendición del ${momento(r.creadoEn)}`}>
+      <dt>Comisión de la plataforma</dt>
+      <dd>{formatearPesos(r.comisionPlataforma)}</dd>
+      <dt>Impuestos que le descontó</dt>
+      <dd className={r.impuestosComision ? clases.negativo : undefined}>{r.impuestosComision ? `−${formatearPesos(r.impuestosComision)}` : formatearPesos(0)}</dd>
+      <dt className={clases.total}>Ganancia de la agencia (entró a la caja)</dt>
+      <dd className={`${clases.total} ${r.comisionCobrada > 0 ? clases.positivo : ''}`}>{formatearPesos(r.comisionCobrada)}</dd>
+      {diferencia !== 0 ? (
+        <>
+          <dt className={clases.secundario}>Diferencia con lo calculado ({formatearPesos(calculada)})</dt>
+          <dd className={clases.secundario}>{formatearConSigno(diferencia)}</dd>
+        </>
+      ) : null}
+    </dl>
   );
 }

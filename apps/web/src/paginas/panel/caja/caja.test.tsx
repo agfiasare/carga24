@@ -169,6 +169,9 @@ describe('Caja', () => {
     expect(within(cierres).getByText('Laura')).toBeInTheDocument();
     expect(within(cierres).getByText('Martín')).toBeInTheDocument();
     expect(within(cierres).getByRole('link', { name: /Ver detalle de el turno de Laura/ })).toHaveAttribute('href', '/panel/turnos/t1');
+    // La comisión va bruta: los impuestos se descuentan al rendir.
+    expect(within(liquidaciones).getByText('$ 460.500')).toBeInTheDocument();
+    expect(within(liquidaciones).getByText(/los impuestos se descuentan al rendir/)).toBeInTheDocument();
   });
 
   it('liquida los turnos elegidos sin mover plata', async () => {
@@ -295,6 +298,11 @@ describe('Rendiciones', () => {
     expect(within(historial).getByText('$ 40.365')).toBeInTheDocument();
     await userEvent.click(within(historial).getByRole('button', { name: /Ver detalle de la rendición/ }));
     expect(within(historial).getByRole('table', { name: /Liquidaciones de la rendición/ })).toHaveTextContent('3 turnos');
+    const ganancia = within(historial).getByLabelText(/Ganancia de la rendición/);
+    expect(ganancia).toHaveTextContent('Comisión de la plataforma$ 45.000');
+    expect(ganancia).toHaveTextContent('−$ 4.635');
+    expect(ganancia).toHaveTextContent('Ganancia de la agencia (entró a la caja)$ 40.365');
+    expect(ganancia).not.toHaveTextContent('Diferencia con lo calculado');
 
     await userEvent.type(screen.getByLabelText('Monto rendido'), '6.400.000');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar rendición' }));
