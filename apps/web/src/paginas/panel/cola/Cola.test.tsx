@@ -32,6 +32,8 @@ const ahora = new Date().toISOString();
 const turno: Turno = {
   id: 't1',
   comisionPlataforma: 0,
+  impuestosComision: 0,
+  comisionNeta: 0,
   impuestosCargas: 0,
   impuestosExtracciones: 0,
   usuario: { id: 'laura', nombre: 'Laura' },

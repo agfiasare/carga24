@@ -32,6 +32,8 @@ afterEach(() => vi.unstubAllGlobals());
 const turno: ResumenTurno = {
   id: 't1',
   comisionPlataforma: 0,
+  impuestosComision: 0,
+  comisionNeta: 0,
   impuestosCargas: 0,
   impuestosExtracciones: 0,
   usuario: { id: 'laura', nombre: 'Laura' },
@@ -82,6 +84,12 @@ describe('Cerrar turno', () => {
     expect(within(medio).getByText('En efectivo').nextSibling).toHaveTextContent('+$ 350.000');
     expect(within(medio).getByText('Por transferencia').nextSibling).toHaveTextContent('+$ 1.000.000');
     expect(screen.getByText('Queda 1 pedido tomado')).toBeInTheDocument();
+    // El descuento cubre los impuestos del banco (no es ganancia); la ganancia es la comisión de la plataforma.
+    const descuento = screen.getByLabelText('Descuento e impuestos del banco');
+    expect(within(descuento).getByText('Descuento a jugadores y comisión de retiros').nextSibling).toHaveTextContent('$ 103.500');
+    const comision = screen.getByLabelText('Comisión de la plataforma y lo que se rinde');
+    expect(within(comision).getByText(/A rendir a la plataforma/).nextSibling).toHaveTextContent('+$ 1.246.500');
+    expect(screen.getByText(/no tiene comisión de rendición configurada/)).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText(/lo que hay realmente/), '940.000');
     expect(screen.getByText(/Falta \$ 10.000/)).toBeInTheDocument();
@@ -139,7 +147,7 @@ const liquidacion: LiquidacionTurnos = {
 const estadoCaja: EstadoCaja = {
   saldo: 95_000_000,
   impuestosRetiro: [],
-  gananciaSemana: 81_240_000,
+  comisionSemana: { bruta: 8_366_250, impuestos: 861_724, neta: 7_504_526 },
   turnosAbiertos: [],
   turnosSinLiquidar: [{ ...turno, cerradoEn: ahora }],
   sinTurnoSinLiquidar: { cantidad: 0, desde: null, resultado: 0, cargasNetas: 0, retirosFichas: 0 },
@@ -152,12 +160,24 @@ describe('Caja', () => {
     apiFalsa({
       'GET /auth/staff/yo': respuesta(200, yo()),
       'GET /caja': respuesta(200, estadoCaja),
+      'GET /turnos/t1/comprobante': respuesta(200, {
+        ...turno,
+        cerradoEn: ahora,
+        pedidos: [{ id: 7, tipo: 'carga', canal: 'manual', medioPago: 'otra_cuenta', monto: 776_000, montoPagado: 800_000, ganancia: 24_000, impuesto: 0, impuestosOperacion: 24_800, ejecutadoEn: ahora, jugador: 'ana' }],
+      }),
     });
     montar('/panel/caja', '/panel/caja', <Caja />);
     expect(await screen.findByText('Saldo de la caja')).toBeInTheDocument();
     const sinLiquidar = screen.getByRole('region', { name: 'Turnos sin liquidar' });
     expect(within(sinLiquidar).getAllByText('+$ 1.350.000')).toHaveLength(2);
     expect(within(screen.getByRole('region', { name: 'Movimientos de la caja' })).getByText('Cierre de turno')).toBeInTheDocument();
+    expect(screen.getByText('Comisión de la plataforma de la semana').nextSibling).toHaveTextContent('$ 75.045,26');
+    // El ojito de un cierre despliega los pedidos del turno.
+    const movimientos = screen.getByRole('region', { name: 'Movimientos de la caja' });
+    await userEvent.click(within(movimientos).getByRole('button', { name: /Ver detalle de Turno de Laura/ }));
+    const pedidos = await within(movimientos).findByRole('table', { name: 'Pedidos del turno' });
+    expect(within(pedidos).getByRole('row', { name: /Carga #7/ })).toHaveTextContent('+$ 8.000');
+    expect(within(pedidos).getByRole('row', { name: /Carga #7/ })).toHaveTextContent('−$ 248');
 
     const liquidaciones = screen.getByRole('region', { name: 'Liquidaciones' });
     expect(within(liquidaciones).getByText('2 turnos')).toBeInTheDocument();

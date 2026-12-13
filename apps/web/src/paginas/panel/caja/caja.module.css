@@ -346,6 +346,13 @@ dd.total {
   white-space: normal;
 }
 
+/* Tabla dentro de un detalle que no ocupa todo el ancho de la de afuera (que puede ser más ancha que la pantalla). */
+.tablaAjustada {
+  width: auto !important;
+  max-width: 100%;
+  justify-self: start;
+}
+
 .detalleLiquidacion {
   display: grid;
   gap: 8px;

@@ -128,7 +128,8 @@ describe('Turnos, caja y rendiciones', () => {
       expect(body.turnosSinLiquidar.map((t: { usuario: { nombre: string } }) => t.usuario.nombre)).toEqual(['Laura', 'Sofi']);
       expect(body.turnosAbiertos.map((t: { usuario: { nombre: string }; resultado: number }) => [t.usuario.nombre, t.resultado])).toEqual([['Admin', 420_000]]);
       expect(body.movimientos[0]).toMatchObject({ tipo: 'cierre_turno', monto: 0, saldoPosterior: 2_850_000, turno: { usuario: 'Sofi' } });
-      expect(body.gananciaSemana).toBe(170_000);
+      // Sin comisión configurada en la plataforma, la de la semana es 0.
+      expect(body.comisionSemana).toEqual({ bruta: 0, impuestos: 0, neta: 0 });
     });
 
     it('el retiro del dueño pide el permiso y no deja sacar más que el saldo', async () => {
@@ -416,6 +417,10 @@ describe('Turnos, caja y rendiciones', () => {
           comisionPlataforma: Math.round(carga.monto * 0.025),
         });
         expect(liquidada.turnos[0]).toMatchObject({ resultado: transferido - carga.impuestosOperacion });
+        // El turno muestra la comisión estimada (bruta, sus impuestos y neta); la de la semana la suma.
+        const turnoCerrado = (await admin.get(`${API}/turnos/${turnoId}`).expect(200)).body;
+        expect(turnoCerrado).toMatchObject({ comisionPlataforma: Math.round(carga.monto * 0.025), impuestosComision: 0, comisionNeta: Math.round(carga.monto * 0.025) });
+        expect((await admin.get(`${API}/caja`).expect(200)).body.comisionSemana.bruta).toBeGreaterThanOrEqual(Math.round(carga.monto * 0.025));
 
         // Sin turno (admin): la carga y sus impuestos, en dos movimientos.
         const { body: sinTurno } = await admin.post(`${API}/pedidos`).send({ tipo: 'carga', jugadorId, plataformaId, monto: 2_000_000, medioPago: 'otra_cuenta' }).expect(201);

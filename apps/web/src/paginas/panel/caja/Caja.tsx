@@ -91,9 +91,11 @@ export function Caja() {
               ))}
             </div>
             <div className={reportes.indicador}>
-              <span className={reportes.indicadorTitulo}>Ganancia de la semana (comisión)</span>
-              <span className={`${reportes.indicadorValor} ${clases.positivo}`}>{formatearPesos(datos.gananciaSemana)}</span>
-              <span className={reportes.indicadorDetalle}>Desde el lunes</span>
+              <span className={reportes.indicadorTitulo}>Comisión de la plataforma de la semana</span>
+              <span className={`${reportes.indicadorValor} ${clases.positivo}`}>{formatearPesos(datos.comisionSemana.neta)}</span>
+              <span className={reportes.indicadorDetalle}>
+                Desde el lunes: {formatearPesos(datos.comisionSemana.bruta)} menos impuestos {formatearPesos(datos.comisionSemana.impuestos)}. Estimada: se cobra al rendir.
+              </span>
             </div>
           </div>
 
@@ -253,8 +255,9 @@ export function DetalleLiquidacion({ liquidacion: l }: { liquidacion: Liquidacio
   );
 }
 
-/** Movimientos de la caja con el saldo después de cada uno; el ojito abre el turno de un cierre. */
+/** Movimientos de la caja con el saldo después de cada uno; el ojito de un cierre despliega los pedidos del turno. */
 export function TablaMovimientos({ movimientos, vacio }: { movimientos: MovimientoCaja[]; vacio: string }) {
+  const [abierto, setAbierto] = useState<string | null>(null);
   if (movimientos.length === 0) return <p className={panel.vacio}>{vacio}</p>;
   return (
     <div className={panel.envoltorioTabla}>
@@ -271,8 +274,11 @@ export function TablaMovimientos({ movimientos, vacio }: { movimientos: Movimien
           </tr>
         </thead>
         <tbody>
-          {movimientos.map((m) => (
-            <tr key={m.id}>
+          {movimientos.map((m) => {
+            const esta = abierto === m.id;
+            return (
+            <Fragment key={m.id}>
+            <tr className={esta ? panel.filaAbierta : undefined}>
               <td>{momento(m.creadoEn)}</td>
               <td>
                 <span className={`${clases.insignia} ${clases[m.tipo] ?? ''}`}>{TIPOS[m.tipo]}</span>
@@ -283,11 +289,73 @@ export function TablaMovimientos({ movimientos, vacio }: { movimientos: Movimien
               <td className={reportes.numero}>
                 <strong>{formatearPesos(m.saldoPosterior)}</strong>
               </td>
-              <td>{m.tipo === 'cierre_turno' && m.turno ? <BotonVer que={detalleMovimiento(m)} a={`/panel/turnos/${m.turno.id}`} /> : null}</td>
+              <td>{m.tipo === 'cierre_turno' && m.turno ? <BotonVer que={detalleMovimiento(m)} abierto={esta} onClick={() => setAbierto(esta ? null : m.id)} /> : null}</td>
             </tr>
-          ))}
+            {esta && m.turno ? (
+              <tr className={panel.filaDetalle}>
+                <td colSpan={7}>
+                  <PedidosDelTurno turnoId={m.turno.id} />
+                </td>
+              </tr>
+            ) : null}
+            </Fragment>
+            );
+          })}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Las cargas y retiros que se cerraron en un turno, con link al turno y a su comprobante. */
+function PedidosDelTurno({ turnoId }: { turnoId: string }) {
+  const { datos, error } = useConsulta(() => caja.comprobante(turnoId), [turnoId]);
+  if (error) return <Aviso tipo="error">{error.message}</Aviso>;
+  if (!datos) return <p className={panel.explicacion}>Cargando los pedidos del turno…</p>;
+  return (
+    <div className={clases.detalleLiquidacion}>
+      <p className={panel.tituloDetalle}>
+        Pedidos del turno ({datos.cantidadCargas} {datos.cantidadCargas === 1 ? 'carga' : 'cargas'}, {datos.cantidadRetiros} {datos.cantidadRetiros === 1 ? 'retiro' : 'retiros'})
+      </p>
+      {datos.pedidos.length === 0 ? (
+        <p className={panel.explicacion}>No se acreditó ni pagó ningún pedido en este turno.</p>
+      ) : (
+        <table className={`${panel.tabla} ${clases.tablaAjustada}`} aria-label="Pedidos del turno">
+          <thead>
+            <tr>
+              <th scope="col">Pedido</th>
+              <th scope="col">Hora</th>
+              <th scope="col">Jugador</th>
+              <th scope="col">Medio</th>
+              <th scope="col" className={reportes.numero}>Dinero</th>
+              <th scope="col" className={reportes.numero}>Fichas</th>
+              <th scope="col" className={reportes.numero}>Impuestos banco</th>
+            </tr>
+          </thead>
+          <tbody>
+            {datos.pedidos.map((p) => {
+              const dinero = p.tipo === 'carga' ? (p.montoPagado ?? p.monto) : -p.monto;
+              const fichas = p.tipo === 'carga' ? p.monto : -(p.montoPagado ?? p.monto);
+              return (
+                <tr key={p.id}>
+                  <td>
+                    {p.tipo === 'carga' ? 'Carga' : 'Retiro'} #{p.id}
+                  </td>
+                  <td>{formatearHora(p.ejecutadoEn)}</td>
+                  <td>{p.jugador ?? '—'}</td>
+                  <td>{p.medioPago === 'efectivo' ? 'Efectivo' : 'Transferencia'}</td>
+                  <td className={`${reportes.numero} ${signo(dinero) ?? ''}`}>{formatearConSigno(dinero)}</td>
+                  <td className={reportes.numero}>{formatearConSigno(fichas)}</td>
+                  <td className={reportes.numero}>{p.impuestosOperacion ? formatearConSigno(-p.impuestosOperacion) : '—'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className={panel.explicacion}>
+        <Link to={`/panel/turnos/${turnoId}`}>Ver el turno</Link> · <Link to={`/panel/turnos/${turnoId}/comprobante`}>Ver el comprobante</Link>
+      </p>
     </div>
   );
 }

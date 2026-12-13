@@ -29,8 +29,11 @@ export interface Turno {
   retirosFichas: number;
   /** Lo que retiene la plataforma al facturar (no le saca fichas al jugador). */
   impuesto: number;
-  /** Comisión que la plataforma le paga a la agencia sobre el neto. */
+  /** Comisión que la plataforma le paga a la agencia sobre el neto, antes de sus impuestos (estimada: se cobra al rendir). */
   comisionPlataforma: number;
+  /** Impuestos que la plataforma le descuenta a esa comisión y lo que queda (estimado). */
+  impuestosComision: number;
+  comisionNeta: number;
   /** Impuestos del banco sobre las transferencias del turno: salen de la caja al cerrarlo, aparte del resultado. */
   impuestosCargas: number;
   impuestosExtracciones: number;
@@ -117,7 +120,8 @@ export interface EstadoCaja {
   saldo: number;
   /** Impuestos del retiro del dueño (sobre lo que se saca). */
   impuestosRetiro: { nombre: string; pb: number }[];
-  gananciaSemana: number;
+  /** Comisión de la plataforma por lo operado desde el lunes: bruta, sus impuestos y neta (se cobra al rendir). */
+  comisionSemana: { bruta: number; impuestos: number; neta: number };
   turnosAbiertos: Turno[];
   /** Turnos cerrados que todavía no entraron en una liquidación. */
   turnosSinLiquidar: Turno[];

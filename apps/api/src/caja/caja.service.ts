@@ -81,7 +81,7 @@ export class CajaService {
     private readonly eventos: EventosPedidos,
   ) {}
 
-  private presentarTurno(t: TurnoConPersonas, b: Balance & { efectivoCobrado: number; efectivoPagado: number }) {
+  private presentarTurno(t: TurnoConPersonas, b: Balance & { efectivoCobrado: number; efectivoPagado: number; impuestosComision: number; comisionNeta: number }) {
     return {
       id: t.id,
       usuario: { id: t.usuario.id, nombre: nombreDe(t.usuario) },
@@ -101,12 +101,12 @@ export class CajaService {
   /** Balance de un turno: el congelado si está cerrado, el de este momento si sigue abierto. */
   private async conBalance(t: TurnoConPersonas) {
     // La comisión de la plataforma no se congela en el turno: cada pedido guarda la suya y no cambia.
-    const comisionPlataforma = async () =>
-      (await this.prisma.pedido.aggregate({ where: { turnoId: t.id, estado: { in: ['acreditado', 'pagado'] } }, _sum: { comisionPlataforma: true } }))._sum.comisionPlataforma ?? 0;
+    // Es una estimación: la plataforma la paga (menos sus impuestos) recién al rendir.
+    const c = await comisionDelPeriodo(this.prisma, { turnoId: t.id });
     const b: Balance = t.cerradoEn
-      ? { cantidadCargas: t.cantidadCargas, cantidadRetiros: t.cantidadRetiros, ingresos: t.ingresos, comision: t.comision, cargasNetas: t.cargasNetas, premios: t.premios, retirosFichas: t.retirosFichas, impuesto: t.impuesto, comisionPlataforma: await comisionPlataforma(), impuestosCargas: t.impuestosCargas, impuestosExtracciones: t.impuestosExtracciones, resultado: t.resultado }
+      ? { cantidadCargas: t.cantidadCargas, cantidadRetiros: t.cantidadRetiros, ingresos: t.ingresos, comision: t.comision, cargasNetas: t.cargasNetas, premios: t.premios, retirosFichas: t.retirosFichas, impuesto: t.impuesto, comisionPlataforma: c.bruta, impuestosCargas: t.impuestosCargas, impuestosExtracciones: t.impuestosExtracciones, resultado: t.resultado }
       : await balance(this.prisma, { turnoId: t.id });
-    return this.presentarTurno(t, { ...b, ...(await efectivo(this.prisma, { turnoId: t.id })) });
+    return this.presentarTurno(t, { ...b, comisionPlataforma: c.bruta, impuestosComision: c.totalImpuestos, comisionNeta: c.neta, ...(await efectivo(this.prisma, { turnoId: t.id })) });
   }
 
   // ---------- Turnos ----------
@@ -286,7 +286,7 @@ export class CajaService {
       this.prisma.turno.findMany({ where: { cerradoEn: null }, include: { usuario: PERSONA, cerradoPor: PERSONA }, orderBy: { abiertoEn: 'asc' } }),
       this.prisma.turno.findMany({ where: { cerradoEn: { not: null }, liquidacionId: null }, include: { usuario: PERSONA, cerradoPor: PERSONA }, orderBy: { cerradoEn: 'asc' } }),
       this.sinTurnoSinLiquidar(this.prisma),
-      this.prisma.pedido.aggregate({ where: { ...CERRADOS, ejecutadoEn: { gte: inicioDeSemana() } }, _sum: { ganancia: true } }),
+      comisionDelPeriodo(this.prisma, { ...CERRADOS, ejecutadoEn: { gte: inicioDeSemana() } }),
       this.prisma.movimientoCaja.findMany({ include: { creadoPor: PERSONA, turno: { include: { usuario: PERSONA } } }, orderBy: { creadoEn: 'desc' }, take: 50 }),
       this.prisma.configuracion.findUnique({ where: { clave: 'liquidacion.impuestos' } }),
       this.prisma.liquidacionTurnos.findMany({ ...LIQUIDACION, orderBy: { creadoEn: 'desc' }, take: 30 }),
@@ -295,7 +295,8 @@ export class CajaService {
       saldo,
       // Para mostrar al retirar cuánto sale con los impuestos.
       impuestosRetiro: impuestosDe(impuestosRetiro?.valor),
-      gananciaSemana: semana._sum.ganancia ?? 0,
+      // Comisión de la plataforma por lo operado desde el lunes: bruta, sus impuestos y lo que queda (se cobra al rendir).
+      comisionSemana: { bruta: semana.bruta, impuestos: semana.totalImpuestos, neta: semana.neta },
       turnosAbiertos: await Promise.all(abiertos.map((t) => this.conBalance(t))),
       turnosSinLiquidar: await Promise.all(sinLiquidar.map((t) => this.conBalance(t))),
       sinTurnoSinLiquidar: sinTurno,
