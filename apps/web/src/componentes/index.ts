@@ -18,3 +18,4 @@ export * from './plantillas/PlantillaJugador/PlantillaJugador';
 export * from './moleculas/CuponPromo/CuponPromo';
 export * from './atomos/LogoCargando/LogoCargando';
 export * from './atomos/BotonVer/BotonVer';
+export * from './organismos/Conversacion/Conversacion';

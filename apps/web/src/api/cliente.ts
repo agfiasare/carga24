@@ -50,3 +50,18 @@ export async function api<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   }
   return datos as T;
 }
+
+/** Envía un formulario (multipart), para pedidos, comprobantes y el chat con archivo. */
+export async function enviarFormulario<T>(ruta: string, formulario: FormData): Promise<T> {
+  let respuesta: Response;
+  try {
+    respuesta = await seguirPeticion(fetch(`/api/v1${ruta}`, { method: 'POST', credentials: 'same-origin', body: formulario }));
+  } catch {
+    throw new ErrorApi(0, 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.');
+  }
+  const datos = (await respuesta.json().catch(() => ({}))) as { mensaje?: string; errores?: { campo: string; mensaje: string }[] };
+  // El servidor web corta los envíos demasiado grandes antes de llegar a la API (sin cuerpo JSON).
+  if (respuesta.status === 413 && !datos.mensaje) throw new ErrorApi(413, 'El archivo es demasiado grande.');
+  if (!respuesta.ok) throw new ErrorApi(respuesta.status, datos.mensaje ?? 'Algo salió mal. Probá de nuevo.', undefined, datos.errores);
+  return datos as T;
+}

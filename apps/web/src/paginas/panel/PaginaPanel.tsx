@@ -1,11 +1,12 @@
 import type { Permiso } from '@carga24/shared';
-import { BarChart3, Calculator, FileClock, HandCoins, House, KeyRound, Landmark, ListTodo, Megaphone, Settings, Shield, Ticket, UserCog, Users, Wallet } from 'lucide-react';
+import { BarChart3, Calculator, FileClock, HandCoins, House, KeyRound, Landmark, ListTodo, Megaphone, MessagesSquare, Settings, Shield, Ticket, UserCog, Users, Wallet } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { authStaff } from '../../api/auth';
 import { Aviso, PlantillaPanel, type ItemMenu } from '../../componentes';
 import { useSesionStaff } from '../../sesion/sesion';
 import { BarraTurno } from './caja/BarraTurno';
+import { useChatEnVivo } from './mensajes/chatEnVivo';
 
 /** Permisos efectivos de quien está en el panel. */
 export function usePermisos() {
@@ -21,6 +22,7 @@ const SECCIONES: (ItemMenu & { permisos?: Permiso[]; sinPermisos?: Permiso[] })[
   // Quien ve pedidos arranca en la cola; el resto, en Inicio.
   { a: '/panel', texto: 'Inicio', icono: <House size={18} />, sinPermisos: ['pedidos.ver'] },
   { a: '/panel/cola', texto: 'Cola', icono: <ListTodo size={18} />, permisos: ['pedidos.ver'] },
+  { a: '/panel/mensajes', texto: 'Mensajes', icono: <MessagesSquare size={18} />, permisos: ['chat.ver'] },
   { a: '/panel/jugadores', texto: 'Jugadores', icono: <Users size={18} />, permisos: ['jugadores.ver'] },
   { a: '/panel/caja', texto: 'Caja', icono: <Wallet size={18} />, permisos: ['caja.ver'] },
   { a: '/panel/arqueo', texto: 'Arqueo', icono: <Calculator size={18} />, permisos: ['caja.ver'] },
@@ -39,7 +41,10 @@ const SECCIONES: (ItemMenu & { permisos?: Permiso[]; sinPermisos?: Permiso[] })[
 /** El menú muestra solo lo que la persona puede usar (la API igual controla cada acción). */
 export function useSecciones() {
   const { algunoDe } = usePermisos();
-  return SECCIONES.filter((s) => (!s.permisos || algunoDe(...s.permisos)) && !(s.sinPermisos && algunoDe(...s.sinPermisos)));
+  const { sinLeer } = useChatEnVivo();
+  return SECCIONES.filter((s) => (!s.permisos || algunoDe(...s.permisos)) && !(s.sinPermisos && algunoDe(...s.sinPermisos))).map((s) =>
+    s.a === '/panel/mensajes' ? { ...s, globo: sinLeer } : s,
+  );
 }
 
 export interface PaginaPanelProps {

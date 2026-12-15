@@ -1,6 +1,6 @@
-import type { EstadoPedido, ModoComision, TramoComision, TipoPedido } from '@carga24/shared';
-import { seguirPeticion } from './actividad';
-import { api, ErrorApi } from './cliente';
+import { COMPROBANTE_TAMANO_MAXIMO, type EstadoPedido, type ModoComision, type TramoComision, type TipoPedido } from '@carga24/shared';
+import { prepararArchivo } from '../comun/archivos';
+import { api, enviarFormulario } from './cliente';
 
 export interface CuentaPropia {
   id: string;
@@ -66,19 +66,6 @@ export interface Novedad {
   publicadaEn: string | null;
 }
 
-/** Envía un formulario (multipart), para pedidos y comprobantes con archivo. */
-async function enviarFormulario<T>(ruta: string, formulario: FormData): Promise<T> {
-  let respuesta: Response;
-  try {
-    respuesta = await seguirPeticion(fetch(`/api/v1${ruta}`, { method: 'POST', credentials: 'same-origin', body: formulario }));
-  } catch {
-    throw new ErrorApi(0, 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.');
-  }
-  const datos = (await respuesta.json().catch(() => ({}))) as { mensaje?: string; errores?: { campo: string; mensaje: string }[] };
-  if (!respuesta.ok) throw new ErrorApi(respuesta.status, datos.mensaje ?? 'Algo salió mal. Probá de nuevo.', undefined, datos.errores);
-  return datos as T;
-}
-
 export const portal = {
   parametros: () => api<ParametrosPortal>('GET', '/yo/parametros'),
   cuentas: () => api<CuentaPropia[]>('GET', '/yo/cuentas'),
@@ -91,19 +78,19 @@ export const portal = {
     return api<{ total: number; pagina: number; porPagina: number; pedidos: PedidoJugador[] }>('GET', `/yo/pedidos?${q.toString()}`);
   },
   pedido: (id: number) => api<PedidoJugadorDetalle>('GET', `/yo/pedidos/${id}`),
-  pedir: (datos: { tipo: TipoPedido; monto: number; cuentaId: string; archivo?: File; codigoPromo?: string; plataformaId?: string }) => {
+  pedir: async (datos: { tipo: TipoPedido; monto: number; cuentaId: string; archivo?: File; codigoPromo?: string; plataformaId?: string }) => {
     const f = new FormData();
     f.append('tipo', datos.tipo);
     f.append('monto', String(datos.monto));
     f.append('cuentaId', datos.cuentaId);
     if (datos.codigoPromo) f.append('codigoPromo', datos.codigoPromo);
     if (datos.plataformaId) f.append('plataformaId', datos.plataformaId);
-    if (datos.archivo) f.append('archivo', datos.archivo);
+    if (datos.archivo) f.append('archivo', await prepararArchivo(datos.archivo, COMPROBANTE_TAMANO_MAXIMO));
     return enviarFormulario<PedidoJugadorDetalle>('/yo/pedidos', f);
   },
-  adjuntar: (id: number, archivo: File) => {
+  adjuntar: async (id: number, archivo: File) => {
     const f = new FormData();
-    f.append('archivo', archivo);
+    f.append('archivo', await prepararArchivo(archivo, COMPROBANTE_TAMANO_MAXIMO));
     return enviarFormulario<unknown>(`/yo/pedidos/${id}/comprobantes`, f);
   },
   urlComprobante: (id: string) => `/api/v1/yo/comprobantes/${encodeURIComponent(id)}`,

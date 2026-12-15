@@ -11,6 +11,7 @@ import { Inicio } from './paginas/jugador/portal/Inicio';
 import { Novedades } from './paginas/jugador/portal/Novedades';
 import { PedidoDetalle } from './paginas/jugador/portal/PedidoDetalle';
 import { Retirar } from './paginas/jugador/portal/Retirar';
+import { WidgetChat } from './paginas/jugador/portal/WidgetChat';
 import { Registro } from './paginas/jugador/Registro';
 import { IngresoPanel } from './paginas/panel/IngresoPanel';
 import { Caja } from './paginas/panel/caja/Caja';
@@ -20,6 +21,8 @@ import { Rendiciones } from './paginas/panel/caja/Rendiciones';
 import { Arqueo } from './paginas/panel/caja/Arqueo';
 import { CuentasCobro } from './paginas/panel/CuentasCobro';
 import { ProveedorTurno } from './paginas/panel/caja/turno';
+import { Mensajes } from './paginas/panel/mensajes/Mensajes';
+import { ProveedorChatStaff } from './paginas/panel/mensajes/chatEnVivo';
 import { Cola } from './paginas/panel/cola/Cola';
 import { InicioPanel } from './paginas/panel/InicioPanel';
 import { JugadorDetalle } from './paginas/panel/JugadorDetalle';
@@ -63,6 +66,7 @@ function RutasJugador() {
             element={
               <ProveedorPortalEnVivo>
                 <Outlet />
+                <WidgetChat />
               </ProveedorPortalEnVivo>
             }
           >
@@ -92,7 +96,9 @@ function RutasPanel() {
           <Route
             element={
               <ProveedorTurno>
-                <Outlet />
+                <ProveedorChatStaff>
+                  <Outlet />
+                </ProveedorChatStaff>
               </ProveedorTurno>
             }
           >
@@ -104,6 +110,8 @@ function RutasPanel() {
             <Route path="/panel/rendiciones" element={<Rendiciones />} />
             <Route path="/panel/arqueo" element={<Arqueo />} />
             <Route path="/panel/cuentas-cobro" element={<CuentasCobro />} />
+            <Route path="/panel/mensajes" element={<Mensajes />} />
+            <Route path="/panel/mensajes/:jugadorId" element={<Mensajes />} />
             <Route path="/panel/jugadores" element={<Jugadores />} />
             <Route path="/panel/jugadores/:id" element={<JugadorDetalle />} />
             <Route path="/panel/staff" element={<Staff />} />

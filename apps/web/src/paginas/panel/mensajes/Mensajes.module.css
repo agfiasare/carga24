@@ -1,0 +1,232 @@
+/* Alto fijo: la bandeja y la conversación se desplazan por dentro, la caja de escribir queda siempre a la vista. */
+.mensajes {
+  display: grid;
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  gap: 16px;
+  height: calc(100dvh - 190px);
+  min-height: 420px;
+}
+
+.bandeja,
+.lado {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-superficie);
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-lg);
+}
+
+.bandeja {
+  gap: 10px;
+  padding: 12px;
+}
+
+.filtros {
+  display: flex;
+  gap: 4px;
+}
+
+.filtros button {
+  flex: 1;
+  min-height: 34px;
+  border: 1px solid var(--color-borde);
+  border-radius: var(--radio-md);
+  background: transparent;
+  color: var(--color-texto-secundario);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.filtros .filtroActivo {
+  background: var(--color-primario);
+  border-color: var(--color-primario);
+  color: var(--color-sobre-primario);
+}
+
+.lista {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -12px -12px;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--color-borde);
+}
+
+.vacia {
+  padding: 16px 12px;
+  color: var(--color-texto-secundario);
+  font-size: 14px;
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-borde);
+  border-left: 3px solid transparent;
+  color: var(--color-texto);
+  text-decoration: none;
+}
+
+.item:hover {
+  background: var(--color-fondo);
+}
+
+.elegido {
+  background: var(--color-fondo);
+  border-left-color: var(--color-primario);
+}
+
+.resuelta {
+  opacity: 0.7;
+}
+
+.itemArriba,
+.itemAbajo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cuando {
+  flex: none;
+  font-size: 12px;
+  color: var(--color-texto-secundario);
+}
+
+.vista {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--color-texto-secundario);
+}
+
+.noLeidos {
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-error);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+
+.lado {
+  overflow: hidden;
+}
+
+.nada {
+  margin: auto;
+  max-width: 360px;
+  padding: 24px;
+  text-align: center;
+  color: var(--color-texto-secundario);
+  font-size: 14px;
+}
+
+.chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--color-borde);
+}
+
+.volver {
+  display: none;
+  place-items: center;
+  width: var(--tamano-tactil);
+  height: var(--tamano-tactil);
+  border: 0;
+  background: transparent;
+  color: var(--color-texto);
+  cursor: pointer;
+}
+
+.quien {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.quien span {
+  font-size: 13px;
+  color: var(--color-texto-secundario);
+}
+
+.accionesChat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.enlace {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-texto);
+}
+
+.cuerpo {
+  flex: 1;
+  min-height: 0;
+  background: var(--color-fondo);
+}
+
+/* Celular y tablet: una columna. Con una conversación elegida se ve solo ella (con flecha para volver). */
+@media (max-width: 900px) {
+  .mensajes {
+    grid-template-columns: minmax(0, 1fr);
+    height: calc(100dvh - 210px);
+  }
+
+  .conElegida .bandeja {
+    display: none;
+  }
+
+  .mensajes:not(.conElegida) .lado {
+    display: none;
+  }
+
+  .volver {
+    display: grid;
+  }
+
+  /* Celular: la conversación ocupa casi toda la pantalla; se llega bajando un poco. */
+  .conElegida {
+    height: calc(100dvh - 24px);
+  }
+
+  .accionesChat {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+}
+
+.quien .sinCorte {
+  white-space: nowrap;
+}

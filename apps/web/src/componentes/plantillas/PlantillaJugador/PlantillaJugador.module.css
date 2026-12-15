@@ -68,7 +68,8 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px 16px 96px;
+  /* Abajo: lugar para el menú y el botón flotante del chat. */
+  padding: 20px 16px 150px;
 }
 
 .volver {

@@ -81,6 +81,16 @@ enum TipoComprobante {
   retiro
 }
 
+enum AutorMensaje {
+  jugador
+  staff
+}
+
+enum EstadoConversacion {
+  abierta
+  resuelta
+}
+
 enum EstadoLiquidacion {
   abierta
   cerrada
@@ -133,6 +143,8 @@ model Usuario {
   rendiciones           Rendicion[]
   arqueos               Arqueo[]
   usuariosEnPlataformas UsuarioEnPlataforma[]
+  conversacion          Conversacion?         @relation("ConversacionDelJugador")
+  mensajesEnviados      MensajeChat[]         @relation("MensajesDelStaff")
 
   @@index([tipo])
   @@map("usuarios")
@@ -336,6 +348,7 @@ model Pedido {
   movimientoCaja    MovimientoCaja?
   eventos           EventoPedido[]
   comprobantes      Comprobante[]
+  mensajesChat      MensajeChat[]
 
   @@index([estado, creadoEn])
   @@index([jugadorId])
@@ -441,6 +454,49 @@ model Notificacion {
 
   @@index([usuarioId, leidaEn])
   @@map("notificaciones")
+}
+
+// ---------- Chat con la agencia ----------
+
+/// Una sola conversación por jugador, con todo el staff (transparente: quien tiene chat.ver ve todas).
+model Conversacion {
+  id              String             @id @default(uuid())
+  jugadorId       String             @unique @map("jugador_id")
+  estado          EstadoConversacion @default(abierta)
+  /// Para ordenar la bandeja sin contar mensajes.
+  ultimoMensajeEn DateTime           @default(now()) @map("ultimo_mensaje_en")
+  /// Hasta cuándo leyó el jugador (los mensajes del staff posteriores son "sin leer").
+  leidaJugadorEn  DateTime?          @map("leida_jugador_en")
+  /// Hasta cuándo leyó el staff (una marca compartida: si alguien la abrió, está leída para todos).
+  leidaStaffEn    DateTime?          @map("leida_staff_en")
+  creadoEn        DateTime           @default(now()) @map("creado_en")
+  jugador         Usuario            @relation("ConversacionDelJugador", fields: [jugadorId], references: [id], onDelete: Cascade)
+  mensajes        MensajeChat[]
+
+  @@index([ultimoMensajeEn])
+  @@map("conversaciones")
+}
+
+/// Mensajes del chat. No se editan ni se borran (quedan como registro).
+model MensajeChat {
+  id             String       @id @default(uuid())
+  conversacionId String       @map("conversacion_id")
+  autor          AutorMensaje
+  /// Quién del staff lo escribió. El jugador no lo ve: para él contesta "Carga24".
+  staffId        String?      @map("staff_id")
+  texto          String?
+  /// Pedido sobre el que se consulta (el jugador lo elige desde el detalle del pedido).
+  pedidoId       Int?         @map("pedido_id")
+  adjuntoClave   String?      @map("adjunto_clave")
+  adjuntoMime    String?      @map("adjunto_mime")
+  adjuntoBytes   Int?         @map("adjunto_bytes")
+  creadoEn       DateTime     @default(now()) @map("creado_en")
+  conversacion   Conversacion @relation(fields: [conversacionId], references: [id], onDelete: Cascade)
+  staff          Usuario?     @relation("MensajesDelStaff", fields: [staffId], references: [id], onDelete: SetNull)
+  pedido         Pedido?      @relation(fields: [pedidoId], references: [id], onDelete: SetNull)
+
+  @@index([conversacionId, creadoEn])
+  @@map("mensajes_chat")
 }
 
 // ---------- Configuración y auditoría ----------
