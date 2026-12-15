@@ -44,6 +44,12 @@ export function notificarVersionNueva(): void {
   });
 }
 
+/** Vuelve al estado inicial (solo para las pruebas). */
+export function olvidarVersionNueva(): void {
+  versionNueva = false;
+  avisar();
+}
+
 /** Recarga la página (aparte para poder reemplazarla en las pruebas). */
 export const navegador = { recargar: () => window.location.reload() };
 const recargar = () => navegador.recargar();

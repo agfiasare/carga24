@@ -1,4 +1,5 @@
-import type { EstadoPedido, MedioPago, ModoComision, TramoComision, MotivoRechazo, TipoPedido } from '@carga24/shared';
+import { COMPROBANTE_TAMANO_MAXIMO, type EstadoPedido, type MedioPago, type ModoComision, type TramoComision, type MotivoRechazo, type TipoPedido } from '@carga24/shared';
+import { prepararArchivo } from '../comun/archivos';
 import { seguirPeticion } from './actividad';
 import { api, ErrorApi } from './cliente';
 
@@ -100,7 +101,7 @@ export const pedidos = {
   async adjuntar(id: number, archivo: File, tipo: 'pago' | 'retiro' = 'pago'): Promise<Comprobante> {
     const formulario = new FormData();
     formulario.append('tipo', tipo);
-    formulario.append('archivo', archivo);
+    formulario.append('archivo', await prepararArchivo(archivo, COMPROBANTE_TAMANO_MAXIMO));
     let respuesta: Response;
     try {
       respuesta = await seguirPeticion(fetch(`/api/v1/pedidos/${id}/comprobantes`, { method: 'POST', credentials: 'same-origin', body: formulario }));

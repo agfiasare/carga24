@@ -35,6 +35,11 @@
 	# La web llama a la API en su mismo dominio (/api/...): sin CORS y con la cookie
 	# de sesión atada a cada dominio (la del jugador nunca viaja al panel y viceversa).
 	handle /api/* {
+		# Tope de tamaño de cualquier envío (comprobantes y adjuntos del chat son de hasta 10 MB y
+		# 5 MB; el resto es texto). Lo más grande se corta acá, antes de llegar a la API.
+		request_body {
+			max_size 12MB
+		}
 		reverse_proxy api:3000 {
 			# Una sola IP, la real: la API confía en un único salto (Caddy).
 			header_up X-Forwarded-For {client_ip}

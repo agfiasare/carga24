@@ -1,6 +1,7 @@
 import { formatearPesos } from '@carga24/shared';
 import { Fragment, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { MessageCircle } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router';
 import { jugadores, type JugadorPanel } from '../../api/gestion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
@@ -15,13 +16,25 @@ import propias from './reportes.module.css';
 export function JugadorDetalle() {
   const { id = '' } = useParams();
   const { tiene } = usePermisos();
+  const navegar = useNavigate();
   const { datos: jugador, setDatos, error } = useConsulta(() => jugadores.obtener(id), [id]);
   // Al confirmar el teléfono se vinculan pedidos: se avisa y se recarga la lista.
   const [vinculados, setVinculados] = useState<number | null>(null);
   const nombre = jugador ? (jugador.nombreUsuario ?? formatearTelefono(jugador.telefono)) : 'Jugador';
 
   return (
-    <PaginaPanel titulo={nombre} requiere={['jugadores.ver']} volver={<Link to="/panel/jugadores">← Jugadores</Link>}>
+    <PaginaPanel
+      titulo={nombre}
+      requiere={['jugadores.ver']}
+      volver={<Link to="/panel/jugadores">← Jugadores</Link>}
+      acciones={
+        jugador && tiene('chat.ver') ? (
+          <Boton variante="secundario" icono={<MessageCircle size={16} aria-hidden="true" />} onClick={() => navegar(`/panel/mensajes/${jugador.id}`)}>
+            {tiene('chat.responder') ? 'Enviar mensaje' : 'Ver mensajes'}
+          </Boton>
+        ) : undefined
+      }
+    >
       {error ? <Aviso tipo="error">{error.message}</Aviso> : null}
       {vinculados !== null ? (
         <Aviso tipo="ok">

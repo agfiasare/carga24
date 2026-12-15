@@ -34,7 +34,14 @@ describe('Limpiar lo operado antes de empezar (deploy/carga24.sh limpiar-operaci
         subidoPorId: (await prisma.usuario.findFirstOrThrow({ where: { tipo: 'staff' } })).id,
       },
     });
+    await prisma.conversacion.create({
+      data: {
+        jugadorId: (await prisma.usuario.findFirstOrThrow({ where: { tipo: 'jugador' } })).id,
+        mensajes: { create: { autor: 'jugador', texto: 'hola', adjuntoClave: 'chat/11111111-1111-1111-1111-111111111111', adjuntoMime: 'image/png', adjuntoBytes: 1 } },
+      },
+    });
     const antes = await contar(prisma);
+    expect(antes.mensajesChat).toBe(1);
     expect(antes.pedidos).toBeGreaterThan(0);
     expect(antes.jugadores).toBeGreaterThan(0);
     const staff = await prisma.usuario.count({ where: { tipo: 'staff' } });
@@ -45,10 +52,11 @@ describe('Limpiar lo operado antes de empezar (deploy/carga24.sh limpiar-operaci
     const devuelto = await limpiar(prisma, { borrar: async (clave) => void borrados.push(clave) });
 
     expect(devuelto).toEqual(antes);
-    expect(await contar(prisma)).toEqual({ jugadores: 0, pedidos: 0, turnos: 0, movimientosCaja: 0, arqueos: 0, rendiciones: 0, liquidaciones: 0 });
+    expect(await contar(prisma)).toEqual({ jugadores: 0, pedidos: 0, turnos: 0, movimientosCaja: 0, arqueos: 0, rendiciones: 0, liquidaciones: 0, mensajesChat: 0 });
     expect(await prisma.comprobante.count()).toBe(0);
     expect(await prisma.notificacion.count()).toBe(0);
-    expect(borrados).toEqual(['comprobantes/00000000-0000-0000-0000-000000000000']);
+    expect(await prisma.conversacion.count()).toBe(0);
+    expect(borrados).toEqual(['comprobantes/00000000-0000-0000-0000-000000000000', 'chat/11111111-1111-1111-1111-111111111111']);
     expect(await saldoCaja(prisma)).toBe(0);
     expect(await prisma.usuario.count({ where: { tipo: 'staff' } })).toBe(staff);
     expect(await prisma.configuracion.count()).toBe(configuracion);
@@ -67,7 +75,7 @@ describe('Limpiar lo operado antes de empezar (deploy/carga24.sh limpiar-operaci
     const devuelto = await limpiar(prisma, { borrar: async () => undefined }, { dejarJugadores: true });
 
     expect(devuelto).toEqual({ ...antes, jugadores: 0 });
-    expect(await contar(prisma)).toEqual({ jugadores: antes.jugadores, pedidos: 0, turnos: 0, movimientosCaja: 0, arqueos: 0, rendiciones: 0, liquidaciones: 0 });
+    expect(await contar(prisma)).toEqual({ jugadores: antes.jugadores, pedidos: 0, turnos: 0, movimientosCaja: 0, arqueos: 0, rendiciones: 0, liquidaciones: 0, mensajesChat: 0 });
     expect(await saldoCaja(prisma)).toBe(0);
     expect(await prisma.plataforma.findMany({ orderBy: { id: 'asc' } })).toEqual(plataformas);
   });

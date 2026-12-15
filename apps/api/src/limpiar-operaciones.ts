@@ -6,7 +6,7 @@
  *   Con `--dejar-jugadores` (en contar o borrar) no toca los jugadores ni sus cuentas: solo lo operado.
  *
  * Borra: pedidos (con sus eventos y comprobantes, también los archivos), turnos, movimientos de caja,
- * arqueos, rendiciones, liquidaciones, notificaciones y los jugadores (con sus cuentas y sesiones).
+ * arqueos, rendiciones, liquidaciones, notificaciones, el chat (con sus adjuntos) y los jugadores (con sus cuentas y sesiones).
  * Deja: el staff y sus perfiles, plataformas, cuentas de cobro, configuración, promociones, novedades
  * y la auditoría (la base no deja borrarla). La numeración de pedidos vuelve a empezar en 1.
  */
@@ -25,10 +25,11 @@ export interface Conteo {
   arqueos: number;
   rendiciones: number;
   liquidaciones: number;
+  mensajesChat: number;
 }
 
 export async function contar(prisma: PrismaService): Promise<Conteo> {
-  const [jugadores, pedidos, turnos, movimientosCaja, arqueos, rendiciones, liquidaciones] = await Promise.all([
+  const [jugadores, pedidos, turnos, movimientosCaja, arqueos, rendiciones, liquidaciones, mensajesChat] = await Promise.all([
     prisma.usuario.count({ where: { tipo: 'jugador' } }),
     prisma.pedido.count(),
     prisma.turno.count(),
@@ -37,19 +38,24 @@ export async function contar(prisma: PrismaService): Promise<Conteo> {
     prisma.rendicion.count(),
     // Liquidaciones de turnos y las de comisiones de operadores.
     Promise.all([prisma.liquidacionTurnos.count(), prisma.liquidacion.count()]).then(([a, b]) => a + b),
+    prisma.mensajeChat.count(),
   ]);
-  return { jugadores, pedidos, turnos, movimientosCaja, arqueos, rendiciones, liquidaciones };
+  return { jugadores, pedidos, turnos, movimientosCaja, arqueos, rendiciones, liquidaciones, mensajesChat };
 }
 
 export async function limpiar(prisma: PrismaService, archivos: Pick<AlmacenArchivos, 'borrar'>, opciones: { dejarJugadores?: boolean } = {}): Promise<Conteo> {
   const antes = await contar(prisma);
   if (opciones.dejarJugadores) antes.jugadores = 0;
-  const claves = (await prisma.comprobante.findMany({ select: { claveAlmacenamiento: true } })).map((c) => c.claveAlmacenamiento);
+  const claves = [
+    ...(await prisma.comprobante.findMany({ select: { claveAlmacenamiento: true } })).map((c) => c.claveAlmacenamiento),
+    ...(await prisma.mensajeChat.findMany({ where: { adjuntoClave: { not: null } }, select: { adjuntoClave: true } })).map((m) => m.adjuntoClave!),
+  ];
   await prisma.$transaction(async (tx) => {
     await tx.movimientoCaja.deleteMany();
     await tx.arqueo.deleteMany();
     await tx.rendicion.deleteMany();
     await tx.notificacion.deleteMany();
+    await tx.conversacion.deleteMany(); // los mensajes se van en cascada
     await tx.pedido.deleteMany(); // eventos y comprobantes se van en cascada
     await tx.liquidacion.deleteMany();
     await tx.turno.deleteMany();
@@ -72,6 +78,7 @@ const NOMBRES: Record<keyof Conteo, string> = {
   arqueos: 'Arqueos',
   rendiciones: 'Rendiciones',
   liquidaciones: 'Liquidaciones',
+  mensajesChat: 'Mensajes del chat',
 };
 
 function mostrar(conteo: Conteo, dejarJugadores = false): void {

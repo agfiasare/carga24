@@ -8,6 +8,8 @@ export interface ItemMenu {
   a: string;
   texto: string;
   icono: ReactNode;
+  /** Número en un globo (por ejemplo, conversaciones sin leer). */
+  globo?: number;
 }
 
 export interface PlantillaPanelProps {
@@ -71,8 +73,10 @@ export function PlantillaPanel({ menu, usuario, alSalir, titulo, volver, accione
             >
               <span aria-hidden="true" className={clases.icono}>
                 {item.icono}
+                {item.globo ? <span className={clases.globo}>{item.globo > 9 ? '9+' : item.globo}</span> : null}
               </span>
               <span className={clases.texto}>{item.texto}</span>
+              {item.globo ? <span className={clases.oculto}>, {item.globo} sin leer</span> : null}
             </NavLink>
           ))}
         </nav>

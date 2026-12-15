@@ -10,7 +10,19 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
-- **Versión nueva: la app se actualiza sola o se bloquea hasta actualizar** (web y app instalada, panel y portal del jugador). Cuando se publica una versión nueva, si la pestaña o la app está en segundo plano se recarga sola; si se está usando, aparece una pantalla que no se puede cerrar ("Se publicó una versión nueva de Carga24") con el botón **Actualizar**. F5 o una pestaña nueva siempre traen la última versión. Antes quedaba un cartel que se podía ignorar y se seguía usando la versión vieja.
+- **Chat con la agencia** (jugadores ↔ staff):
+  - **Jugador**: botón flotante en todas las pantallas de su app (web e instalada), con un globo de mensajes sin leer. Abre la conversación: pantalla completa en el celular, ventana flotante en la compu. Puede mandar texto, fotos o PDF. Desde el detalle de un pedido, **"Consultar por este pedido"** abre el chat con el pedido ya mencionado. Las respuestas le llegan en vivo y van firmadas **"Carga24"**, nunca con el nombre de quien contestó.
+  - **Panel → Mensajes**: bandeja con todas las conversaciones (abiertas, resueltas o todas, con búsqueda por jugador o teléfono) y cuántos mensajes falta leer. El menú muestra cuántas conversaciones tienen mensajes sin leer. En cada conversación se ve quién del staff escribió cada mensaje, si el jugador ya lo vio ("Visto"), un link a su ficha, y los pedidos que consulta (se abren con un clic). Se puede marcar como **resuelta**; si el jugador vuelve a escribir, se reabre sola.
+  - **El staff también puede empezar**: en la ficha del jugador, **"Enviar mensaje"**.
+  - **Una sola conversación por jugador, transparente**: la ven todos los que tienen el permiso. Permisos nuevos: **"Ver las conversaciones"** (`chat.ver`) y **"Escribirles a los jugadores"** (`chat.responder`). Se agregan solos a los perfiles Admin, Supervisor y Operador; para otros perfiles, se dan en Perfiles.
+  - Los mensajes no se editan ni se borran (quedan como registro). Hasta 2000 letras por mensaje y 15 mensajes por minuto por persona, para que no se use para spam.
+  - `limpiar-operaciones` también borra el chat y sus adjuntos.
+- **Límite de tamaño de los archivos**:
+  - Adjuntos del chat: hasta 5 MB. Comprobantes: hasta 10 MB, como antes.
+  - Ahora lo controla también el navegador antes de subir: avisa enseguida ("El archivo pesa 7,2 MB y el máximo es 5 MB") en lugar de gastar datos en un envío que se iba a rechazar.
+  - Las fotos de más de 1,5 MB (las de celular suelen pesar 3 a 8 MB) se achican antes de subir, a JPG de 2000 px de lado como máximo: se siguen leyendo bien y suben mucho más rápido.
+  - El servidor web (Caddy) corta cualquier envío de más de 12 MB antes de que llegue a la API.
+- **Versión nueva: la app se actualiza sola o se bloquea hasta actualizar** (web y app instalada, panel y portal del jugador). Cuando se publica una versión nueva, si la pestaña o la app está en segundo plano se recarga sola; si se está usando, aparece una pantalla que no se puede cerrar ("Se publicó una versión nueva de Carga24") con el botón **Actualizar**. F5 o una pestaña nueva siempre traen la última versión. En las páginas sin sesión no se bloquea nada: la landing se actualiza sola, y el ingreso y el registro se actualizan al pasar a otra página. Antes quedaba un cartel que se podía ignorar y se seguía usando la versión vieja.
 - **Cierre de turno sin "ganancia" engañosa**: en lugar de "Ganancia del turno" (que era el descuento a jugadores) y "RDO neto", el cierre muestra:
   - el descuento a jugadores menos los impuestos del banco ("Queda del descuento" o "Lo pone la agencia");
   - la **comisión de la plataforma** (la ganancia): bruta menos sus impuestos, estimada, porque se cobra al rendir;

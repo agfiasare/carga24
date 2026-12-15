@@ -1,0 +1,132 @@
+/* El portal es una columna de 560px centrada: el botón va en su borde derecho, arriba del menú de abajo. */
+.flotante {
+  position: fixed;
+  right: max(16px, calc(50vw - 280px + 16px));
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-primario);
+  color: var(--color-sobre-primario);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  cursor: pointer;
+}
+
+.globo {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-error);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 22px;
+  text-align: center;
+  border: 2px solid var(--color-fondo);
+}
+
+.ventana {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-fondo);
+  color: var(--color-texto);
+  /* Celular: pantalla completa. */
+  inset: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.cabecera {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 14px;
+  padding-top: calc(10px + env(safe-area-inset-top));
+  border-bottom: 1px solid var(--color-borde);
+  background: var(--color-superficie);
+}
+
+.cabecera > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.cabecera span {
+  font-size: 13px;
+  color: var(--color-texto-secundario);
+}
+
+.logo {
+  height: 28px;
+  width: auto;
+}
+
+.cerrar {
+  display: grid;
+  place-items: center;
+  width: var(--tamano-tactil);
+  height: var(--tamano-tactil);
+  border: 0;
+  border-radius: var(--radio-md);
+  background: transparent;
+  color: var(--color-texto);
+  cursor: pointer;
+}
+
+.cuerpo {
+  flex: 1;
+  min-height: 0;
+}
+
+/* En el celular la ventana tapa todo: el botón flotante se esconde (se cierra con la X de arriba). */
+.flotanteAbierto {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .ventana {
+    inset: auto;
+    right: max(16px, calc(50vw - 280px + 16px));
+    bottom: calc(76px + 56px + 12px);
+    width: min(400px, calc(100vw - 32px));
+    height: min(620px, calc(100vh - 180px));
+    padding-bottom: 0;
+    border: 1px solid var(--color-borde);
+    border-radius: var(--radio-lg);
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgb(0 0 0 / 0.4);
+  }
+
+  .cabecera {
+    padding-top: 10px;
+  }
+
+  .flotanteAbierto {
+    display: grid;
+  }
+}
+
+/* Escritorio: el portal es una hoja de hasta 1200px sin menú abajo. El botón va en su esquina de abajo a la derecha. */
+@media (min-width: 900px) {
+  .flotante {
+    right: max(24px, calc(50vw - 600px + 24px));
+    bottom: 24px;
+  }
+
+  .ventana {
+    right: max(24px, calc(50vw - 600px + 24px));
+    bottom: calc(24px + 56px + 12px);
+    height: min(620px, calc(100vh - 160px));
+  }
+}

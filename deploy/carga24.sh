@@ -186,10 +186,10 @@ case "${1:-}" in
     echo "Esto BORRA de la base de ESTE servidor todo lo operado:"
     compose exec -T api node --no-deprecation dist/limpiar-operaciones.js contar "${extra[@]}"
     if [ ${#extra[@]} -gt 0 ]; then
-      echo "y también arqueos, rendiciones, liquidaciones, notificaciones y comprobantes."
+      echo "y también arqueos, rendiciones, liquidaciones, notificaciones, comprobantes y el chat."
       echo "Quedan: el staff, los JUGADORES con sus cuentas, perfiles, plataformas (con sus impuestos y comisiones), cuentas de cobro, configuración, promociones, novedades y la auditoría."
     else
-      echo "y también arqueos, rendiciones, liquidaciones, notificaciones, comprobantes y los jugadores con sus cuentas."
+      echo "y también arqueos, rendiciones, liquidaciones, notificaciones, comprobantes, el chat y los jugadores con sus cuentas."
       echo "Quedan: el staff, perfiles, plataformas (con sus impuestos y comisiones), cuentas de cobro, configuración, promociones, novedades y la auditoría."
       echo "(Para no borrar los jugadores: ./deploy/carga24.sh limpiar-operaciones dejar-jugadores)"
     fi

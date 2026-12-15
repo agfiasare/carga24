@@ -13,19 +13,22 @@ export function detectarTipo(datos: Buffer): 'image/jpeg' | 'image/png' | 'image
   return null;
 }
 
+/** Carpetas de archivos: los comprobantes de los pedidos y los adjuntos del chat. */
+export type CarpetaArchivos = 'comprobantes' | 'chat';
+
 /**
- * Guarda los comprobantes en disco (un volumen de Docker en producción).
+ * Guarda los comprobantes y los adjuntos del chat en disco (un volumen de Docker en producción).
  * El nombre del archivo es un UUID: nunca se usa el nombre que mandó el usuario.
  */
 @Injectable()
 export class AlmacenArchivos {
   private readonly directorio = resolve(process.env.DIRECTORIO_ARCHIVOS ?? 'archivos');
 
-  async guardar(datos: Buffer): Promise<{ clave: string; mime: string }> {
+  async guardar(datos: Buffer, carpeta: CarpetaArchivos = 'comprobantes'): Promise<{ clave: string; mime: string }> {
     const mime = detectarTipo(datos);
-    if (!mime) throw new BadRequestException('El comprobante tiene que ser una foto (JPG, PNG o WEBP) o un PDF');
-    const clave = `comprobantes/${randomUUID()}`;
-    await mkdir(join(this.directorio, 'comprobantes'), { recursive: true });
+    if (!mime) throw new BadRequestException(`${carpeta === 'chat' ? 'El archivo' : 'El comprobante'} tiene que ser una foto (JPG, PNG o WEBP) o un PDF`);
+    const clave = `${carpeta}/${randomUUID()}`;
+    await mkdir(join(this.directorio, carpeta), { recursive: true });
     await writeFile(join(this.directorio, clave), datos, { flag: 'wx' });
     return { clave, mime };
   }
@@ -36,7 +39,7 @@ export class AlmacenArchivos {
   }
 
   leer(clave: string): ReadStream {
-    if (!/^comprobantes\/[0-9a-f-]{36}$/.test(clave)) throw new Error('Clave de archivo inválida');
+    if (!/^(comprobantes|chat)\/[0-9a-f-]{36}$/.test(clave)) throw new Error('Clave de archivo inválida');
     return createReadStream(join(this.directorio, clave));
   }
 }

@@ -37,6 +37,9 @@ export const PERMISOS = {
   'caja.ajustar': { grupo: 'Caja y turnos', descripcion: 'Cargar ajustes en la caja' },
   'caja.arqueo': { grupo: 'Caja y turnos', descripcion: 'Guardar arqueos (lo contado en bancos y efectivo contra lo que tendría que haber)' },
   'rendiciones.registrar': { grupo: 'Caja y turnos', descripcion: 'Registrar rendiciones' },
+  // Mensajes
+  'chat.ver': { grupo: 'Mensajes', descripcion: 'Ver las conversaciones con los jugadores (todas)' },
+  'chat.responder': { grupo: 'Mensajes', descripcion: 'Escribirles a los jugadores y marcar conversaciones como resueltas' },
   // Contenido y promociones
   'novedades.publicar': { grupo: 'Contenido y promociones', descripcion: 'Publicar novedades' },
   'avisos.enviar': { grupo: 'Contenido y promociones', descripcion: 'Enviar avisos a jugadores' },
@@ -71,6 +74,8 @@ const OPERADOR: Permiso[] = [
   'jugadores.resetear_contrasena',
   'comisiones.ver_propias',
   'promos.aplicar',
+  'chat.ver',
+  'chat.responder',
 ];
 
 /** Perfiles con los que arranca el sistema. El admin los edita y puede crear otros. */

@@ -28,6 +28,7 @@ import { SesionesService } from '../auth/sesiones.service.js';
 import { Usuario } from '../auth/usuario.decorator.js';
 import type { Peticion, UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import { Validar } from '../comun/validacion.js';
+import { EventosChat } from '../chat/eventos-chat.js';
 import { EventosPedidos } from '../pedidos/eventos.service.js';
 import { PortalService, type DatosCuenta, type DatosPedidoWeb } from './portal.service.js';
 
@@ -79,6 +80,7 @@ export class PortalController {
     private readonly portal: PortalService,
     private readonly eventos: EventosPedidos,
     private readonly sesiones: SesionesService,
+    private readonly eventosChat: EventosChat,
   ) {}
 
   @Get('parametros')
@@ -130,15 +132,20 @@ export class PortalController {
     return this.portal.crearPedido(jugador, datos, archivo, peticion.ip);
   }
 
-  /** Avisos en vivo de los pedidos propios (Server-Sent Events). */
+  /** Avisos en vivo de los pedidos propios y del chat (Server-Sent Events). */
   @Sse('eventos')
   eventosEnVivo(@Usuario() jugador: UsuarioAutenticado): Observable<MessageEvent> {
     const propios = this.eventos.flujo().pipe(
       filter((e) => e.jugadorId === jugador.id),
       map((e): MessageEvent => ({ type: 'pedido.actualizado', data: { pedidoId: e.pedidoId, estado: e.estado } })),
     );
+    // Del chat solo se avisa que hubo un cambio (mensaje nuevo, leída, resuelta): el widget vuelve a consultar.
+    const chat = this.eventosChat.flujo().pipe(
+      filter((e) => e.jugadorId === jugador.id),
+      map((e): MessageEvent => ({ type: 'chat', data: { tipo: e.tipo } })),
+    );
     // Si la sesión se cierra desde otro lado (otro dispositivo, cambio de contraseña), se avisa y se corta el canal.
-    return merge(propios, this.sesiones.latido(jugador.sesionId)).pipe(takeWhile((e) => e.type !== 'sesion_cerrada', true));
+    return merge(propios, chat, this.sesiones.latido(jugador.sesionId)).pipe(takeWhile((e) => e.type !== 'sesion_cerrada', true));
   }
 
   @Get('pedidos/:id')

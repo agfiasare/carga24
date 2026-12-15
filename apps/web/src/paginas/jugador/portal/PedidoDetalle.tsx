@@ -1,11 +1,11 @@
 import { formatearPesos } from '@carga24/shared';
-import { FileText } from 'lucide-react';
+import { FileText, MessageCircle } from 'lucide-react';
 import { useParams } from 'react-router';
 import { ESTADOS_ABIERTOS, portal } from '../../../api/portal';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { formatearFecha, formatearHora } from '../../../comun/formato';
-import { Aviso, InsigniaEstado, Monto } from '../../../componentes';
+import { Aviso, Boton, InsigniaEstado, Monto } from '../../../componentes';
 import { textoEstado } from '../../../componentes/atomos/InsigniaEstado/InsigniaEstado';
 import { usePortalEnVivo } from '../../../sesion/portalEnVivo';
 import { explicarEstado, PaginaJugador, PasosPedido } from './comun';
@@ -13,7 +13,7 @@ import clases from './portal.module.css';
 
 export function PedidoDetalle() {
   const id = Number(useParams().id);
-  const { version } = usePortalEnVivo();
+  const { version, chat } = usePortalEnVivo();
   const { datos: pedido, error, recargar } = useConsulta(() => portal.pedido(id), [id, version]);
   const subida = useAccion((archivo: File) => portal.adjuntar(id, archivo));
 
@@ -33,6 +33,9 @@ export function PedidoDetalle() {
             <PasosPedido pedido={pedido} />
             <span>{explicarEstado(pedido)}</span>
             {pedido.motivoRechazo ? <Aviso tipo="error">{pedido.motivoRechazo}</Aviso> : null}
+            <Boton variante="secundario" icono={<MessageCircle size={18} aria-hidden="true" />} onClick={() => chat.abrir(pedido.id)}>
+              Consultar por este pedido
+            </Boton>
           </section>
 
           <section className={clases.tarjeta} aria-labelledby="titulo-detalle">
