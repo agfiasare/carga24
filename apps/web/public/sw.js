@@ -3,14 +3,21 @@
  * - Las páginas se piden siempre al servidor; sin conexión se muestra la última copia.
  * - Los archivos de /assets/ (con hash en el nombre, no cambian nunca) se guardan.
  * - La API nunca pasa por la caché.
- * VERSION la reemplaza el build: cada publicación es un service worker nuevo,
- * y eso es lo que hace aparecer el aviso "Hay una versión nueva".
+ * VERSION la reemplaza el build: cada publicación es un service worker nuevo.
+ * El nuevo se activa enseguida (no queda en espera): F5 o una pestaña nueva ya traen la versión nueva, como
+ * cualquier web. Las pestañas que estaban abiertas se enteran al cambiar de service worker y se recargan
+ * solas si no se están mirando, o muestran una pantalla que pide actualizar (ver src/pwa.ts).
  */
 const VERSION = '__VERSION__';
 const CACHE = `carga24-${VERSION}`;
 
 self.addEventListener('install', (evento) => {
-  evento.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(['/'])));
+  evento.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(['/']))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (evento) => {
@@ -22,9 +29,13 @@ self.addEventListener('activate', (evento) => {
   );
 });
 
-// La página pide pasar a la versión nueva cuando la persona toca "Actualizar".
+// Las páginas de versiones anteriores le piden al service worker nuevo que se active cuando la persona toca
+// "Actualizar". Como este ya se activa solo, a esa página le basta con recargarse.
 self.addEventListener('message', (evento) => {
-  if (evento.data === 'actualizar') self.skipWaiting();
+  if (evento.data !== 'actualizar') return;
+  self.skipWaiting();
+  const pagina = evento.source;
+  if (pagina && 'navigate' in pagina) pagina.navigate(pagina.url).catch(() => undefined);
 });
 
 self.addEventListener('fetch', (evento) => {
