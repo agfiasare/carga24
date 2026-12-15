@@ -7,7 +7,7 @@
 
 .chip,
 .chipActivo {
-  min-height: var(--tamano-tactil);
+  min-height: var(--alto-control);
   padding: 0 16px;
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-pill);

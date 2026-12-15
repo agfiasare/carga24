@@ -30,6 +30,8 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
   const [jugador, setJugador] = useState<JugadorPanel | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [resultados, setResultados] = useState<JugadorPanel[]>([]);
+  /** null: todavía no se buscó lo escrito; true: buscando; false: ya se buscó. */
+  const [buscando, setBuscando] = useState<boolean | null>(null);
   const [telefono, setTelefono] = useState('');
   const [plataformaId, setPlataformaId] = useState('');
   const [montoTexto, setMontoTexto] = useState('');
@@ -49,14 +51,17 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
   useEffect(() => {
     if (!buscarJugadores || busqueda.trim().length < 2) {
       setResultados([]);
+      setBuscando(null);
       return;
     }
     let vigente = true;
+    setBuscando(true);
     const espera = setTimeout(() => {
       jugadores
         .listar(busqueda.trim(), 1)
         .then((r) => vigente && setResultados(r.jugadores.slice(0, 6)))
-        .catch(() => undefined);
+        .catch(() => vigente && setResultados([]))
+        .finally(() => vigente && setBuscando(false));
     }, 250);
     return () => {
       vigente = false;
@@ -149,8 +154,8 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
           {jugador ? (
             <div className={clases.elegido}>
               <span>
-                <strong>{jugador.nombreUsuario ?? formatearTelefono(jugador.telefono)}</strong>
-                <span className={clases.secundario}> · {formatearTelefono(jugador.telefono)} · {jugador.usuarioPlataforma}</span>
+                <strong>{nombreJugador(jugador)}</strong>
+                <span className={clases.secundario}> · {datosJugador(jugador)}</span>
               </span>
               <button type="button" className={clases.quitar} onClick={() => setJugador(null)} aria-label="Cambiar jugador">
                 <X size={16} aria-hidden="true" />
@@ -160,18 +165,29 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
             <>
               {buscarJugadores ? (
                 <>
-                  <Campo icono={<Search size={18} />} placeholder="Buscar por usuario o teléfono" aria-label="Buscar jugador" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+                  <Campo
+                    icono={<Search size={18} />}
+                    placeholder="Buscar por usuario o teléfono"
+                    aria-label="Buscar jugador"
+                    value={busqueda}
+                    cargando={buscando === true}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                  />
                   {resultados.length > 0 ? (
                     <ul className={clases.resultados} aria-label="Jugadores encontrados">
                       {resultados.map((j) => (
                         <li key={j.id}>
                           <button type="button" onClick={() => setJugador(j)} disabled={j.estado === 'bloqueado'}>
-                            <strong>{j.nombreUsuario ?? formatearTelefono(j.telefono)}</strong> {formatearTelefono(j.telefono)}
-                            {j.estado === 'bloqueado' ? ' · bloqueado' : ''}
+                            <strong>{nombreJugador(j)}</strong>
+                            <span className={clases.secundario}>{datosJugador(j)}</span>
                           </button>
                         </li>
                       ))}
                     </ul>
+                  ) : buscando === false ? (
+                    <p className={clases.secundario} role="status">
+                      No hay jugadores con «{busqueda.trim()}». Si es nuevo, poné su teléfono abajo.
+                    </p>
                   ) : null}
                 </>
               ) : null}
@@ -249,4 +265,22 @@ export function NuevoPedido({ alCerrar, alCrear }: { alCerrar: () => void; alCre
       </form>
     </Modal>
   );
+}
+
+/** Cómo se llama el jugador en la búsqueda: su usuario de Carga24, si no el de la plataforma, si no el teléfono. */
+function nombreJugador(j: JugadorPanel): string {
+  return j.nombreUsuario ?? j.usuarioPlataforma ?? j.usuariosEnPlataformas?.[0]?.usuario ?? formatearTelefono(j.telefono);
+}
+
+/** El resto de los datos, sin repetir el nombre: teléfono, usuarios en las plataformas y si está bloqueado. */
+function datosJugador(j: JugadorPanel): string {
+  const nombre = nombreJugador(j);
+  const enPlataformas = (j.usuariosEnPlataformas ?? []).map((u) => `${u.usuario} en ${u.plataforma.nombre}`);
+  const partes = [
+    j.telefono ? formatearTelefono(j.telefono) : null,
+    j.usuarioPlataforma && j.usuarioPlataforma !== nombre ? `en la plataforma: ${j.usuarioPlataforma}` : null,
+    ...enPlataformas.filter((t) => !t.startsWith(`${nombre} en `)),
+    j.estado === 'bloqueado' ? 'bloqueado' : null,
+  ].filter(Boolean);
+  return partes.join(' · ') || 'Sin más datos';
 }

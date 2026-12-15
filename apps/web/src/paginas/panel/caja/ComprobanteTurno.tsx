@@ -196,7 +196,7 @@ function Movimientos({ t }: { t: Datos }) {
                   </tr>
                 );
               })}
-              <tr>
+              <tr className={panel.filaTotal}>
                 <td colSpan={5}>
                   <strong>Total</strong>
                 </td>

@@ -2,7 +2,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 46px;
+  min-height: var(--alto-control);
   padding: 0 14px;
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-md);
@@ -42,6 +42,29 @@
 .campo::placeholder {
   color: var(--color-texto-secundario);
   opacity: 0.8;
+}
+
+/* Indicador de carga al final del campo (por ejemplo, mientras busca). */
+.cargando {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: girar-campo 0.7s linear infinite;
+}
+
+@keyframes girar-campo {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cargando {
+    animation-duration: 2s;
+  }
 }
 
 /* Ojito de las contraseñas: grande para el dedo, sin sacar el foco del borde. */

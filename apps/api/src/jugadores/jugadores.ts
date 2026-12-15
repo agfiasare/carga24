@@ -51,6 +51,9 @@ const CAMPOS = {
   creadoEn: true,
 } as const;
 
+/** Sus usuarios en cada plataforma: se muestran en la ficha y en la búsqueda. */
+const USUARIOS_EN_PLATAFORMAS = { select: { usuario: true, plataforma: { select: { id: true, nombre: true } } } } as const;
+
 @Injectable()
 export class JugadoresService {
   constructor(
@@ -69,6 +72,8 @@ export class JugadoresService {
             OR: [
               { nombreUsuario: { contains: texto, mode: 'insensitive' } },
               { usuarioPlataforma: { contains: texto, mode: 'insensitive' } },
+              // También por su usuario en cada plataforma (lo carga el jugador desde el portal).
+              { usuariosEnPlataformas: { some: { usuario: { contains: texto, mode: 'insensitive' } } } },
               ...(digitos.length >= 3 ? [{ telefono: { contains: digitos } }] : []),
             ],
           }
@@ -76,7 +81,7 @@ export class JugadoresService {
     };
     const [total, jugadores] = await Promise.all([
       this.prisma.usuario.count({ where }),
-      this.prisma.usuario.findMany({ where, select: CAMPOS, orderBy: { creadoEn: 'desc' }, skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
+      this.prisma.usuario.findMany({ where, select: { ...CAMPOS, usuariosEnPlataformas: USUARIOS_EN_PLATAFORMAS }, orderBy: { creadoEn: 'desc' }, skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
     ]);
     return { total, pagina, porPagina: POR_PAGINA, jugadores };
   }
@@ -84,7 +89,7 @@ export class JugadoresService {
   async obtener(id: string) {
     const jugador = await this.prisma.usuario.findFirst({
       where: { id, tipo: 'jugador' },
-      select: { ...CAMPOS, notasInternas: true, usuariosEnPlataformas: { select: { usuario: true, plataforma: { select: { id: true, nombre: true } } } } },
+      select: { ...CAMPOS, notasInternas: true, usuariosEnPlataformas: USUARIOS_EN_PLATAFORMAS },
     });
     if (!jugador) throw new NotFoundException('No encontramos ese jugador');
     // Pedidos cargados con su teléfono que esperan la confirmación para pasar a su cuenta.

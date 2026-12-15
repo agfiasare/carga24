@@ -57,4 +57,18 @@ describe('Limpiar lo operado antes de empezar (deploy/carga24.sh limpiar-operaci
     const [secuencia] = await prisma.$queryRawUnsafe<{ siguiente: bigint }[]>(`SELECT nextval(pg_get_serial_sequence('pedidos', 'id')) AS siguiente`);
     expect(Number(secuencia!.siguiente)).toBe(1);
   });
+
+  it('con dejarJugadores borra lo operado pero no los jugadores ni la configuración de las plataformas', async () => {
+    await cargar(prisma, app.get(PedidosService), app.get(CajaService), app.get(ConfiguracionService));
+    const antes = await contar(prisma);
+    expect(antes.jugadores).toBeGreaterThan(0);
+    const plataformas = await prisma.plataforma.findMany({ orderBy: { id: 'asc' } });
+
+    const devuelto = await limpiar(prisma, { borrar: async () => undefined }, { dejarJugadores: true });
+
+    expect(devuelto).toEqual({ ...antes, jugadores: 0 });
+    expect(await contar(prisma)).toEqual({ jugadores: antes.jugadores, pedidos: 0, turnos: 0, movimientosCaja: 0, arqueos: 0, rendiciones: 0, liquidaciones: 0 });
+    expect(await saldoCaja(prisma)).toBe(0);
+    expect(await prisma.plataforma.findMany({ orderBy: { id: 'asc' } })).toEqual(plataformas);
+  });
 });

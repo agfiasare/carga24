@@ -68,7 +68,7 @@
 .cerrar {
   display: inline-flex;
   align-items: center;
-  min-height: var(--tamano-tactil);
+  min-height: var(--alto-control);
   padding: 0 18px;
   border-radius: var(--radio-md);
   background: var(--color-primario);
@@ -198,7 +198,7 @@ dd.total {
   color: var(--color-ok);
 }
 
-.liquidacion {
+.retiro_dueno {
   background: var(--color-en-proceso-fondo);
   color: var(--color-en-proceso);
 }
@@ -313,4 +313,68 @@ dd.total {
 .cuenta input {
   min-width: 0;
   width: 100%;
+}
+
+/* Liquidaciones de turnos */
+.secundario {
+  font-size: 12px;
+  color: var(--color-texto-secundario);
+}
+
+.liquidacion_pendiente {
+  background: var(--color-en-proceso-fondo);
+  color: var(--color-en-proceso);
+}
+
+.gananciaRendicion {
+  /* Pegado a la izquierda de lo visible: en el celular la tabla se desplaza de costado. */
+  position: sticky;
+  left: 16px;
+  max-width: min(480px, calc(100vw - 96px));
+  margin: 12px 0 4px;
+  white-space: normal;
+}
+
+.notaRendicion {
+  position: sticky;
+  left: 16px;
+  max-width: calc(100vw - 96px);
+  white-space: normal;
+}
+
+.detalleLiquidacion > p {
+  white-space: normal;
+}
+
+/* Tabla dentro de un detalle que no ocupa todo el ancho de la de afuera (que puede ser más ancha que la pantalla). */
+.tablaAjustada {
+  width: auto !important;
+  max-width: 100%;
+  justify-self: start;
+}
+
+.detalleLiquidacion {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.eleccion {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.eleccion legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.casillaFila {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-primario);
+  cursor: pointer;
 }

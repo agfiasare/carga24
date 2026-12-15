@@ -13,12 +13,10 @@ export interface Configuracion {
     inactividadStaff: number | null;
     inactividadJugador: number | null;
   } | null;
-  /** Impuestos al liquidar la caja (sobre lo que se saca). */
-  liquidacion?: { impuestos?: ImpuestoComision[] | null } | null;
+  /** Impuestos del retiro del dueño (sobre lo que se saca de la caja). */
+  retiroDueno?: { impuestos?: ImpuestoComision[] | null } | null;
   /** Fondo fijo del Mercado Pago con el que se pagan las extracciones (0: no se usa). */
   caja?: { fondoExtracciones?: number } | null;
-  /** Días de corte de la rendición (0 = domingo … 6 = sábado, a las 00:00). Vacío: libre. */
-  rendicion?: { diasCorte?: number[] | null } | null;
   horario: string;
   whatsapp: string;
   actualizadoEn: string | null;

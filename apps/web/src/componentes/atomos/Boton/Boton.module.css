@@ -3,7 +3,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: var(--tamano-tactil);
+  min-height: var(--alto-control);
   padding: 0 18px;
   border-radius: var(--radio-md);
   border: 1px solid transparent;
@@ -24,7 +24,7 @@
 }
 
 .md {
-  min-height: var(--tamano-tactil);
+  min-height: var(--alto-control);
 }
 
 .lg {

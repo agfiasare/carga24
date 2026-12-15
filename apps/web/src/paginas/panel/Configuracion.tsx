@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { administracion, type Configuracion as Config, type ImpuestoComision, type Plataforma } from '../../api/administracion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
-import { formatearFecha, formatearHora, leerPesos } from '../../comun/formato';
+import { formatearFecha, formatearHora, escribirPorcentaje, leerPesos } from '../../comun/formato';
 import { Aviso, Boton, CampoFormulario, Etiqueta, ModalConfirmacion, SelectorFormulario } from '../../componentes';
 import { PaginaPanel, usePermisos } from './PaginaPanel';
 import clases from './panel.module.css';
@@ -21,8 +21,6 @@ const leerPorcentaje = (texto: string): number | null => {
   const n = Number(texto.replace(',', '.'));
   return texto.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) : null;
 };
-
-const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
 
 type Seccion = 'comisiones' | 'montos' | 'atencion' | 'seguridad' | 'plataformas';
 
@@ -63,7 +61,6 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const [pct, setPct] = useState(porcentaje(config.comision.porcentajePb));
   const tramosGuardados = config.comision.tramos ?? [];
   const [tramos, setTramos] = useState(tramosGuardados.map((t) => ({ desde: pesos(t.desde), porcentaje: porcentaje(t.pb) })));
-  const [diasCorte, setDiasCorte] = useState<number[]>(config.rendicion?.diasCorte ?? [2, 5]);
   const [montos, setMontos] = useState({
     cargaMinima: pesos(config.montos.cargaMinima),
     cargaMaxima: pesos(config.montos.cargaMaxima),
@@ -72,7 +69,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   });
   const [pendientes, setPendientes] = useState(String(config.cuentasPendientesMaximas));
   const [fondo, setFondo] = useState(pesos(config.caja?.fondoExtracciones ?? 0));
-  const [impLiquidacion, setImpLiquidacion] = useState(aFilas(config.liquidacion?.impuestos ?? []));
+  const [impRetiro, setImpRetiro] = useState(aFilas(config.retiroDueno?.impuestos ?? []));
   const [horario, setHorario] = useState(config.horario);
   const [whatsapp, setWhatsapp] = useState(config.whatsapp ?? '');
   const [sesionesStaff, setSesionesStaff] = useState(String(config.seguridad?.sesionesStaff ?? 1));
@@ -92,21 +89,20 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
   const cambiaTramos = tramosFinales !== null && JSON.stringify(tramosFinales) !== JSON.stringify(tramosGuardados);
   const ejemplo = pb !== null && tramosFinales ? calcularCargaConTramos(1_000_000, { modo, porcentajePb: pb, tramos: tramosFinales }) : null;
   const cambiarTramo = (i: number, cambio: Partial<{ desde: string; porcentaje: string }>) => setTramos((lista) => lista.map((t, j) => (j === i ? { ...t, ...cambio } : t)));
-  const impuestosLiquidacion = leerImpuestos(impLiquidacion);
+  const impuestosRetiro = leerImpuestos(impRetiro);
   const montosLeidos = Object.fromEntries(Object.entries(montos).map(([k, v]) => [k, leerPesos(v)])) as Record<keyof typeof montos, number | null>;
   const cantidadPendientes = Number(pendientes);
   const fondoLeido = leerPesos(fondo);
-  const invalido = fondoLeido === null || pb === null || !tramosFinales || !impuestosLiquidacion || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
+  const invalido = fondoLeido === null || pb === null || !tramosFinales || !impuestosRetiro || Object.values(montosLeidos).some((v) => v === null) || !Number.isInteger(cantidadPendientes) || cantidadPendientes < 1 || cantidadPendientes > 10;
   const cambiaComision = pb !== config.comision.porcentajePb || modo !== config.comision.modo || cambiaTramos;
 
   async function enviar() {
     if (invalido) return;
     const resultado = await guardar.ejecutar({
       comision: { modo, porcentajePb: pb!, tramos: tramosFinales! },
-      rendicion: { diasCorte },
       montos: montosLeidos as Config['montos'],
       cuentasPendientesMaximas: cantidadPendientes,
-      liquidacion: { impuestos: impuestosLiquidacion! },
+      retiroDueno: { impuestos: impuestosRetiro! },
       caja: { fondoExtracciones: fondoLeido! },
       horario,
       whatsapp: whatsapp.replace(/\D/g, ''),
@@ -162,7 +158,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
             ayuda={tramos.length ? 'Desde $ 0 hasta el primer tramo.' : undefined}
             inputMode="decimal"
             value={pct}
-            onChange={(e) => setPct(e.target.value)}
+            onChange={(e) => setPct(escribirPorcentaje(e.target.value))}
             error={pb === null ? 'Entre 0 y 50' : undefined}
           />
         </div>
@@ -181,7 +177,7 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
                 onChange={(e) => cambiarTramo(i, { desde: e.target.value })}
                 error={!tramosLeidos[i]!.desde ? 'Más de $ 0' : desdeRepetido(i) ? 'Ya hay un tramo con ese monto' : undefined}
               />
-              <CampoFormulario etiqueta="%" inputMode="decimal" value={t.porcentaje} onChange={(e) => cambiarTramo(i, { porcentaje: e.target.value })} error={tramosLeidos[i]!.pb === null ? 'Entre 0 y 50' : undefined} />
+              <CampoFormulario etiqueta="%" inputMode="decimal" value={t.porcentaje} onChange={(e) => cambiarTramo(i, { porcentaje: escribirPorcentaje(e.target.value) })} error={tramosLeidos[i]!.pb === null ? 'Entre 0 y 50' : undefined} />
               <Boton variante="secundario" onClick={() => setTramos((lista) => lista.filter((_, j) => j !== i))} aria-label={`Quitar el tramo desde ${t.desde || 'sin monto'}`}>
                 Quitar
               </Boton>
@@ -203,32 +199,13 @@ function Formulario({ config, alGuardar, seccion }: { config: Config; alGuardar:
         ) : null}
       </section>
 
-      <section className={clases.tarjeta} aria-labelledby="t-rendicion">
-        <h2 id="t-rendicion">Rendición a la plataforma</h2>
+      <section className={clases.tarjeta} aria-labelledby="t-retiro-dueno">
+        <h2 id="t-retiro-dueno">Impuestos del retiro del dueño</h2>
         <p className={clases.explicacion}>
-          Los días en que corta la rendición: se rinde todo lo de antes de las 00:00 de ese día (con martes y viernes, el martes se rinde hasta el lunes 23:59 y el viernes, hasta el
-          jueves 23:59). Sin ningún día, se rinde cuando quieran, hasta ese momento. Lo que retiene cada plataforma y la comisión que les paga se configuran en Plataformas.
+          El retiro del dueño sale de toda la caja (no de una plataforma), por eso sus impuestos van acá. Se calculan sobre lo que se saca y salen de la caja en un movimiento
+          aparte. Por ahora no hay ninguno. Los de la carga, la extracción y la rendición son de cada plataforma (Plataformas → Impuestos y comisiones).
         </p>
-        <fieldset className={clases.dias} aria-label="Días de corte">
-          {DIAS_SEMANA.map((texto, dia) => (
-            <label key={dia} className={clases.dia}>
-              <input type="checkbox" checked={diasCorte.includes(dia)} onChange={(e) => setDiasCorte(e.target.checked ? [...diasCorte, dia].sort((a, b) => a - b) : diasCorte.filter((d) => d !== dia))} />
-              {texto}
-            </label>
-          ))}
-        </fieldset>
-        <p className={clases.explicacion}>
-          {diasCorte.length === 0 ? 'Rendición libre: no hay días fijos.' : `Corta ${new Intl.ListFormat('es', { type: 'conjunction' }).format(diasCorte.map((d) => `el ${DIAS_SEMANA[d]!.toLowerCase()}`))} a las 00:00.`}
-        </p>
-      </section>
-
-      <section className={clases.tarjeta} aria-labelledby="t-liquidacion">
-        <h2 id="t-liquidacion">Impuestos de la liquidación</h2>
-        <p className={clases.explicacion}>
-          La liquidación es de toda la caja (no de una plataforma), por eso sus impuestos van acá. Se calculan sobre lo que se saca y salen de la caja en un movimiento aparte.
-          Por ahora no hay ninguno. Los de la carga, la extracción y la rendición son de cada plataforma (Plataformas → Impuestos y comisiones).
-        </p>
-        <EditorImpuestos titulo="Impuestos al liquidar" filas={impLiquidacion} alCambiar={setImpLiquidacion} placeholder="Ej.: Débitos y créditos" />
+        <EditorImpuestos titulo="Impuestos al retirar" filas={impRetiro} alCambiar={setImpRetiro} placeholder="Ej.: Débitos y créditos" />
       </section>
 
         </>
@@ -464,7 +441,7 @@ function EditorImpuestos({ titulo, filas, alCambiar, ayuda, placeholder }: { tit
       {filas.map((imp, i) => (
         <div key={i} className={clases.impuesto}>
           <CampoFormulario etiqueta="Impuesto" placeholder={placeholder} value={imp.nombre} maxLength={40} onChange={(e) => cambiar(i, { nombre: e.target.value })} error={imp.nombre.trim() ? undefined : 'Poné el nombre'} />
-          <CampoFormulario etiqueta="%" inputMode="decimal" value={imp.porcentaje} onChange={(e) => cambiar(i, { porcentaje: e.target.value })} error={leerPorcentaje(imp.porcentaje) === null ? 'Entre 0 y 50' : undefined} />
+          <CampoFormulario etiqueta="%" inputMode="decimal" value={imp.porcentaje} onChange={(e) => cambiar(i, { porcentaje: escribirPorcentaje(e.target.value) })} error={leerPorcentaje(imp.porcentaje) === null ? 'Entre 0 y 50' : undefined} />
           <Boton variante="secundario" onClick={() => alCambiar(filas.filter((_, j) => j !== i))} aria-label={`Quitar ${imp.nombre || 'impuesto'}`}>
             Quitar
           </Boton>
@@ -507,7 +484,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
   const impuestosCarga = leerImpuestos(impCarga);
   const comisionRetiroPb = leerPorcentaje(retiroPct);
   const diasSinCarga = Number(retiroDias);
-  const diasValidos = Number.isInteger(diasSinCarga) && diasSinCarga >= 0 && diasSinCarga <= 365;
+  const diasValidos = /^\d+$/.test(retiroDias.trim()) && Number.isInteger(diasSinCarga) && diasSinCarga >= 0 && diasSinCarga <= 365;
   const impuestosExtraccion = leerImpuestos(impExtraccion);
   const retencionPb = leerPorcentaje(retencion);
   const comisionPb = leerPorcentaje(comision);
@@ -591,16 +568,16 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
               ayuda="Ingreso de la agencia: se cobra a quien retira sin haber cargado con ustedes y se descuenta de lo que se le transfiere. Con 0 no se cobra."
               inputMode="decimal"
               value={retiroPct}
-              onChange={(e) => setRetiroPct(e.target.value)}
+              onChange={(e) => setRetiroPct(escribirPorcentaje(e.target.value))}
               error={comisionRetiroPb === null ? 'Entre 0 y 50' : undefined}
             />
             <CampoFormulario
               etiqueta="Sin cargas en los últimos (días)"
-              ayuda="0 = solo si nunca cargó con ustedes."
+              ayuda="Días enteros. 0 = solo si nunca cargó con ustedes."
               inputMode="numeric"
               value={retiroDias}
               onChange={(e) => setRetiroDias(e.target.value)}
-              error={diasValidos ? undefined : 'Entre 0 y 365'}
+              error={diasValidos ? undefined : /[.,]/.test(retiroDias) ? 'Días enteros, sin coma (0 a 365). El % va en Comisión de retiro.' : 'Días enteros, de 0 a 365'}
             />
           </div>
           {comisionRetiroPb ? (
@@ -625,7 +602,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
             ayuda="Sobre el neto cargado (las extracciones no la cambian); la paga al rendir. Palpitos: 2,5."
             inputMode="decimal"
             value={comision}
-            onChange={(e) => setComision(e.target.value)}
+            onChange={(e) => setComision(escribirPorcentaje(e.target.value))}
             error={comisionPb === null ? 'Entre 0 y 50' : undefined}
           />
           <EditorImpuestos titulo="Impuestos que le descuenta a la comisión" filas={impComision} alCambiar={setImpComision} placeholder="Ej.: Ingresos Brutos" ayuda="Palpitos: PyP 2,3 · Ingresos Brutos 6,5 · Provincia 1,5." />
@@ -640,7 +617,7 @@ function ModalFacturacion({ plataforma, alCerrar, alGuardar }: { plataforma: Pla
             ayuda="Si la plataforma se queda con un % de lo cargado. Palpitos: 0 (los impuestos sobre lo transferido los paga la agencia)."
             inputMode="decimal"
             value={retencion}
-            onChange={(e) => setRetencion(e.target.value)}
+            onChange={(e) => setRetencion(escribirPorcentaje(e.target.value))}
             error={retencionPb === null ? 'Entre 0 y 50' : undefined}
           />
           {retencionPb ? (

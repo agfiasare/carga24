@@ -2,7 +2,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 
 type Tx = Prisma.TransactionClient;
 
-/** Cierres, liquidaciones, ajustes, rendiciones y la ejecución de pedidos se hacen de a uno. */
+/** Cierres, liquidaciones de turnos, retiros del dueño, ajustes, rendiciones y la ejecución de pedidos se hacen de a uno. */
 const CANDADO_CAJA = 24_240_001;
 export async function bloquearCaja(tx: Tx): Promise<void> {
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(${CANDADO_CAJA})::text AS ok`;

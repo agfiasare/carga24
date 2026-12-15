@@ -1,7 +1,7 @@
 import { formatearPesos } from '@carga24/shared';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { caja } from '../../../api/caja';
+import { caja, type ResumenTurno } from '../../../api/caja';
 import { useAccion } from '../../../api/useAccion';
 import { useConsulta } from '../../../api/useConsulta';
 import { formatearConSigno, formatearDuracion, formatearFecha, formatearHora, leerPesos } from '../../../comun/formato';
@@ -77,17 +77,12 @@ export function CerrarTurno() {
             <section className={panel.tarjeta} aria-labelledby="titulo-balance">
               <h2 id="titulo-balance">Planilla del turno</h2>
               <PlanillaTurno turno={turno} />
-              <dl className={clases.recuadro}>
-                <dt>Ganancia del turno</dt>
-                <dd>{formatearPesos(turno.comision)}</dd>
-                <dt>RDO neto (Ticket − Extracciones)</dt>
-                <dd className={signo(cuentasDelTurno(turno).rdoNeto)}>{formatearConSigno(cuentasDelTurno(turno).rdoNeto)}</dd>
-              </dl>
+              <ResultadoTurno turno={turno} />
               <h3 className={clases.subtitulo}>Efectivo y transferencia</h3>
               <MedioTurno turno={turno} />
               <p className={panel.explicacion}>
-                Inicio es la caja sin liquidar antes de este turno. El Saldo cierre queda para el turno siguiente; la liquidación la registra quien administra la caja. El
-                RDO neto es el mismo cálculo que el ticket de la plataforma.
+                Inicio es la caja antes de este turno. El Saldo cierre queda para el turno siguiente. Lo que se rinde a la plataforma es el mismo cálculo que su ticket
+                (Ticket − Extracciones).
               </p>
             </section>
 
@@ -206,5 +201,48 @@ export function CerrarTurno() {
         </ModalConfirmacion>
       ) : null}
     </PaginaPanel>
+  );
+}
+
+/**
+ * Lo que dejó el turno, separado: el descuento a los jugadores cubre los impuestos del banco (no es ganancia), la
+ * ganancia es la comisión de la plataforma (estimada: la paga menos sus impuestos al rendir) y aparte lo que se le rinde.
+ */
+function ResultadoTurno({ turno }: { turno: ResumenTurno }) {
+  const impuestosBanco = turno.impuestosCargas + turno.impuestosExtracciones;
+  const queda = turno.comision - impuestosBanco;
+  const aRendir = cuentasDelTurno(turno).rdoNeto;
+  const sinComision = turno.comisionPlataforma === 0 && turno.cargasNetas > 0;
+  return (
+    <>
+      <dl className={clases.recuadro} aria-label="Descuento e impuestos del banco">
+        <dt>Descuento a jugadores{turno.cantidadRetiros > 0 ? ' y comisión de retiros' : ''}</dt>
+        <dd>{formatearPesos(turno.comision)}</dd>
+        <dt>Impuestos del banco</dt>
+        <dd className={impuestosBanco > 0 ? clases.negativo : undefined}>{formatearConSigno(-impuestosBanco)}</dd>
+        <dt>{queda < 0 ? 'Lo pone la agencia' : 'Queda del descuento'}</dt>
+        <dd className={signo(queda)}>{formatearConSigno(queda)}</dd>
+      </dl>
+      <dl className={clases.recuadro} aria-label="Comisión de la plataforma y lo que se rinde">
+        <dt>
+          <strong>Comisión de la plataforma (ganancia)</strong>
+          <div className={clases.secundario}>
+            {formatearPesos(turno.comisionPlataforma)} menos impuestos {formatearPesos(turno.impuestosComision)}. Estimada: la paga al rendir.
+          </div>
+        </dt>
+        <dd className={turno.comisionNeta > 0 ? clases.positivo : undefined}>{formatearPesos(turno.comisionNeta)}</dd>
+        <dt>
+          A rendir a la plataforma
+          <div className={clases.secundario}>Ticket − Extracciones (igual que su ticket)</div>
+        </dt>
+        <dd className={signo(aRendir)}>{formatearConSigno(aRendir)}</dd>
+      </dl>
+      {sinComision ? (
+        <Aviso tipo="error">
+          La comisión de la plataforma da $ 0: la plataforma no tiene comisión de rendición configurada (Configuración → Plataformas → Impuestos y comisiones →
+          Rendición). Cada pedido guarda la comisión que había al crearse.
+        </Aviso>
+      ) : null}
+    </>
   );
 }

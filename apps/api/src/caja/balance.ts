@@ -120,27 +120,5 @@ export function inicioDeSemana(ahora = new Date()): Date {
   return new Date(hoy.getTime() - ((diaSemana + 6) % 7) * 24 * 3600_000);
 }
 
-const DIA_MS = 24 * 3600_000;
-/** Día de la semana (0 = domingo) de una medianoche de Argentina. */
-const diaDeSemana = (medianoche: Date) => new Date(medianoche.getTime() + 3 * 3600_000).getUTCDay();
-/** Martes y viernes: el martes se rinde hasta el lunes 23:59 y el viernes, hasta el jueves 23:59. */
-export const DIAS_CORTE_POR_DEFECTO = [2, 5];
-
-/**
- * Cortes de la rendición a la plataforma (hora de Argentina), en los días de la semana configurados
- * (0 = domingo … 6 = sábado, a las 00:00, exclusivo). Devuelve el último corte ya pasado y el próximo.
- * Sin días configurados la rendición es libre: se rinde hasta este momento y no hay próximo corte.
- */
-export function cortesRendicion(ahora = new Date(), dias: readonly number[] = DIAS_CORTE_POR_DEFECTO): { ultimo: Date; siguiente: Date | null } {
-  if (dias.length === 0) return { ultimo: ahora, siguiente: null };
-  const esCorte = (d: Date) => dias.includes(diaDeSemana(d));
-  const hoy = inicioDeFecha(fechaArgentina(ahora));
-  let ultimo = hoy;
-  while (!esCorte(ultimo)) ultimo = new Date(ultimo.getTime() - DIA_MS);
-  let siguiente = new Date(hoy.getTime() + DIA_MS);
-  while (!esCorte(siguiente)) siguiente = new Date(siguiente.getTime() + DIA_MS);
-  return { ultimo, siguiente };
-}
-
 /** Impuestos del banco de las transferencias de un turno (o de un balance): cargas + extracciones. */
 export const impuestosDelTurno = (b: { impuestosCargas: number; impuestosExtracciones: number }) => b.impuestosCargas + b.impuestosExtracciones;

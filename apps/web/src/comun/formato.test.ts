@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatearHace, formatearHora, formatearPorcentaje, formatearTelefono } from './formato';
+import { escribirPorcentaje, formatearHace, formatearHora, formatearPorcentaje, formatearTelefono } from './formato';
 
 describe('formato', () => {
   it('teléfonos', () => {
@@ -27,5 +27,18 @@ describe('formatearHora', () => {
   it('usa 24 horas y la hora de Argentina', () => {
     expect(formatearHora('2026-11-20T03:28:00Z')).toBe('00:28');
     expect(formatearHora('2026-11-20T18:05:00Z')).toBe('15:05');
+  });
+});
+
+describe('escribirPorcentaje', () => {
+  it('deja solo números y una coma, con hasta dos decimales', () => {
+    expect(escribirPorcentaje('2.5')).toBe('2,5');
+    expect(escribirPorcentaje('2,5')).toBe('2,5');
+    expect(escribirPorcentaje('3 %a')).toBe('3');
+    expect(escribirPorcentaje('1,234')).toBe('1,23');
+    expect(escribirPorcentaje('1,2,3')).toBe('1,23');
+    expect(escribirPorcentaje(',5')).toBe('0,5');
+    expect(escribirPorcentaje('-1')).toBe('1');
+    expect(escribirPorcentaje('')).toBe('');
   });
 });

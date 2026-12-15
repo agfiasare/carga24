@@ -9,13 +9,14 @@
  * En el servidor: ./deploy/carga24.sh demo-caja cargar (o borrar).
  *
  * El orden de trabajo que recorre: turnos que cierran (cada uno con su ticket) → impuestos del banco
- * → arqueo de esos días (con el Mercado Pago de extracciones) → rendición a la plataforma → liquidación.
+ * → arqueo de esos días (con el Mercado Pago de extracciones) → liquidación de los turnos de cada día
+ * → rendición a la plataforma de esas liquidaciones → retiro del dueño con lo que queda.
  *
  * Usa los mismos servicios que el panel (abrir turno, tomar, verificar, acreditar o pagar, cerrar,
- * liquidar, ajustar, arquear, rendir), así que los números son los del cálculo real con la
+ * liquidar turnos, ajustar, arquear, rendir, retirar), así que los números son los del cálculo real con la
  * configuración actual (comisión, facturación de la plataforma, montos). Lo único que escribe "a mano"
- * son las fechas: los turnos se corren a los dos días antes del último corte de rendición, con horarios
- * de turno de verdad, para que entren en la rendición y en el arqueo. El turno abierto queda en el día de hoy.
+ * son las fechas: los turnos se corren a anteayer y ayer, con horarios de turno de verdad.
+ * El turno abierto queda en el día de hoy.
  * Pensado para un entorno de prueba: si se usa la caja de verdad entre "cargar" y "borrar",
  * los saldos posteriores de esos movimientos quedan corridos.
  */
@@ -26,7 +27,7 @@ import { NestFactory } from '@nestjs/core';
 import { formatearPesos, type Permiso } from '@carga24/shared';
 import { AppModule } from './app.module.js';
 import type { UsuarioAutenticado } from './auth/usuario-autenticado.js';
-import { cortesRendicion, DIAS_CORTE_POR_DEFECTO, saldoCaja } from './caja/balance.js';
+import { saldoCaja } from './caja/balance.js';
 import { CajaService } from './caja/caja.service.js';
 import { ConfiguracionService } from './configuracion/configuracion.service.js';
 import { PedidosService } from './pedidos/pedidos.service.js';
@@ -84,6 +85,7 @@ export async function borrar(prisma: PrismaService): Promise<void> {
     const turnos = (await tx.turno.findMany({ where: { usuarioId: { in: ids } }, select: { id: true } })).map((t) => t.id);
     await tx.movimientoCaja.deleteMany({ where: { OR: [{ creadoPorId: { in: ids } }, { turnoId: { in: turnos } }, { pedidoId: { in: pedidos } }] } });
     await tx.rendicion.deleteMany({ where: { creadoPorId: { in: ids } } });
+    await tx.liquidacionTurnos.deleteMany({ where: { creadoPorId: { in: ids } } });
     await tx.arqueo.deleteMany({ where: { creadoPorId: { in: ids } } });
     // Pedidos de jugadores reales que una persona demo haya tocado: no hay, la demo solo opera los suyos.
     await tx.pedido.deleteMany({ where: { id: { in: pedidos } } });
@@ -110,12 +112,6 @@ interface Horario {
   hasta: Date;
   inicio: Date;
   minutos: number;
-}
-
-async function ultimoCorteDeRendicion(prisma: PrismaService): Promise<Date> {
-  const fila = await prisma.configuracion.findUnique({ where: { clave: 'rendicion.dias_corte' } });
-  const dias = Array.isArray(fila?.valor) ? (fila.valor as number[]) : DIAS_CORTE_POR_DEFECTO;
-  return cortesRendicion(new Date(), dias).ultimo;
 }
 
 /** Mueve las fechas de lo que hizo la demo a su horario (conserva el orden y lo estira a la duración de cada paso). */
@@ -220,9 +216,9 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
     return caja.cerrar(id, { ...(informado !== undefined ? { saldoInformado: informado } : {}), nota }, quien);
   }
 
-  // Fechas: dos días (D y D+1) que terminan antes del último corte de rendición. Cada paso se corre a su horario.
-  const ultimoCorte = await ultimoCorteDeRendicion(prisma);
-  const dia = (n: 0 | 1, hora: string) => new Date(`${fechaArgentina(new Date(ultimoCorte.getTime() - (2 - n) * DIA_MS))}T${hora}:00-03:00`);
+  // Fechas: dos días (D y D+1) ya terminados, para liquidarlos y rendirlos. Cada paso se corre a su horario.
+  // Día 0 = anteayer, día 1 = ayer (hora de Argentina).
+  const dia = (n: 0 | 1, hora: string) => new Date(`${fechaArgentina(new Date(Date.now() - (2 - n) * DIA_MS))}T${hora}:00-03:00`);
   const horarios: Horario[] = [];
   let finDelAnterior = new Date(Date.now() - 5_000);
   /** Corre un paso y anota a qué horario se corre lo que crea (inicio y duración en minutos). */
@@ -236,7 +232,7 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
   }
 
   console.log(`Plataforma: ${plataforma.nombre}. Caja al empezar: ${formatearPesos(await saldoCaja(prisma))}`);
-  console.log(`Los turnos van del ${fechaArgentina(dia(0, '06:00'))} al ${fechaArgentina(dia(1, '06:00'))} (antes del corte de rendición).\n`);
+  console.log(`Los turnos van del ${fechaArgentina(dia(0, '06:00'))} al ${fechaArgentina(dia(1, '06:00'))} (ya terminados: se liquidan y se rinden).\n`);
 
   // ===== Primero: los turnos del día y sus cierres (cada uno con su ticket) =====
 
@@ -254,14 +250,7 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
   });
   await anotar('1. Carla cierra con resultado POSITIVO', `resultado ${formatearPesos(r.resultado)}, informado coincide; 1 carga rechazada (no cuenta)`, r.resultado);
 
-  // 2. Liquidación de todo lo que hay: la caja queda en CERO.
-  const saldo = await saldoCaja(prisma);
-  if (saldo > 0) {
-    await enHorario(dia(0, '13:55'), 1, () => caja.liquidar({ monto: saldo, nota: 'Transferencia al dueño (demo)' }, admin));
-    await anotar('2. El admin liquida toda la caja', `se retiran ${formatearPesos(saldo)}: la caja queda en cero`);
-  }
-
-  // 3. Turno NEGATIVO: se pagan más premios de lo que entra. Faltan $5.000 al contar.
+  // 2. Turno NEGATIVO: se pagan más premios de lo que entra. Faltan $5.000 al contar.
   let conComision!: Awaited<ReturnType<typeof completar>>;
   r = await enHorario(dia(0, '14:00'), 470, async () => {
     const t = await turnoDe(martin);
@@ -272,19 +261,19 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
     return cerrar(t, martin, -pesos(5_000), 'Faltan $5.000 en la cuenta: lo reviso mañana.');
   });
   await anotar(
-    '3. Martín cierra con resultado NEGATIVO',
+    '2. Martín cierra con resultado NEGATIVO',
     `resultado ${formatearPesos(r.resultado)}, informado con −$5.000 de diferencia; retiro de demo_nuevo con comisión ${formatearPesos(conComision.ganancia)}`,
     r.resultado,
   );
 
-  // 4. Aporte para cubrir la caja negativa: vuelve a cero.
+  // 3. Aporte para cubrir la caja negativa: vuelve a cero.
   const negativo = await saldoCaja(prisma);
   if (negativo < 0) {
     await enHorario(dia(0, '21:55'), 1, () => caja.ajustar({ tipo: 'ajuste', monto: -negativo, nota: 'Aporte del dueño para cubrir premios (demo)' }, admin));
-    await anotar('4. El admin hace un ajuste (aporte)', `entran ${formatearPesos(-negativo)}: la caja vuelve a cero`);
+    await anotar('3. El admin hace un ajuste (aporte)', `entran ${formatearPesos(-negativo)}: la caja vuelve a cero`);
   }
 
-  // 5. Turno en CERO: el premio pagado es exactamente lo que entró.
+  // 4. Turno en CERO: el premio pagado es exactamente lo que entró.
   let entra!: Awaited<ReturnType<typeof completar>>;
   r = await enHorario(dia(0, '22:00'), 470, async () => {
     const t = await turnoDe(sofia);
@@ -292,17 +281,17 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
     await completar(sofia, 'retiro', 'demo_maria', entra.montoPagado ?? entra.monto);
     return cerrar(t, sofia, null, 'Entró lo mismo que salió.');
   });
-  await anotar('5. Sofía cierra con resultado CERO', `resultado ${formatearPesos(r.resultado)}: entró ${formatearPesos(entra.montoPagado ?? entra.monto)} y se pagó lo mismo; sin saldo informado`, r.resultado);
+  await anotar('4. Sofía cierra con resultado CERO', `resultado ${formatearPesos(r.resultado)}: entró ${formatearPesos(entra.montoPagado ?? entra.monto)} y se pagó lo mismo; sin saldo informado`, r.resultado);
 
-  // 6. Turno SIN MOVIMIENTOS.
+  // 5. Turno SIN MOVIMIENTOS.
   r = await enHorario(dia(1, '06:00'), 470, async () => cerrar(await turnoDe(carla), carla, 0, 'No entró ningún pedido.'));
-  await anotar('6. Carla cierra un turno SIN MOVIMIENTOS', `resultado ${formatearPesos(r.resultado)}`, r.resultado);
+  await anotar('5. Carla cierra un turno SIN MOVIMIENTOS', `resultado ${formatearPesos(r.resultado)}`, r.resultado);
 
-  // 7. El admin acredita sin turno (permiso de turno opcional): va directo a la caja.
+  // 6. El admin acredita sin turno (permiso de turno opcional): va directo a la caja.
   const sinTurno = await enHorario(dia(1, '13:55'), 1, () => completar(admin, 'carga', 'demo_lucas', carga(25_000)));
-  await anotar('7. El admin acredita una carga SIN TURNO', `pedido #${sinTurno.id}: movimiento "pedido sin turno" de ${formatearPesos(sinTurno.montoPagado ?? sinTurno.monto)}`);
+  await anotar('6. El admin acredita una carga SIN TURNO', `pedido #${sinTurno.id}: movimiento "pedido sin turno" de ${formatearPesos(sinTurno.montoPagado ?? sinTurno.monto)}`);
 
-  // 8. Turno positivo que deja un pedido tomado sin terminar: al cerrar, vuelve a pendientes.
+  // 7. Turno positivo que deja un pedido tomado sin terminar: al cerrar, vuelve a pendientes.
   let colgado = 0;
   r = await enHorario(dia(1, '14:00'), 470, async () => {
     const t = await turnoDe(martin);
@@ -311,19 +300,19 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
     await pedidos.accionar(colgado, 'tomar', martin);
     return cerrar(t, martin, pesos(2_000), 'Sobran $2.000: un jugador transfirió de más.');
   });
-  await anotar('8. Martín cierra POSITIVO y deja un pedido tomado', `resultado ${formatearPesos(r.resultado)}, sobran $2.000; el pedido #${colgado} vuelve a pendientes`, r.resultado);
+  await anotar('7. Martín cierra POSITIVO y deja un pedido tomado', `resultado ${formatearPesos(r.resultado)}, sobran $2.000; el pedido #${colgado} vuelve a pendientes`, r.resultado);
 
-  // ===== Después: impuestos, arqueo, rendición y liquidación =====
+  // ===== Después: impuestos, arqueo, liquidaciones, rendición y retiro del dueño =====
 
-  // 9. Impuestos del banco: lo que descontó el banco esos días (resta de la caja).
+  // 8. Impuestos del banco: lo que descontó el banco esos días (resta de la caja).
   const impuestos = pesos(1_800);
   await enHorario(dia(1, '22:10'), 1, () => caja.ajustar({ tipo: 'impuestos', monto: -impuestos, nota: 'Impuestos del banco (débitos y créditos) (demo)' }, admin));
-  await anotar('9. El admin carga los impuestos del banco', `el banco descontó ${formatearPesos(impuestos)}`);
+  await anotar('8. El admin carga los impuestos del banco', `el banco descontó ${formatearPesos(impuestos)}`);
 
   // Hasta acá todo se hizo "ahora": se corre a su horario de los días D y D+1.
   await correrFechas(prisma, horarios);
 
-  // 10. Arqueo de esos dos días: se cuenta lo que hay en el banco y en el Mercado Pago de extracciones.
+  // 9. Arqueo de esos dos días: se cuenta lo que hay en el banco y en el Mercado Pago de extracciones.
   const periodo = { desde: fechaArgentina(dia(0, '12:00')), hasta: fechaArgentina(dia(1, '12:00')) };
   const calculo = await caja.arqueo(periodo);
   const falta = pesos(1_500);
@@ -337,41 +326,54 @@ export async function cargar(prisma: PrismaService, pedidos: PedidosService, caj
     admin,
   );
   await anotar(
-    '10. El admin hace el ARQUEO de esos días',
+    '9. El admin hace el ARQUEO de esos días',
     `tendría que haber ${formatearPesos(calculo.esperado)}, cuenta ${formatearPesos(calculo.esperado - falta)} (faltan $1.500)` +
       (calculo.fondo ? `; Mercado Pago de extracciones: ${formatearPesos(calculo.fondo.tieneQueHaber)}, coincide` : '; sin fondo de extracciones configurado'),
   );
 
-  // 11. Rendición a la plataforma hasta el último corte, por menos de lo que correspondía: la diferencia pasa a la siguiente.
+  // 10. Liquidación de los turnos de cada día (agrupa los cierres; no mueve plata).
+  const demoTurnos = await prisma.turno.findMany({ where: { usuarioId: { in: [carla.id, martin.id, sofia.id] }, cerradoEn: { not: null }, liquidacionId: null }, orderBy: { cerradoEn: 'asc' } });
+  const delDia = (n: 0 | 1) => demoTurnos.filter((t) => fechaArgentina(t.abiertoEn) === fechaArgentina(dia(n, '12:00'))).map((t) => t.id);
+  for (const n of [0, 1] as const) {
+    const turnos = delDia(n);
+    // El día 1 también lleva lo operado sin turno.
+    if (turnos.length === 0 && n === 0) continue;
+    await caja.liquidarTurnos({ turnos, incluirSinTurno: n === 1, nota: `Turnos del día ${n === 0 ? 'de anteayer' : 'de ayer'} (demo)` }, admin);
+    await anotar(`${10 + n}. El admin LIQUIDA los turnos ${n === 0 ? 'de anteayer' : 'de ayer'}`, `${turnos.length} turnos${n === 1 ? ' y lo operado sin turno' : ''}: no mueve plata`);
+  }
+
+  // 12. Rendición a la plataforma de esas dos liquidaciones, por menos de lo que correspondía: la diferencia pasa a la siguiente.
   // La plataforma paga su comisión (neto × %, menos impuestos) y entra a la caja.
-  const { pendiente } = await caja.rendiciones();
-  if (pendiente.disponible && pendiente.correspondia > 0) {
+  const { pendientes, arrastre } = await caja.rendiciones();
+  const elegidas = pendientes.filter((l) => l.creadoPor === 'Admin (demo)');
+  const correspondia = elegidas.reduce((n, l) => n + l.aRendir, 0) + arrastre;
+  const comision = elegidas.reduce((n, l) => n + l.comisionNeta, 0);
+  if (elegidas.length && correspondia > 0) {
     // Se paga desde el banco: la demo rinde a lo sumo lo que hay en la caja (si hay datos reales, el resto pasa a la siguiente).
-    const rendido = Math.max(Math.min(pendiente.correspondia - Math.min(pesos(10_000), Math.floor(pendiente.correspondia / 2)), await saldoCaja(prisma)), 0);
-    await caja.rendir({ monto: rendido, nota: 'Rendición parcial (demo)' }, admin);
+    const rendido = Math.max(Math.min(correspondia - Math.min(pesos(10_000), Math.floor(correspondia / 2)), await saldoCaja(prisma)), 0);
+    await caja.rendir({ liquidaciones: elegidas.map((l) => l.id), monto: rendido, nota: 'Rendición parcial (demo)' }, admin);
     await anotar(
-      '11. El admin RINDE a la plataforma',
-      `correspondía ${formatearPesos(pendiente.correspondia)}, rinde ${formatearPesos(rendido)} (sale de la caja): ${formatearPesos(pendiente.correspondia - rendido)} pasan a la siguiente; ` +
-        `comisión de la plataforma ${formatearPesos(pendiente.comisionPlataforma)} − impuestos ${formatearPesos(pendiente.totalImpuestosComision)} = ${formatearPesos(pendiente.comisionACobrar)} (entra a la caja)`,
+      '12. El admin RINDE a la plataforma las dos liquidaciones',
+      `correspondía ${formatearPesos(correspondia)}, rinde ${formatearPesos(rendido)} (sale de la caja): ${formatearPesos(correspondia - rendido)} pasan a la siguiente; ` +
+        `comisión neta de la plataforma ${formatearPesos(Math.max(comision, 0))} (entra a la caja)`,
     );
   } else {
-    const motivo = pendiente.disponible ? 'no hay nada para rendir' : 'ese corte ya estaba rendido';
-    await anotar('11. Rendición a la plataforma', `no se rinde: ${motivo}`);
+    await anotar('12. Rendición a la plataforma', 'no se rinde: no hay nada para rendir');
   }
 
-  // 12. Liquidación de lo que quedó (cuando el dueño quiera).
+  // 13. Retiro del dueño: se lleva lo que quedó (cuando quiera).
   const queda = await saldoCaja(prisma);
   if (queda > 0) {
-    await caja.liquidar({ monto: queda, nota: 'Transferencia al dueño después de rendir (demo)' }, admin);
-    await anotar('12. El admin LIQUIDA lo que quedó', `se retiran ${formatearPesos(queda)}: la caja queda en cero`);
+    await caja.retirarDueno({ monto: queda, nota: 'Transferencia al dueño después de rendir (demo)' }, admin);
+    await anotar('13. El dueño RETIRA lo que quedó', `se lleva ${formatearPesos(queda)}: la caja queda en cero`);
   }
 
-  // 13. Hoy: un turno que queda ABIERTO, para ver el balance en vivo.
+  // 14. Hoy: un turno que queda ABIERTO, para ver el balance en vivo.
   await turnoDe(sofia);
   await completar(sofia, 'carga', 'demo_juan', carga(10_000));
   await completar(sofia, 'retiro', 'demo_lucas', retiro(35_000));
   await nuevo(sofia, 'carga', 'demo_maria', carga(12_000));
-  await anotar('13. Sofía deja su turno ABIERTO (hoy)', 'una carga y un retiro hechos (va en negativo) y una carga pendiente en la cola');
+  await anotar('14. Sofía deja su turno ABIERTO (hoy)', 'una carga y un retiro hechos (va en negativo) y una carga pendiente en la cola');
 
   console.log('\nListo. Miralo en el panel: Caja (turnos, movimientos, arqueo), Rendiciones, Reportes y la ficha de cada demo_.');
   console.log('Para borrar todo: node dist/demo-caja.js borrar (o volvé a cargarla: reemplaza la anterior)');

@@ -9,15 +9,17 @@ import {
   esquemaAjuste,
   esquemaArqueo,
   esquemaCierre,
-  esquemaLiquidacion,
+  esquemaLiquidacionTurnos,
   esquemaPeriodo,
   esquemaRendicion,
+  esquemaRetiroDueno,
   type DatosAjuste,
   type DatosArqueo,
   type DatosCierre,
-  type DatosLiquidacion,
+  type DatosLiquidacionTurnos,
   type DatosPeriodo,
   type DatosRendicion,
+  type DatosRetiroDueno,
 } from './esquemas.js';
 
 /** Turnos (cualquiera del staff), caja y rendiciones (según permisos). */
@@ -64,10 +66,18 @@ export class CajaController {
     return this.caja.caja();
   }
 
+  /** Agrupa cierres de turno para rendirlos (no mueve plata). */
   @Post('caja/liquidaciones')
   @RequierePermisos('caja.liquidar')
-  liquidar(@Body(new Validar(esquemaLiquidacion)) datos: DatosLiquidacion, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
-    return this.caja.liquidar(datos, actor, peticion.ip);
+  liquidarTurnos(@Body(new Validar(esquemaLiquidacionTurnos)) datos: DatosLiquidacionTurnos, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
+    return this.caja.liquidarTurnos(datos, actor, peticion.ip);
+  }
+
+  /** Lo que se lleva el dueño de la caja. */
+  @Post('caja/retiros')
+  @RequierePermisos('caja.liquidar')
+  retirarDueno(@Body(new Validar(esquemaRetiroDueno)) datos: DatosRetiroDueno, @Usuario() actor: UsuarioAutenticado, @Req() peticion: Peticion) {
+    return this.caja.retirarDueno(datos, actor, peticion.ip);
   }
 
   @Post('caja/ajustes')

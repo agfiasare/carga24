@@ -19,4 +19,12 @@ describe('Campo', () => {
     render(<Campo aria-label="Usuario" />);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  it('muestra un indicador mientras carga y lo marca como ocupado', () => {
+    const { rerender } = render(<Campo aria-label="Buscar" cargando />);
+    expect(screen.getByTestId('campo-cargando')).toBeInTheDocument();
+    expect(screen.getByLabelText('Buscar')).toHaveAttribute('aria-busy', 'true');
+    rerender(<Campo aria-label="Buscar" />);
+    expect(screen.queryByTestId('campo-cargando')).not.toBeInTheDocument();
+  });
 });

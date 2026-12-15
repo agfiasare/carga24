@@ -45,17 +45,8 @@ const esquemaConfiguracion = z
       .partial(),
     /** Fondo fijo de Mercado Pago para pagar extracciones (0 = no se usa). */
     caja: z.object({ fondoExtracciones: centavos }).partial(),
-    /** Días de corte de la rendición (0 = domingo … 6 = sábado, a las 00:00). Vacío: se rinde cuando se quiere, hasta ese momento. */
-    rendicion: z
-      .object({
-        diasCorte: z
-          .array(z.number().int().min(0).max(6))
-          .max(7)
-          .transform((dias) => [...new Set(dias)].sort((a, b) => a - b)),
-      })
-      .partial(),
-    /** Impuestos al liquidar la caja (sobre lo que se saca). Por ahora, ninguno. */
-    liquidacion: z.object({ impuestos: listaImpuestos }).partial(),
+    /** Impuestos al retirar el dueño plata de la caja (sobre lo que se saca). Por ahora, ninguno. */
+    retiroDueno: z.object({ impuestos: listaImpuestos }).partial(),
     horario: texto(120),
     whatsapp: z.string().trim().regex(/^(\d{10,15})?$/, 'El WhatsApp va con código de país, solo números (ej.: 5491155550000)'),
   })
@@ -100,8 +91,8 @@ const CLAVES = {
   'seguridad.inactividad_staff': ['seguridad', 'inactividadStaff'],
   'seguridad.inactividad_jugador': ['seguridad', 'inactividadJugador'],
   'caja.fondo_extracciones': ['caja', 'fondoExtracciones'],
-  'rendicion.dias_corte': ['rendicion', 'diasCorte'],
-  'liquidacion.impuestos': ['liquidacion', 'impuestos'],
+  // La clave quedó del nombre anterior ("liquidación" = sacar plata de la caja).
+  'liquidacion.impuestos': ['retiroDueno', 'impuestos'],
   'atencion.horario': ['horario'],
   'atencion.whatsapp': ['whatsapp'],
 } as const;
