@@ -236,13 +236,6 @@ function Chat({ jugadorId }: { jugadorId: string }) {
           mensajes={mensajes}
           yo="staff"
           urlAdjunto={chatStaff.urlAdjunto}
-          avatar={(m) =>
-            m.autor === 'jugador' ? (
-              <Avatar usuarioId={jugador.id} avatar={jugador.avatar} ambito="staff" tamano={28} />
-            ) : m.autorAvatar ? (
-              <Avatar usuarioId={m.autorAvatar.id} avatar={m.autorAvatar.avatar} ambito="staff" tamano={28} etiqueta={m.staff?.nombre} />
-            ) : null
-          }
           pedido={(id) =>
             tiene('pedidos.ver') ? (
               <button type="button" onClick={() => setPedidoAbierto(id)}>

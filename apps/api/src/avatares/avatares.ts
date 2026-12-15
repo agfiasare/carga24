@@ -84,10 +84,10 @@ export class AvataresService {
     return avatarDe(usuario);
   }
 
-  /** Abre la foto. El jugador solo ve la suya y las del staff; nunca la de otro jugador. */
+  /** Abre la foto. El staff ve todas; el jugador, solo la suya. */
   async abrir(usuarioId: string, quienPide: UsuarioAutenticado) {
     const usuario = await this.prisma.usuario.findUnique({ where: { id: usuarioId }, select: { tipo: true, avatarClave: true } });
-    const puedeVer = usuario && (quienPide.tipo === 'staff' || usuarioId === quienPide.id || usuario.tipo === 'staff');
+    const puedeVer = usuario && (quienPide.tipo === 'staff' || usuarioId === quienPide.id);
     if (!usuario?.avatarClave || !puedeVer) throw new NotFoundException('No hay foto');
     const datos = await this.archivos.leerTodo(usuario.avatarClave).catch(() => null);
     if (!datos) throw new NotFoundException('No hay foto');
@@ -106,7 +106,7 @@ function enviarFoto(respuesta: Response, foto: { datos: Buffer; mime: string }, 
   respuesta.send(foto.datos);
 }
 
-/** El jugador: su foto o ícono, y ver fotos (la suya y las del staff). */
+/** El jugador: su foto o ícono (solo ve la suya). */
 @SoloJugador()
 @Controller('yo')
 export class AvatarJugadorController {

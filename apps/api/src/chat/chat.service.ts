@@ -1,5 +1,5 @@
 import { BadRequestException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
-import { CHAT_ADJUNTO_TAMANO_MAXIMO, CHAT_MENSAJES_POR_MINUTO, avatarDe, megas, type EstadoConversacion, type MensajeChat } from '@carga24/shared';
+import { CHAT_ADJUNTO_TAMANO_MAXIMO, CHAT_MENSAJES_POR_MINUTO, megas, type EstadoConversacion, type MensajeChat } from '@carga24/shared';
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AlmacenArchivos } from '../pedidos/archivos.js';
@@ -21,7 +21,7 @@ export interface Archivo {
   size: number;
 }
 
-const CON_STAFF = { staff: { select: { id: true, nombreVisible: true, nombreUsuario: true, ...CAMPOS_AVATAR } } } satisfies Prisma.MensajeChatInclude;
+const CON_STAFF = { staff: { select: { id: true, nombreVisible: true, nombreUsuario: true } } } satisfies Prisma.MensajeChatInclude;
 type MensajeConStaff = Prisma.MensajeChatGetPayload<{ include: typeof CON_STAFF }>;
 
 const DATOS_JUGADOR = { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true, estado: true, ...CAMPOS_AVATAR } satisfies Prisma.UsuarioSelect;
@@ -31,8 +31,8 @@ function nombreJugador(j: Pick<JugadorChat, 'nombreUsuario' | 'telefono'>): stri
   return j.nombreUsuario ?? j.telefono ?? 'Jugador';
 }
 
-/** Lo que ve el jugador: nunca el nombre de quién del staff escribió (para él contesta "Carga24"), sí su foto. */
-function paraJugador(m: MensajeConStaff): MensajeChat {
+/** Lo que ve el jugador: nunca quién del staff escribió (para él contesta "Carga24"). */
+function paraJugador(m: MensajeConStaff | Prisma.MensajeChatGetPayload<object>): MensajeChat {
   return {
     id: m.id,
     autor: m.autor,
@@ -40,7 +40,6 @@ function paraJugador(m: MensajeConStaff): MensajeChat {
     pedidoId: m.pedidoId,
     adjunto: m.adjuntoMime ? { mime: m.adjuntoMime, bytes: m.adjuntoBytes ?? 0 } : null,
     creadoEn: m.creadoEn.toISOString(),
-    autorAvatar: m.staff ? { id: m.staff.id, avatar: avatarDe(m.staff) } : null,
   };
 }
 
@@ -68,8 +67,8 @@ export class ChatService {
   async conversacionJugador(jugadorId: string, antes?: Date) {
     const conversacion = await this.prisma.conversacion.findUnique({ where: { jugadorId } });
     if (!conversacion) return { estado: 'abierta' as EstadoConversacion, noLeidos: 0, mensajes: [], hayMas: false };
-    const { mensajes, hayMas } = await this.pagina(conversacion.id, antes, CON_STAFF);
-    return { estado: conversacion.estado, noLeidos: await this.noLeidosJugador(jugadorId), mensajes: (mensajes as MensajeConStaff[]).map(paraJugador), hayMas };
+    const { mensajes, hayMas } = await this.pagina(conversacion.id, antes, {});
+    return { estado: conversacion.estado, noLeidos: await this.noLeidosJugador(jugadorId), mensajes: mensajes.map(paraJugador), hayMas };
   }
 
   async noLeidosJugador(jugadorId: string): Promise<number> {

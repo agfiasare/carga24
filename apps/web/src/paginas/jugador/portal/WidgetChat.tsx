@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { chatJugador } from '../../../api/chat';
 import { ErrorApi } from '../../../api/cliente';
-import { Avatar, Conversacion } from '../../../componentes';
+import { Conversacion } from '../../../componentes';
 import { usePortalEnVivo } from '../../../sesion/portalEnVivo';
 import clases from './WidgetChat.module.css';
 
@@ -131,7 +131,6 @@ function VentanaChat() {
           mensajes={mensajes}
           yo="jugador"
           urlAdjunto={chatJugador.urlAdjunto}
-          avatar={(m) => (m.autorAvatar ? <Avatar usuarioId={m.autorAvatar.id} avatar={m.autorAvatar.avatar} ambito="jugador" tamano={28} /> : null)}
           pedido={(id) => (
             <Link to={`/pedidos/${id}`} onClick={chat.cerrar}>
               Pedido #{id}

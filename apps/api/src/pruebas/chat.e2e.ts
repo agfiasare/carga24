@@ -149,4 +149,12 @@ describe('Chat con la agencia', () => {
     const staffId = (await prisma.usuario.findFirstOrThrow({ where: { nombreUsuario: 'sofi' } })).id;
     await operador.post(`${API}/chat/jugadores/${staffId}/mensajes`).field('texto', 'hola').expect(404);
   });
+
+  it('los emojis se guardan y se devuelven tal cual', async () => {
+    const texto = 'Gracias!! 🙌🔥 Ya me llegó 💰 👍🏽 ❤️';
+    const { body } = await pepe.post(`${API}/yo/chat/mensajes`).field('texto', texto).expect(201);
+    expect(body.texto).toBe(texto);
+    expect((await operador.get(`${API}/chat/jugadores/${pepeId}`).expect(200)).body.mensajes.at(-1).texto).toBe(texto);
+    await pepe.post(`${API}/yo/chat/mensajes`).field('texto', '😀').expect(201);
+  });
 });

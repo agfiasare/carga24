@@ -28,15 +28,6 @@ export interface ConversacionProps {
   placeholder?: string;
   /** Texto si no puede escribir. */
   sinEscribir?: ReactNode;
-  /** Foto o ícono de quien escribió cada mensaje (null: sin avatar). Se muestra al final de cada tanda. */
-  avatar?: (mensaje: MensajeChat) => ReactNode;
-}
-
-const TAMANO_AVATAR = 28;
-
-/** Quién escribió: el jugador o una persona del staff en particular. */
-function quien(m: MensajeChat): string {
-  return m.autor === 'jugador' ? 'jugador' : (m.autorAvatar?.id ?? m.staff?.id ?? 'staff');
 }
 
 const ESCRITORIO = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches;
@@ -45,19 +36,6 @@ function pesoLegible(bytes: number): string {
   return bytes >= 1024 * 1024
     ? `${(bytes / (1024 * 1024)).toLocaleString('es-AR', { maximumFractionDigits: 1 })} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
-
-/** El globo con el avatar al costado (solo en el último de cada tanda; en los otros, el lugar vacío para que se alineen). */
-function ConAvatar({ propio, avatar, ultimoDeLaTanda, children }: { propio: boolean; avatar: ReactNode; ultimoDeLaTanda: boolean; children: ReactNode }) {
-  if (avatar === undefined || avatar === null) return <>{children}</>;
-  return (
-    <div className={`${clases.linea} ${propio ? clases.lineaPropia : ''}`}>
-      <span className={clases.lugarAvatar} style={{ width: TAMANO_AVATAR }}>
-        {ultimoDeLaTanda ? avatar : null}
-      </span>
-      {children}
-    </div>
-  );
 }
 
 /** Conversación de chat: mensajes en globos (con día, hora y adjuntos) y la caja para escribir. */
@@ -77,7 +55,6 @@ export function Conversacion({
   referencia,
   placeholder = 'Escribí un mensaje',
   sinEscribir,
-  avatar,
 }: ConversacionProps) {
   const [texto, setTexto] = useState('');
   const [archivo, setArchivo] = useState<File | null>(null);
@@ -96,7 +73,7 @@ export function Conversacion({
     previo.current = { primero, ultimo, alto: caja.scrollHeight };
   }, [mensajes]);
 
-  // Las fotos (adjuntos y avatares) cargan después y agrandan la lista: si estaba abajo de todo, sigue abajo.
+  // Las fotos adjuntas cargan después y agrandan la lista: si estaba abajo de todo, sigue abajo.
   const pegadoAbajo = useRef(true);
   useEffect(() => {
     const caja = lista.current;
@@ -158,22 +135,16 @@ export function Conversacion({
           return (
             <div key={m.id} className={clases.grupo}>
               {nuevoDia ? <div className={clases.dia}>{dia}</div> : null}
-              <ConAvatar
-                propio={propio}
-                avatar={avatar?.(m)}
-                ultimoDeLaTanda={i === mensajes.length - 1 || quien(mensajes[i + 1]!) !== quien(m) || formatearFecha(mensajes[i + 1]!.creadoEn) !== dia}
-              >
-                <div className={`${clases.globo} ${propio ? clases.propio : clases.ajeno}`}>
-                  {firma && (!propio || yo === 'staff') ? <span className={clases.firma}>{firma}</span> : null}
-                  {m.pedidoId && pedido ? <span className={clases.pedido}>{pedido(m.pedidoId)}</span> : null}
-                  {m.adjunto ? <Adjunto mensaje={m} url={urlAdjunto(m.id)} /> : null}
-                  {m.texto ? <p className={clases.texto}>{m.texto}</p> : null}
-                  <span className={clases.hora}>
-                    {formatearHora(m.creadoEn)}
-                    {visto && m.id === ultimoPropioStaff?.id ? ' · Visto' : ''}
-                  </span>
-                </div>
-              </ConAvatar>
+              <div className={`${clases.globo} ${propio ? clases.propio : clases.ajeno}`}>
+                {firma && (!propio || yo === 'staff') ? <span className={clases.firma}>{firma}</span> : null}
+                {m.pedidoId && pedido ? <span className={clases.pedido}>{pedido(m.pedidoId)}</span> : null}
+                {m.adjunto ? <Adjunto mensaje={m} url={urlAdjunto(m.id)} /> : null}
+                {m.texto ? <p className={clases.texto}>{m.texto}</p> : null}
+                <span className={clases.hora}>
+                  {formatearHora(m.creadoEn)}
+                  {visto && m.id === ultimoPropioStaff?.id ? ' · Visto' : ''}
+                </span>
+              </div>
             </div>
           );
         })}

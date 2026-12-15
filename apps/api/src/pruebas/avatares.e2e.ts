@@ -96,12 +96,12 @@ describe('Foto de perfil', () => {
     expect((await ana.get(`${API}/yo`).expect(200)).body.avatar).toEqual({ icono: 'cohete', foto: null });
   });
 
-  it('el staff cambia la suya; el jugador ve fotos del staff pero no las de otros jugadores', async () => {
+  it('el staff cambia la suya; el jugador solo ve la propia', async () => {
     const { body } = await operador.put(`${API}/cuenta/avatar/foto`).attach('archivo', PNG, 'yo.png').expect(200);
     expect((await operador.get(`${API}/auth/staff/yo`).expect(200)).body.avatar.foto).toBe(body.foto);
     await pepe.put(`${API}/yo/avatar/foto`).attach('archivo', JPG, 'pepe.jpg').expect(200);
 
-    await ana.get(`${API}/yo/avatares/${operadorId}`).expect(200);
+    await ana.get(`${API}/yo/avatares/${operadorId}`).expect(404);
     await ana.get(`${API}/yo/avatares/${pepeId}`).expect(404);
     // El staff ve todas.
     await operador.get(`${API}/avatares/${pepeId}`).expect(200);
@@ -113,7 +113,7 @@ describe('Foto de perfil', () => {
     await operador.put(`${API}/cuenta/avatar/icono`).send({ icono: 'gato' }).expect(200);
   });
 
-  it('el avatar viaja en las listas del panel y en el chat', async () => {
+  it('el avatar viaja en las listas del panel y en la cabecera del chat, no en cada mensaje', async () => {
     const jugadores = (await admin.get(`${API}/jugadores`).expect(200)).body.jugadores as { id: string; avatar: { foto: string | null } }[];
     expect(jugadores.find((j) => j.id === pepeId)?.avatar.foto).toMatch(/^\d+$/);
     expect((await admin.get(`${API}/jugadores/${anaId}`).expect(200)).body.avatar).toEqual({ icono: 'cohete', foto: null });
@@ -122,8 +122,8 @@ describe('Foto de perfil', () => {
 
     await admin.post(`${API}/chat/jugadores/${anaId}/mensajes`).field('texto', 'Hola').expect(201);
     const { body: chat } = await ana.get(`${API}/yo/chat`).expect(200);
-    expect(chat.mensajes[0].autorAvatar).toEqual({ id: adminId, avatar: { icono: iconoAlAzar(adminId), foto: null } });
-    expect(JSON.stringify(chat)).not.toContain('admin');
+    expect(chat.mensajes[0]).not.toHaveProperty('autorAvatar');
+    expect(JSON.stringify(chat)).not.toContain(adminId);
     const { body: panel } = await admin.get(`${API}/chat/jugadores/${anaId}`).expect(200);
     expect(panel.jugador.avatar).toEqual({ icono: 'cohete', foto: null });
   });

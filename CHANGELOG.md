@@ -15,8 +15,8 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
   - La foto se recorta cuadrada y se achica en el navegador (256 × 256, unos 30 KB) antes de subir. Solo JPG, PNG o WEBP.
   - **Jugador**: en el menú de su cuenta, **"Mi perfil"** (también ve ahí sus datos). Su foto aparece arriba a la derecha.
   - **Staff**: en **Mi cuenta → Foto de perfil**. Aparece abajo en el menú del panel (un clic lleva a Mi cuenta).
-  - Se ve en la lista y la ficha de Jugadores, en la lista de Staff, y en Mensajes (bandeja y conversación). En el chat del jugador, junto a las respuestas aparece la foto o el ícono de quien contestó, pero la firma sigue diciendo **"Carga24"**.
-  - El jugador ve su foto y las del staff, **nunca las de otros jugadores**.
+  - Se ve en la lista y la ficha de Jugadores, en la lista de Staff, y en Mensajes: en la bandeja y en la cabecera de la conversación, **no al lado de cada mensaje** (los globos quedan limpios). El chat del jugador sigue igual, firmado **"Carga24"**.
+  - El jugador solo ve su propia foto.
   - **Moderación**: en la ficha de un jugador, quien puede editar jugadores tiene **"Quitar foto"**; en la ficha de alguien del staff, quien gestiona el staff. Queda en la auditoría.
   - No se muestra en la cola de pedidos, para que siga liviana.
   - `limpiar-operaciones` también borra las fotos de los jugadores que borra.
