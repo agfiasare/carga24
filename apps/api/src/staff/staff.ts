@@ -1,3 +1,4 @@
+import { avatarDe } from '@carga24/shared';
 import {
   BadRequestException,
   Body,
@@ -230,6 +231,7 @@ export class StaffService {
       debeCambiarContrasena: staff.debeCambiarContrasena,
       comisionOperadorPb: staff.comisionOperadorPb,
       creadoEn: staff.creadoEn,
+      avatar: avatarDe(staff),
     };
   }
 }

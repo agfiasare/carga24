@@ -1,3 +1,5 @@
+import { avatarDe } from '@carga24/shared';
+import { CAMPOS_AVATAR, conAvatar } from '../comun/avatar.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
 import { cifrar, descifrar } from '../comun/cripto.js';
@@ -72,11 +74,12 @@ export class AuthService {
     return jugador;
   }
 
-  perfilJugador(id: string) {
-    return this.prisma.usuario.findUniqueOrThrow({
+  async perfilJugador(id: string) {
+    const jugador = await this.prisma.usuario.findUniqueOrThrow({
       where: { id },
-      select: { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true, debeCambiarContrasena: true, creadoEn: true },
+      select: { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true, debeCambiarContrasena: true, creadoEn: true, ...CAMPOS_AVATAR },
     });
+    return conAvatar(jugador);
   }
 
   // ---------- Ingreso (jugador y staff) ----------
@@ -235,6 +238,7 @@ export class AuthService {
       nombreVisible: staff.nombreVisible,
       perfil: staff.perfil ? { id: staff.perfil.id, nombre: staff.perfil.nombre } : null,
       permisos: [...permisos].sort(),
+      avatar: avatarDe(staff),
     };
   }
 }

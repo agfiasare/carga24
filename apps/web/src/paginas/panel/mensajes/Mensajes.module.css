@@ -64,8 +64,8 @@
 
 .item {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--color-borde);
   border-left: 3px solid transparent;
@@ -84,6 +84,14 @@
 
 .resuelta {
   opacity: 0.7;
+}
+
+.itemTexto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .itemArriba,

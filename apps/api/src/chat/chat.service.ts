@@ -3,6 +3,7 @@ import { CHAT_ADJUNTO_TAMANO_MAXIMO, CHAT_MENSAJES_POR_MINUTO, megas, type Estad
 import type { UsuarioAutenticado } from '../auth/usuario-autenticado.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AlmacenArchivos } from '../pedidos/archivos.js';
+import { CAMPOS_AVATAR, conAvatar } from '../comun/avatar.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventosChat } from './eventos-chat.js';
 
@@ -23,7 +24,7 @@ export interface Archivo {
 const CON_STAFF = { staff: { select: { id: true, nombreVisible: true, nombreUsuario: true } } } satisfies Prisma.MensajeChatInclude;
 type MensajeConStaff = Prisma.MensajeChatGetPayload<{ include: typeof CON_STAFF }>;
 
-const DATOS_JUGADOR = { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true, estado: true } satisfies Prisma.UsuarioSelect;
+const DATOS_JUGADOR = { id: true, nombreUsuario: true, telefono: true, usuarioPlataforma: true, estado: true, ...CAMPOS_AVATAR } satisfies Prisma.UsuarioSelect;
 type JugadorChat = Prisma.UsuarioGetPayload<{ select: typeof DATOS_JUGADOR }>;
 
 function nombreJugador(j: Pick<JugadorChat, 'nombreUsuario' | 'telefono'>): string {
@@ -128,7 +129,7 @@ export class ChatService {
       id: c.id,
       estado: c.estado,
       ultimoMensajeEn: c.ultimoMensajeEn.toISOString(),
-      jugador: { ...c.jugador, nombre: nombreJugador(c.jugador) },
+      jugador: { ...conAvatar(c.jugador), nombre: nombreJugador(c.jugador) },
       ultimoMensaje: c.mensajes[0] ? paraStaff(c.mensajes[0]) : null,
       noLeidos: noLeidos.get(c.id) ?? 0,
     }));
@@ -150,7 +151,7 @@ export class ChatService {
     const conversacion = await this.prisma.conversacion.findUnique({ where: { jugadorId } });
     const { mensajes, hayMas } = conversacion ? await this.pagina(conversacion.id, antes, CON_STAFF) : { mensajes: [], hayMas: false };
     return {
-      jugador: { ...jugador, nombre: nombreJugador(jugador) },
+      jugador: { ...conAvatar(jugador), nombre: nombreJugador(jugador) },
       conversacion: conversacion
         ? {
             id: conversacion.id,

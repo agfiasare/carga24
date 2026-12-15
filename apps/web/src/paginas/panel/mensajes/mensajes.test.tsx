@@ -26,7 +26,7 @@ class FuenteFalsa {
 
 const yo = (permisos: readonly string[]) => ({ id: 'op', nombreUsuario: 'laura', nombreVisible: 'Laura', perfil: { id: 'p', nombre: 'Operador' }, permisos });
 const OPERADOR = PERFILES_INICIALES.Operador ?? [];
-const ana = { id: 'j1', nombre: 'ana', nombreUsuario: 'ana', telefono: '5491144441234', usuarioPlataforma: 'ana99', estado: 'activo' as const };
+const ana = { id: 'j1', nombre: 'ana', nombreUsuario: 'ana', telefono: '5491144441234', usuarioPlataforma: 'ana99', estado: 'activo' as const, avatar: { icono: 'gato' as const, foto: '123' } };
 const mensaje = (extra: Partial<MensajeChat>): MensajeChat => ({ id: 'm1', autor: 'jugador', texto: 'hola', pedidoId: null, adjunto: null, creadoEn: '2026-12-15T15:00:00Z', ...extra });
 const item: ItemBandeja = { id: 'c1', estado: 'abierta', ultimoMensajeEn: '2026-12-15T15:00:00Z', jugador: ana, ultimoMensaje: mensaje({ texto: 'No me llegó la carga' }), noLeidos: 2 };
 const conversacion = (extra: Partial<ConversacionStaff> = {}): ConversacionStaff => ({

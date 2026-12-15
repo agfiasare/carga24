@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { perfiles, staff, type StaffPanel } from '../../api/gestion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
-import { Aviso, Boton, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal, SelectorFormulario, BotonVer, ColumnaVer } from '../../componentes';
+import { Avatar, Aviso, Boton, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal, SelectorFormulario, BotonVer, ColumnaVer } from '../../componentes';
 import { useSesionStaff } from '../../sesion/sesion';
 import { PaginaPanel } from './PaginaPanel';
 import clases from './panel.module.css';
@@ -51,10 +51,15 @@ export function Staff() {
             {datos?.map((s) => (
               <tr key={s.id}>
                 <td>
-                  <strong>{s.nombreVisible ?? s.nombreUsuario}</strong>
-                  <span className={clases.secundario}>
-                    @{s.nombreUsuario}
-                    {s.id === usuario?.id ? ' · vos' : ''}
+                  <span className={clases.conAvatar}>
+                    <Avatar usuarioId={s.id} avatar={s.avatar} ambito="staff" tamano={32} />
+                    <span>
+                      <strong>{s.nombreVisible ?? s.nombreUsuario}</strong>
+                      <span className={clases.secundario}>
+                        @{s.nombreUsuario}
+                        {s.id === usuario?.id ? ' · vos' : ''}
+                      </span>
+                    </span>
                   </span>
                 </td>
                 <td>{s.perfil?.nombre ?? '—'}</td>

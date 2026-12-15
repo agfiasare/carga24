@@ -1,3 +1,4 @@
+import type { Avatar } from '@carga24/shared';
 import { api } from './cliente';
 
 export interface Jugador {
@@ -6,6 +7,7 @@ export interface Jugador {
   telefono: string | null;
   usuarioPlataforma: string | null;
   debeCambiarContrasena: boolean;
+  avatar: Avatar;
 }
 
 export interface StaffYo {
@@ -14,6 +16,7 @@ export interface StaffYo {
   nombreVisible: string | null;
   perfil: { id: string; nombre: string } | null;
   permisos: string[];
+  avatar: Avatar;
 }
 
 export type PasoIngresoStaff = 'cambiar_contrasena' | 'configurar_2fa' | 'verificar_2fa' | 'listo';

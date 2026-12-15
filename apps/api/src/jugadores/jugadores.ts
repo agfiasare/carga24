@@ -1,3 +1,4 @@
+import { CAMPOS_AVATAR, conAvatar } from '../comun/avatar.js';
 import { BadRequestException, Body, ConflictException, Controller, Get, HttpCode, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service.js';
@@ -49,6 +50,7 @@ const CAMPOS = {
   estado: true,
   debeCambiarContrasena: true,
   creadoEn: true,
+  ...CAMPOS_AVATAR,
 } as const;
 
 /** Sus usuarios en cada plataforma: se muestran en la ficha y en la búsqueda. */
@@ -83,7 +85,7 @@ export class JugadoresService {
       this.prisma.usuario.count({ where }),
       this.prisma.usuario.findMany({ where, select: { ...CAMPOS, usuariosEnPlataformas: USUARIOS_EN_PLATAFORMAS }, orderBy: { creadoEn: 'desc' }, skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA }),
     ]);
-    return { total, pagina, porPagina: POR_PAGINA, jugadores };
+    return { total, pagina, porPagina: POR_PAGINA, jugadores: jugadores.map(conAvatar) };
   }
 
   async obtener(id: string) {
@@ -95,7 +97,7 @@ export class JugadoresService {
     // Pedidos cargados con su teléfono que esperan la confirmación para pasar a su cuenta.
     const pedidosPorVincular =
       jugador.telefono && !jugador.telefonoConfirmado ? await this.prisma.pedido.count({ where: { telefono: jugador.telefono, jugadorId: null } }) : 0;
-    return { ...jugador, pedidosPorVincular };
+    return { ...conAvatar(jugador), pedidosPorVincular };
   }
 
   /**
@@ -186,7 +188,7 @@ export class JugadoresService {
       })
       .catch(traducirDuplicado);
     // La contraseña temporal se muestra una sola vez para pasársela al jugador.
-    return { jugador, contrasenaTemporal };
+    return { jugador: conAvatar(jugador), contrasenaTemporal };
   }
 
   async editar(id: string, datos: DatosEditar, actor: UsuarioAutenticado, ip?: string) {
@@ -224,7 +226,7 @@ export class JugadoresService {
     const jugador = await this.prisma.usuario.update({ where: { id }, data: { estado }, select: CAMPOS });
     if (estado === 'bloqueado') await this.sesiones.cerrarDe(id, 'soporte');
     await this.auditoria.registrar({ actorId: actor.id, accion: estado === 'bloqueado' ? 'jugador.bloquear' : 'jugador.desbloquear', entidad: 'usuario', entidadId: id, ip });
-    return jugador;
+    return conAvatar(jugador);
   }
 
   async resetearContrasena(id: string, actor: UsuarioAutenticado, ip?: string) {

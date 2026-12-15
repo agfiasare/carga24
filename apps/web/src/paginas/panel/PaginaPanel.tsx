@@ -3,7 +3,7 @@ import { BarChart3, Calculator, FileClock, HandCoins, House, KeyRound, Landmark,
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { authStaff } from '../../api/auth';
-import { Aviso, PlantillaPanel, type ItemMenu } from '../../componentes';
+import { Avatar, Aviso, PlantillaPanel, type ItemMenu } from '../../componentes';
 import { useSesionStaff } from '../../sesion/sesion';
 import { BarraTurno } from './caja/BarraTurno';
 import { useChatEnVivo } from './mensajes/chatEnVivo';
@@ -73,7 +73,7 @@ export function PaginaPanel({ titulo, volver, acciones, requiere, children }: Pa
   return (
     <PlantillaPanel
       menu={secciones}
-      usuario={{ nombre: usuario.nombreVisible ?? usuario.nombreUsuario ?? '', perfil: usuario.perfil?.nombre }}
+      usuario={{ nombre: usuario.nombreVisible ?? usuario.nombreUsuario ?? '', perfil: usuario.perfil?.nombre, avatar: <Avatar usuarioId={usuario.id} avatar={usuario.avatar} ambito="staff" tamano={32} /> }}
       alSalir={() => void salir()}
       titulo={permitido ? titulo : 'Sin acceso'}
       volver={volver}

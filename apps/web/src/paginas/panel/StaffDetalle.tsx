@@ -6,6 +6,7 @@ import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
 import { escribirPorcentaje, formatearFecha } from '../../comun/formato';
 import { Aviso, Boton, CampoFormulario, ContrasenaTemporal, ModalConfirmacion, SelectorFormulario, SelectorPermisos } from '../../componentes';
+import { FotoPerfil } from './FotoPerfil';
 import { useSesionStaff } from '../../sesion/sesion';
 import { PaginaPanel } from './PaginaPanel';
 import { SesionesStaff } from './SesionesStaff';
@@ -32,7 +33,17 @@ export function StaffDetalle() {
         <>
           <div className={clases.columnas}>
             <DatosStaff key={persona.id} persona={persona} perfiles={listaPerfiles} esUnoMismo={esUnoMismo} alGuardar={actualizar} />
-            <Seguridad persona={persona} esUnoMismo={esUnoMismo} alCambiar={actualizar} />
+            <div className={clases.pila}>
+              <FotoPerfil
+                tipo="staff"
+                usuarioId={persona.id}
+                nombre={persona.nombreVisible ?? persona.nombreUsuario ?? 'Staff'}
+                avatar={persona.avatar}
+                puedeQuitar={!esUnoMismo}
+                alQuitar={(avatar) => actualizar({ ...persona, avatar })}
+              />
+              <Seguridad persona={persona} esUnoMismo={esUnoMismo} alCambiar={actualizar} />
+            </div>
           </div>
           <SesionesStaff persona={persona} esUnoMismo={esUnoMismo} />
           <Permisos key={`${persona.id}-${persona.perfil?.id ?? ''}`} persona={persona} perfiles={listaPerfiles} esUnoMismo={esUnoMismo} alGuardar={actualizar} />

@@ -14,7 +14,8 @@ export interface ItemMenu {
 
 export interface PlantillaPanelProps {
   menu: ItemMenu[];
-  usuario: { nombre: string; perfil?: string };
+  /** Quién está: nombre, perfil y su foto o ícono (lleva a Mi cuenta). */
+  usuario: { nombre: string; perfil?: string; avatar?: ReactNode };
   alSalir: () => void;
   titulo: string;
   /** Texto chico arriba del título (por ejemplo "Jugadores" en el detalle). */
@@ -81,10 +82,13 @@ export function PlantillaPanel({ menu, usuario, alSalir, titulo, volver, accione
           ))}
         </nav>
         <div className={clases.usuario}>
-          <span className={`${clases.nombre} ${clases.texto}`}>
-            {usuario.nombre}
-            {usuario.perfil ? <small>{usuario.perfil}</small> : null}
-          </span>
+          <NavLink to="/panel/mi-cuenta" className={clases.quien} title={encogido ? `${usuario.nombre}: mi cuenta` : 'Mi cuenta'} aria-label={`${usuario.nombre}, mi cuenta`}>
+            {usuario.avatar}
+            <span className={`${clases.nombre} ${clases.texto}`}>
+              {usuario.nombre}
+              {usuario.perfil ? <small>{usuario.perfil}</small> : null}
+            </span>
+          </NavLink>
           <button type="button" className={clases.salir} onClick={alSalir} aria-label={encogido ? 'Salir' : undefined} title={encogido ? 'Salir' : undefined}>
             <LogOut size={18} aria-hidden="true" />
             <span className={clases.texto}>Salir</span>

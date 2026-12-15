@@ -172,9 +172,30 @@
   border-top: 1px solid rgb(255 255 255 / 0.1);
 }
 
+.quien {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px;
+  border-radius: var(--radio-sm);
+  color: inherit;
+  text-decoration: none;
+}
+
+.quien:hover {
+  background: rgb(255 255 255 / 0.06);
+}
+
+.quien:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 .nombre {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   font-weight: 700;
   font-size: 14px;
 }

@@ -1,0 +1,28 @@
+.avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--color-superficie-alta, var(--color-borde));
+  color: #fff;
+  line-height: 0;
+  user-select: none;
+}
+
+.foto {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Colores de fondo de los íconos: oscuros para que el ícono blanco se lea en los dos temas. */
+.color0 { background: #c2410c; }
+.color1 { background: #b45309; }
+.color2 { background: #4d7c0f; }
+.color3 { background: #0369a1; }
+.color4 { background: #0f766e; }
+.color5 { background: #6d28d9; }
+.color6 { background: #a16207; }
+.color7 { background: #be185d; }

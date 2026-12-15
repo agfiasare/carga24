@@ -1,4 +1,4 @@
-import type { EstadoPedido, Permiso, TipoPedido } from '@carga24/shared';
+import type { Avatar, EstadoPedido, Permiso, TipoPedido } from '@carga24/shared';
 import { api } from './cliente';
 
 export type EstadoUsuario = 'activo' | 'bloqueado';
@@ -18,6 +18,7 @@ export interface JugadorPanel {
   notasInternas?: string | null;
   /** Sus usuarios en cada plataforma (los carga el jugador, opcional). */
   usuariosEnPlataformas?: { usuario: string; plataforma: { id: string; nombre: string } }[];
+  avatar: Avatar;
 }
 
 export interface ListadoJugadores {
@@ -51,6 +52,7 @@ export interface StaffPanel {
   debeCambiarContrasena: boolean;
   comisionOperadorPb: number | null;
   creadoEn: string;
+  avatar: Avatar;
 }
 
 export interface DatosStaff {

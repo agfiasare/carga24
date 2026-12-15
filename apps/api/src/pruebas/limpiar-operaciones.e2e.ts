@@ -40,6 +40,9 @@ describe('Limpiar lo operado antes de empezar (deploy/carga24.sh limpiar-operaci
         mensajes: { create: { autor: 'jugador', texto: 'hola', adjuntoClave: 'chat/11111111-1111-1111-1111-111111111111', adjuntoMime: 'image/png', adjuntoBytes: 1 } },
       },
     });
+    // Una foto de perfil de jugador (se borra) y una del staff (queda).
+    await prisma.usuario.updateMany({ where: { tipo: 'jugador' }, data: { avatarClave: 'avatares/22222222-2222-2222-2222-222222222222', avatarFotoEn: new Date() } });
+    await prisma.usuario.updateMany({ where: { tipo: 'staff' }, data: { avatarClave: 'avatares/33333333-3333-3333-3333-333333333333', avatarFotoEn: new Date() } });
     const antes = await contar(prisma);
     expect(antes.mensajesChat).toBe(1);
     expect(antes.pedidos).toBeGreaterThan(0);
@@ -56,7 +59,7 @@ describe('Limpiar lo operado antes de empezar (deploy/carga24.sh limpiar-operaci
     expect(await prisma.comprobante.count()).toBe(0);
     expect(await prisma.notificacion.count()).toBe(0);
     expect(await prisma.conversacion.count()).toBe(0);
-    expect(borrados).toEqual(['comprobantes/00000000-0000-0000-0000-000000000000', 'chat/11111111-1111-1111-1111-111111111111']);
+    expect(new Set(borrados)).toEqual(new Set(['comprobantes/00000000-0000-0000-0000-000000000000', 'chat/11111111-1111-1111-1111-111111111111', 'avatares/22222222-2222-2222-2222-222222222222']));
     expect(await saldoCaja(prisma)).toBe(0);
     expect(await prisma.usuario.count({ where: { tipo: 'staff' } })).toBe(staff);
     expect(await prisma.configuracion.count()).toBe(configuracion);

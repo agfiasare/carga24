@@ -1,6 +1,6 @@
 import { CHAT_TEXTO_MAXIMO, COMPROBANTE_TIPOS, type AutorMensaje, type MensajeChat } from '@carga24/shared';
 import { FileText, Paperclip, SendHorizontal, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { formatearFecha, formatearHora } from '../../../comun/formato';
 import clases from './Conversacion.module.css';
 
@@ -72,6 +72,25 @@ export function Conversacion({
     else if (primero !== previo.current.primero) caja.scrollTop += caja.scrollHeight - previo.current.alto;
     previo.current = { primero, ultimo, alto: caja.scrollHeight };
   }, [mensajes]);
+
+  // Las fotos adjuntas cargan después y agrandan la lista: si estaba abajo de todo, sigue abajo.
+  const pegadoAbajo = useRef(true);
+  useEffect(() => {
+    const caja = lista.current;
+    if (!caja) return;
+    const alMover = () => {
+      pegadoAbajo.current = caja.scrollHeight - caja.scrollTop - caja.clientHeight < 48;
+    };
+    const alCargar = (e: Event) => {
+      if (e.target instanceof HTMLImageElement && pegadoAbajo.current) caja.scrollTop = caja.scrollHeight;
+    };
+    caja.addEventListener('scroll', alMover, { passive: true });
+    caja.addEventListener('load', alCargar, true); // 'load' no sube: se escucha en la captura
+    return () => {
+      caja.removeEventListener('scroll', alMover);
+      caja.removeEventListener('load', alCargar, true);
+    };
+  }, []);
 
   async function enviar(evento?: FormEvent) {
     evento?.preventDefault();

@@ -13,14 +13,14 @@ import { StaffDetalle } from './StaffDetalle';
 const OPERADOR = PERFILES_INICIALES.Operador ?? [];
 const yoAdmin = { id: 'adm', nombreUsuario: 'admin', nombreVisible: 'Admin', perfil: { id: 'p-admin', nombre: 'Admin' }, permisos: ['jugadores.ver', 'jugadores.crear', 'jugadores.editar', 'jugadores.bloquear', 'jugadores.resetear_contrasena', 'staff.gestionar', 'perfiles.gestionar'] };
 const yoOperador = { ...yoAdmin, id: 'op', nombreVisible: 'Laura', perfil: { id: 'p-op', nombre: 'Operador' }, permisos: OPERADOR };
-const ana = { id: 'j1', nombreUsuario: 'ana', telefono: '5491144441234', telefonoConfirmado: true, usuarioPlataforma: 'ana99', estado: 'activo', debeCambiarContrasena: false, creadoEn: '2026-11-20T00:00:00Z', notasInternas: null };
+const ana = { id: 'j1', nombreUsuario: 'ana', telefono: '5491144441234', telefonoConfirmado: true, usuarioPlataforma: 'ana99', estado: 'activo', debeCambiarContrasena: false, creadoEn: '2026-11-20T00:00:00Z', notasInternas: null, avatar: { icono: 'gato', foto: null } };
 const perfilesLista = [
   { id: 'p-admin', nombre: 'Admin', descripcion: null, permisos: yoAdmin.permisos, cantidadUsuarios: 1 },
   { id: 'p-op', nombre: 'Operador', descripcion: null, permisos: OPERADOR, cantidadUsuarios: 1 },
 ];
 const laura = {
   id: 'op', nombreUsuario: 'laura', nombreVisible: 'Laura', estado: 'activo', perfil: { id: 'p-op', nombre: 'Operador' }, ajustes: [],
-  permisos: OPERADOR, tiene2fa: true, debeCambiarContrasena: false, comisionOperadorPb: null, creadoEn: '2026-11-20T00:00:00Z',
+  permisos: OPERADOR, tiene2fa: true, debeCambiarContrasena: false, comisionOperadorPb: null, creadoEn: '2026-11-20T00:00:00Z', avatar: { icono: 'luna', foto: '7' },
 };
 
 function montar(ruta: string, patron: string, elemento: React.ReactNode) {
@@ -129,6 +129,22 @@ describe('Detalle de jugador', () => {
     await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Teléfono sin confirmar' })).not.toBeInTheDocument());
     expect(screen.queryByText('Teléfono sin confirmar')).not.toBeInTheDocument();
     expect(screen.getByText(/Teléfono confirmado. Se vincularon 2 pedidos a su cuenta./)).toBeInTheDocument();
+  });
+
+  it('quien edita jugadores puede quitar una foto inapropiada (con confirmación)', async () => {
+    const api = apiFalsa({
+      'GET /auth/staff/yo': respuesta(200, yoAdmin),
+      'GET /jugadores/j1': respuesta(200, { ...ana, avatar: { icono: 'gato', foto: '42' } }),
+      'DELETE /jugadores/j1/avatar': respuesta(200, { icono: 'gato', foto: null }),
+    });
+    montar('/panel/jugadores/j1', '/panel/jugadores/:id', <JugadorDetalle />);
+    const tarjeta = await screen.findByRole('region', { name: 'Foto de perfil' });
+    expect(within(tarjeta).getByRole('img', { name: 'Foto de ana' }).querySelector('img')).toHaveAttribute('src', '/api/v1/avatares/j1?v=42');
+    await userEvent.click(within(tarjeta).getByRole('button', { name: 'Quitar foto' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Quitar la foto de ana' })).getByRole('button', { name: 'Quitar foto' }));
+    await vi.waitFor(() => expect(within(tarjeta).getByText('No subió foto: se muestra un ícono.')).toBeInTheDocument());
+    expect(api.enviado('DELETE /jugadores/j1/avatar')).toHaveLength(1);
+    expect(within(tarjeta).queryByRole('button', { name: 'Quitar foto' })).toBeNull();
   });
 
   it('muestra sus pedidos con totales, también los rechazados', async () => {
