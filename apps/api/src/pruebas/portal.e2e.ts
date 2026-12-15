@@ -194,4 +194,39 @@ describe('Portal del jugador', () => {
       expect((await ana.get(`${API}/yo/novedades`)).body.map((n: { titulo: string }) => n.titulo)).toEqual(['Horario de fin de año']);
     });
   });
+
+  describe('no se puede operar en nombre de otro jugador', () => {
+    it('un retiro no puede ir a la cuenta (verificada) de otro', async () => {
+      const ajena = await prisma.cuentaBancaria.findFirstOrThrow({ where: { usuario: { nombreUsuario: 'ana' }, estado: 'verificada' } });
+      const { body } = await otro.post(`${API}/yo/pedidos`).field('tipo', 'retiro').field('monto', '500000').field('cuentaId', ajena.id).expect(400);
+      expect(body.mensaje).toBe('Esa cuenta no es del jugador');
+      expect(await prisma.pedido.count({ where: { cuentaId: ajena.id, jugador: { nombreUsuario: 'pepe' } } })).toBe(0);
+    });
+
+    it('no puede adjuntar comprobantes ni ver pedidos ajenos', async () => {
+      const deAna = await prisma.pedido.findFirstOrThrow({ where: { jugador: { nombreUsuario: 'ana' } } });
+      const antes = await prisma.comprobante.count({ where: { pedidoId: deAna.id } });
+      await otro.post(`${API}/yo/pedidos/${deAna.id}/comprobantes`).attach('archivo', PNG, 'pago.png').expect(404);
+      expect(await prisma.comprobante.count({ where: { pedidoId: deAna.id } })).toBe(antes);
+      await otro.get(`${API}/yo/pedidos/${deAna.id}`).expect(404);
+    });
+
+    it('mandar el id de otro jugador en el cuerpo no cambia nada: el pedido es de quien tiene la sesión', async () => {
+      const anaId = (await prisma.usuario.findFirstOrThrow({ where: { nombreUsuario: 'ana' } })).id;
+      const cuenta = (await otro.post(`${API}/yo/cuentas`).send({ cbuCvu: '4'.repeat(22) }).expect(201)).body;
+      const { body } = await otro
+        .post(`${API}/yo/pedidos`)
+        .field('tipo', 'carga')
+        .field('monto', '500000')
+        .field('cuentaId', cuenta.id)
+        .field('jugadorId', anaId)
+        .field('usuarioId', anaId)
+        .field('telefono', '11 4444 1234')
+        .attach('archivo', PNG, 'pago.png')
+        .expect(201);
+      const guardado = await prisma.pedido.findUniqueOrThrow({ where: { id: body.id }, include: { jugador: true } });
+      expect(guardado.jugador?.nombreUsuario).toBe('pepe');
+      expect(guardado.canal).toBe('web');
+    });
+  });
 });
