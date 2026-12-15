@@ -10,6 +10,7 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Versión nueva: la app se actualiza sola o se bloquea hasta actualizar** (web y app instalada, panel y portal del jugador). Cuando se publica una versión nueva, si la pestaña o la app está en segundo plano se recarga sola; si se está usando, aparece una pantalla que no se puede cerrar ("Se publicó una versión nueva de Carga24") con el botón **Actualizar**. F5 o una pestaña nueva siempre traen la última versión. Antes quedaba un cartel que se podía ignorar y se seguía usando la versión vieja.
 - **Cierre de turno sin "ganancia" engañosa**: en lugar de "Ganancia del turno" (que era el descuento a jugadores) y "RDO neto", el cierre muestra:
   - el descuento a jugadores menos los impuestos del banco ("Queda del descuento" o "Lo pone la agencia");
   - la **comisión de la plataforma** (la ganancia): bruta menos sus impuestos, estimada, porque se cobra al rendir;

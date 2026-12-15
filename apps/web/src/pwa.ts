@@ -1,8 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * PWA: registra el service worker, avisa cuando hay una versión nueva publicada
- * y ofrece instalar la app. Todo es opcional: sin soporte del navegador, la web sigue igual.
+ * PWA: registra el service worker, se pasa a la versión nueva cuando se publica una y ofrece instalar la app.
+ * Todo es opcional: sin soporte del navegador, la web sigue igual.
+ *
+ * Versión nueva (igual en la web y en la app instalada): el service worker nuevo se activa solo. Si la pestaña
+ * no se está mirando, se recarga sin avisar; si se está usando, se bloquea con una pantalla que pide
+ * actualizar (no se recarga sola para no perder lo que se estaba escribiendo). Así nadie sigue usando la
+ * versión vieja contra el servidor nuevo.
  */
 
 type Escucha = () => void;
@@ -14,8 +19,6 @@ const suscribir = (f: Escucha) => {
 };
 
 let versionNueva = false;
-let esperando: ServiceWorker | null = null;
-let pidioActualizar = false;
 
 interface EventoInstalacion extends Event {
   prompt: () => Promise<void>;
@@ -23,12 +26,27 @@ interface EventoInstalacion extends Event {
 }
 let pedidoInstalacion: EventoInstalacion | null = null;
 
-/** Marca que hay una versión nueva esperando (lo llama el registro; exportado para las pruebas). */
-export function notificarVersionNueva(trabajador: ServiceWorker | null = null): void {
-  esperando = trabajador;
+/**
+ * Se publicó una versión nueva y esta página quedó vieja: si no se está mirando se recarga ya; si no, bloquea
+ * con la pantalla de actualizar y se recarga apenas la persona se vaya a otra pestaña o app.
+ * Exportado para las pruebas.
+ */
+export function notificarVersionNueva(): void {
+  if (versionNueva) return;
+  if (document.visibilityState === 'hidden') {
+    recargar();
+    return;
+  }
   versionNueva = true;
   avisar();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') recargar();
+  });
 }
+
+/** Recarga la página (aparte para poder reemplazarla en las pruebas). */
+export const navegador = { recargar: () => window.location.reload() };
+const recargar = () => navegador.recargar();
 
 export function registrarServiceWorker(): void {
   if (typeof window === 'undefined') return;
@@ -45,24 +63,22 @@ export function registrarServiceWorker(): void {
   });
 
   if (!('serviceWorker' in navigator) || !import.meta.env.PROD) return;
-  // Al pasar a la versión nueva (después de tocar "Actualizar"), se recarga una sola vez.
+  // Si la página ya la controlaba un service worker, que cambie quiere decir que se publicó una versión nueva.
+  // La primera vez (sin uno antes) no es una actualización.
+  let habiaUno = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!pidioActualizar) return;
-    pidioActualizar = false;
-    window.location.reload();
+    if (!habiaUno) {
+      habiaUno = true;
+      return;
+    }
+    notificarVersionNueva();
   });
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js')
       .then((registro) => {
-        if (registro.waiting && navigator.serviceWorker.controller) notificarVersionNueva(registro.waiting);
-        registro.addEventListener('updatefound', () => {
-          const nuevo = registro.installing;
-          nuevo?.addEventListener('statechange', () => {
-            // Solo si ya había una versión andando: la primera instalación no es una "actualización".
-            if (nuevo.state === 'installed' && navigator.serviceWorker.controller) notificarVersionNueva(nuevo);
-          });
-        });
+        // Uno que quedó esperando de una versión anterior (que no se activaba sola): que se active.
+        registro.waiting?.postMessage('actualizar');
         // Se busca una versión nueva cada 30 minutos y al volver a la app.
         setInterval(() => void registro.update(), 30 * 60_000);
         document.addEventListener('visibilitychange', () => {
@@ -73,14 +89,9 @@ export function registrarServiceWorker(): void {
   });
 }
 
-/** Pasa a la versión nueva y recarga. */
+/** Pasa a la versión nueva: el service worker nuevo ya está activo, alcanza con recargar. */
 export function actualizarAhora(): void {
-  if (esperando) {
-    pidioActualizar = true;
-    esperando.postMessage('actualizar');
-  } else {
-    window.location.reload();
-  }
+  recargar();
 }
 
 export function useVersionNueva(): boolean {
