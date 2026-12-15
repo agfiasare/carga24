@@ -123,6 +123,12 @@ model Usuario {
   comisionOperadorPb    Int?          @map("comision_operador_pb")
   /// Jugador: notas que solo ve el staff.
   notasInternas         String?       @map("notas_internas")
+  /// Foto de perfil (clave del archivo, carpeta avatares). Vacío = se muestra el ícono.
+  avatarClave           String?       @map("avatar_clave")
+  /// Cuándo subió la foto actual: sirve de versión para que el navegador no muestre una vieja.
+  avatarFotoEn          DateTime?     @map("avatar_foto_en")
+  /// Ícono elegido (lista AVATAR_ICONOS). Vacío = uno fijo según la persona.
+  avatarIcono           String?       @map("avatar_icono")
   creadoEn              DateTime      @default(now()) @map("creado_en")
   actualizadoEn         DateTime      @updatedAt @map("actualizado_en")
 

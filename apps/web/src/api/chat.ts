@@ -1,4 +1,4 @@
-import { CHAT_ADJUNTO_TAMANO_MAXIMO, type EstadoConversacion, type MensajeChat } from '@carga24/shared';
+import { CHAT_ADJUNTO_TAMANO_MAXIMO, type Avatar, type EstadoConversacion, type MensajeChat } from '@carga24/shared';
 import { prepararArchivo } from '../comun/archivos';
 import { api, enviarFormulario } from './cliente';
 
@@ -16,6 +16,7 @@ export interface JugadorChat {
   telefono: string | null;
   usuarioPlataforma: string | null;
   estado: 'activo' | 'bloqueado';
+  avatar: Avatar;
 }
 
 export interface ItemBandeja {

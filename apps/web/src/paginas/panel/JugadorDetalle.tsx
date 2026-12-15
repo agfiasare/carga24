@@ -7,6 +7,7 @@ import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
 import { formatearFecha, formatearTelefono } from '../../comun/formato';
 import { Aviso, Boton, CampoFormulario, ContrasenaTemporal, ModalConfirmacion } from '../../componentes';
+import { FotoPerfil } from './FotoPerfil';
 import { EstadoJugador } from './Jugadores';
 import { ListaPedidos } from './ListaPedidos';
 import { PaginaPanel, usePermisos } from './PaginaPanel';
@@ -53,6 +54,14 @@ export function JugadorDetalle() {
                   setVinculados(cantidad);
                 }}
               /> : null}
+            <FotoPerfil
+              tipo="jugador"
+              usuarioId={jugador.id}
+              nombre={nombre}
+              avatar={jugador.avatar}
+              puedeQuitar={tiene('jugadores.editar')}
+              alQuitar={(avatar) => setDatos({ ...jugador, avatar })}
+            />
             <Acciones jugador={jugador} alCambiar={setDatos} />
           </div>
         </div>

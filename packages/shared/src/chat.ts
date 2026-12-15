@@ -1,3 +1,5 @@
+import type { Avatar } from './avatar.js';
+
 /** Chat entre el jugador y la agencia. */
 
 /** Largo máximo de un mensaje de texto. */
@@ -17,8 +19,10 @@ export interface MensajeChat {
   pedidoId: number | null;
   adjunto: { mime: string; bytes: number } | null;
   creadoEn: string;
-  /** Solo en el panel: quién del staff lo escribió. Al jugador nunca le llega. */
+  /** Solo en el panel: quién del staff lo escribió. Al jugador nunca le llega el nombre. */
   staff?: { id: string; nombre: string } | null;
+  /** Mensajes del staff: la foto o el ícono de quien lo escribió (lo ven el panel y el jugador). */
+  autorAvatar?: { id: string; avatar: Avatar } | null;
 }
 
 /** Aviso en vivo: hubo un mensaje nuevo o cambió algo de una conversación. */

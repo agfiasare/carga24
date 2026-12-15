@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { authJugador } from '../../../api/auth';
 import type { PedidoJugador } from '../../../api/portal';
 import { formatearFecha, formatearHora } from '../../../comun/formato';
-import { InsigniaEstado, Monto, PlantillaJugador, SelectorFormulario, type PlantillaJugadorProps } from '../../../componentes';
+import { Avatar, InsigniaEstado, Monto, PlantillaJugador, SelectorFormulario, type PlantillaJugadorProps } from '../../../componentes';
 import { usePortalEnVivo } from '../../../sesion/portalEnVivo';
 import { useSesionJugador } from '../../../sesion/sesion';
 import clases from './portal.module.css';
@@ -21,7 +21,8 @@ export function PaginaJugador(props: Omit<PlantillaJugadorProps, 'noLeidas'> & {
   }
 
   const nombre = usuario?.nombreUsuario ?? usuario?.telefono ?? 'Mi cuenta';
-  return <PlantillaJugador {...props} noLeidas={noLeidas} cuenta={{ nombre, alSalir: () => void salir() }} />;
+  const avatar = usuario ? <Avatar usuarioId={usuario.id} avatar={usuario.avatar} ambito="jugador" tamano={26} /> : undefined;
+  return <PlantillaJugador {...props} noLeidas={noLeidas} cuenta={{ nombre, avatar, alSalir: () => void salir() }} />;
 }
 
 /** Un pedido en una lista: tipo, número, fecha, monto y estado. Lleva al detalle. */

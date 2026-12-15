@@ -515,3 +515,21 @@
     grid-row: 4;
   }
 }
+
+/* Foto de perfil en la ficha. */
+.fotoPerfil {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.fotoPerfil p {
+  margin: 0 0 8px;
+}
+
+/* Nombre con su avatar en las tablas. */
+.conAvatar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

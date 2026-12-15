@@ -52,10 +52,10 @@ export async function api<T>(metodo: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 }
 
 /** Envía un formulario (multipart), para pedidos, comprobantes y el chat con archivo. */
-export async function enviarFormulario<T>(ruta: string, formulario: FormData): Promise<T> {
+export async function enviarFormulario<T>(ruta: string, formulario: FormData, metodo: 'POST' | 'PUT' = 'POST'): Promise<T> {
   let respuesta: Response;
   try {
-    respuesta = await seguirPeticion(fetch(`/api/v1${ruta}`, { method: 'POST', credentials: 'same-origin', body: formulario }));
+    respuesta = await seguirPeticion(fetch(`/api/v1${ruta}`, { method: metodo, credentials: 'same-origin', body: formulario }));
   } catch {
     throw new ErrorApi(0, 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.');
   }

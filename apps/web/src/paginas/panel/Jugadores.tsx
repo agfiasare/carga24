@@ -5,7 +5,7 @@ import { jugadores, type JugadorPanel } from '../../api/gestion';
 import { useAccion } from '../../api/useAccion';
 import { useConsulta } from '../../api/useConsulta';
 import { formatearFecha, formatearTelefono } from '../../comun/formato';
-import { Aviso, Boton, Campo, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal, BotonVer, ColumnaVer } from '../../componentes';
+import { Avatar, Aviso, Boton, Campo, CampoFormulario, ContrasenaTemporal, Etiqueta, Modal, BotonVer, ColumnaVer } from '../../componentes';
 import { PaginaPanel, usePermisos } from './PaginaPanel';
 import clases from './panel.module.css';
 
@@ -78,7 +78,12 @@ export function Jugadores() {
           <tbody>
             {datos?.jugadores.map((j) => (
               <tr key={j.id}>
-                <td>{j.nombreUsuario ?? formatearTelefono(j.telefono)}</td>
+                <td>
+                  <span className={clases.conAvatar}>
+                    <Avatar usuarioId={j.id} avatar={j.avatar} ambito="staff" tamano={28} />
+                    {j.nombreUsuario ?? formatearTelefono(j.telefono)}
+                  </span>
+                </td>
                 <td>{formatearTelefono(j.telefono)}</td>
                 <td>{j.usuarioPlataforma ?? '—'}</td>
                 <td>

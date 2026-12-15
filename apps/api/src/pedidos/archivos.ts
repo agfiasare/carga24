@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, type ReadStream } from 'node:fs';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 /** Tipos aceptados, reconocidos por sus primeros bytes (no por la extensión ni lo que dice el navegador). */
@@ -13,8 +13,8 @@ export function detectarTipo(datos: Buffer): 'image/jpeg' | 'image/png' | 'image
   return null;
 }
 
-/** Carpetas de archivos: los comprobantes de los pedidos y los adjuntos del chat. */
-export type CarpetaArchivos = 'comprobantes' | 'chat';
+/** Carpetas de archivos: los comprobantes de los pedidos, los adjuntos del chat y las fotos de perfil. */
+export type CarpetaArchivos = 'comprobantes' | 'chat' | 'avatares';
 
 /**
  * Guarda los comprobantes y los adjuntos del chat en disco (un volumen de Docker en producción).
@@ -26,6 +26,7 @@ export class AlmacenArchivos {
 
   async guardar(datos: Buffer, carpeta: CarpetaArchivos = 'comprobantes'): Promise<{ clave: string; mime: string }> {
     const mime = detectarTipo(datos);
+    if (carpeta === 'avatares' && (!mime || mime === 'application/pdf')) throw new BadRequestException('La foto tiene que ser JPG, PNG o WEBP');
     if (!mime) throw new BadRequestException(`${carpeta === 'chat' ? 'El archivo' : 'El comprobante'} tiene que ser una foto (JPG, PNG o WEBP) o un PDF`);
     const clave = `${carpeta}/${randomUUID()}`;
     await mkdir(join(this.directorio, carpeta), { recursive: true });
@@ -39,7 +40,16 @@ export class AlmacenArchivos {
   }
 
   leer(clave: string): ReadStream {
-    if (!/^(comprobantes|chat)\/[0-9a-f-]{36}$/.test(clave)) throw new Error('Clave de archivo inválida');
-    return createReadStream(join(this.directorio, clave));
+    return createReadStream(this.ruta(clave));
+  }
+
+  /** Lee un archivo chico entero (las fotos de perfil). */
+  leerTodo(clave: string): Promise<Buffer> {
+    return readFile(this.ruta(clave));
+  }
+
+  private ruta(clave: string): string {
+    if (!/^(comprobantes|chat|avatares)\/[0-9a-f-]{36}$/.test(clave)) throw new Error('Clave de archivo inválida');
+    return join(this.directorio, clave);
   }
 }

@@ -49,6 +49,8 @@ export async function limpiar(prisma: PrismaService, archivos: Pick<AlmacenArchi
   const claves = [
     ...(await prisma.comprobante.findMany({ select: { claveAlmacenamiento: true } })).map((c) => c.claveAlmacenamiento),
     ...(await prisma.mensajeChat.findMany({ where: { adjuntoClave: { not: null } }, select: { adjuntoClave: true } })).map((m) => m.adjuntoClave!),
+    // Las fotos de perfil de los jugadores que se borran.
+    ...(opciones.dejarJugadores ? [] : await prisma.usuario.findMany({ where: { tipo: 'jugador', avatarClave: { not: null } }, select: { avatarClave: true } })).map((u) => u.avatarClave!),
   ];
   await prisma.$transaction(async (tx) => {
     await tx.movimientoCaja.deleteMany();

@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, House, KeyRound, Landmark, LogOut, Megaphone, MonitorSmartphone, ReceiptText, UserRound } from 'lucide-react';
+import { Bell, ChevronDown, CircleUserRound, House, KeyRound, Landmark, LogOut, Megaphone, MonitorSmartphone, ReceiptText, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { textoVersion } from '../../../version';
@@ -9,8 +9,8 @@ export interface PlantillaJugadorProps {
   /** Enlace "volver" arriba del título. */
   volver?: { a: string; texto: string };
   noLeidas?: number;
-  /** Menú de la cuenta (arriba a la derecha): nombre y salir. */
-  cuenta?: { nombre: string; alSalir: () => void };
+  /** Menú de la cuenta (arriba a la derecha): nombre, su foto o ícono, y salir. */
+  cuenta?: { nombre: string; avatar?: ReactNode; alSalir: () => void };
   /** Páginas de formulario: en escritorio el contenido va en una columna centrada, no de punta a punta. */
   angosto?: boolean;
   children: ReactNode;
@@ -61,8 +61,8 @@ export function PlantillaJugador({ titulo, volver, noLeidas = 0, cuenta, angosto
   );
 }
 
-/** Botón con el nombre que despliega "Cambiar contraseña", "Dispositivos conectados" y "Salir". Se cierra con Escape o al tocar afuera. */
-function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }) {
+/** Botón con el nombre que despliega "Mi perfil", "Cambiar contraseña", "Dispositivos conectados" y "Salir". Se cierra con Escape o al tocar afuera. */
+function MenuCuenta({ nombre, avatar, alSalir }: { nombre: string; avatar?: ReactNode; alSalir: () => void }) {
   const [abierto, setAbierto] = useState(false);
   const id = useId();
   const contenedor = useRef<HTMLDivElement>(null);
@@ -98,13 +98,17 @@ function MenuCuenta({ nombre, alSalir }: { nombre: string; alSalir: () => void }
         aria-label={`Tu cuenta: ${nombre}`}
         onClick={() => setAbierto(!abierto)}
       >
-        <UserRound size={20} aria-hidden="true" />
+        {avatar ?? <UserRound size={20} aria-hidden="true" />}
         <span className={clases.nombreCuenta}>{nombre}</span>
         <ChevronDown size={16} aria-hidden="true" className={abierto ? clases.girado : undefined} />
       </button>
       {abierto ? (
         <div id={id} className={clases.desplegable}>
           <span className={clases.desplegableNombre}>{nombre}</span>
+          <Link to="/perfil" className={clases.opcion} onClick={() => setAbierto(false)}>
+            <CircleUserRound size={18} aria-hidden="true" />
+            Mi perfil
+          </Link>
           <Link to="/cambiar-contrasena" className={clases.opcion} onClick={() => setAbierto(false)}>
             <KeyRound size={18} aria-hidden="true" />
             Cambiar contraseña

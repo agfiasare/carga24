@@ -10,6 +10,17 @@ Cada versión tiene su etiqueta en git (`v0.8.0`). Para publicar una: anotar los
 
 ## Sin publicar
 
+- **Foto de perfil para todos** (jugadores y staff):
+  - Cada uno sube su foto o elige un ícono de una grilla (24 íconos: animales, cohete, corona, dados…). Sin foto ni ícono elegido se muestra uno al azar, siempre el mismo para cada persona. La foto se puede quitar cuando quiera.
+  - La foto se recorta cuadrada y se achica en el navegador (256 × 256, unos 30 KB) antes de subir. Solo JPG, PNG o WEBP.
+  - **Jugador**: en el menú de su cuenta, **"Mi perfil"** (también ve ahí sus datos). Su foto aparece arriba a la derecha.
+  - **Staff**: en **Mi cuenta → Foto de perfil**. Aparece abajo en el menú del panel (un clic lleva a Mi cuenta).
+  - Se ve en la lista y la ficha de Jugadores, en la lista de Staff, y en Mensajes (bandeja y conversación). En el chat del jugador, junto a las respuestas aparece la foto o el ícono de quien contestó, pero la firma sigue diciendo **"Carga24"**.
+  - El jugador ve su foto y las del staff, **nunca las de otros jugadores**.
+  - **Moderación**: en la ficha de un jugador, quien puede editar jugadores tiene **"Quitar foto"**; en la ficha de alguien del staff, quien gestiona el staff. Queda en la auditoría.
+  - No se muestra en la cola de pedidos, para que siga liviana.
+  - `limpiar-operaciones` también borra las fotos de los jugadores que borra.
+- **Chat: abre en el último mensaje**: si había fotos, al terminar de cargar empujaban la conversación y el último mensaje quedaba tapado. Ahora, si estás abajo de todo, sigue abajo.
 - **Chat con la agencia** (jugadores ↔ staff):
   - **Jugador**: botón flotante en todas las pantallas de su app (web e instalada), con un globo de mensajes sin leer. Abre la conversación: pantalla completa en el celular, ventana flotante en la compu. Puede mandar texto, fotos o PDF. Desde el detalle de un pedido, **"Consultar por este pedido"** abre el chat con el pedido ya mencionado. Las respuestas le llegan en vivo y van firmadas **"Carga24"**, nunca con el nombre de quien contestó.
   - **Panel → Mensajes**: bandeja con todas las conversaciones (abiertas, resueltas o todas, con búsqueda por jugador o teléfono) y cuántos mensajes falta leer. El menú muestra cuántas conversaciones tienen mensajes sin leer. En cada conversación se ve quién del staff escribió cada mensaje, si el jugador ya lo vio ("Visto"), un link a su ficha, y los pedidos que consulta (se abren con un clic). Se puede marcar como **resuelta**; si el jugador vuelve a escribir, se reabre sola.

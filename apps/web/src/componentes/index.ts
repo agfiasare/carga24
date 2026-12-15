@@ -19,3 +19,5 @@ export * from './moleculas/CuponPromo/CuponPromo';
 export * from './atomos/LogoCargando/LogoCargando';
 export * from './atomos/BotonVer/BotonVer';
 export * from './organismos/Conversacion/Conversacion';
+export * from './atomos/Avatar/Avatar';
+export * from './moleculas/EditorAvatar/EditorAvatar';

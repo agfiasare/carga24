@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { chatStaff, type ConversacionStaff, type ItemBandeja } from '../../../api/chat';
 import { ErrorApi } from '../../../api/cliente';
 import { formatearHace, formatearTelefono } from '../../../comun/formato';
-import { Aviso, Boton, Campo, Conversacion } from '../../../componentes';
+import { Avatar, Aviso, Boton, Campo, Conversacion } from '../../../componentes';
 import { DetallePedido } from '../cola/DetallePedido';
 import { PaginaPanel, usePermisos } from '../PaginaPanel';
 import { useChatEnVivo } from './chatEnVivo';
@@ -85,16 +85,19 @@ function Bandeja({ elegido }: { elegido?: string }) {
                 className={`${clases.item} ${elegido === c.jugador.id ? clases.elegido : ''} ${c.estado === 'resuelta' ? clases.resuelta : ''}`}
                 aria-current={elegido === c.jugador.id ? 'page' : undefined}
               >
-                <span className={clases.itemArriba}>
-                  <strong>{c.jugador.nombre}</strong>
-                  <span className={clases.cuando}>{formatearHace(c.ultimoMensajeEn)}</span>
-                </span>
-                <span className={clases.itemAbajo}>
-                  <span className={clases.vista}>
-                    {quien}
-                    {vista}
+                <Avatar usuarioId={c.jugador.id} avatar={c.jugador.avatar} ambito="staff" tamano={36} />
+                <span className={clases.itemTexto}>
+                  <span className={clases.itemArriba}>
+                    <strong>{c.jugador.nombre}</strong>
+                    <span className={clases.cuando}>{formatearHace(c.ultimoMensajeEn)}</span>
                   </span>
-                  {c.noLeidos > 0 ? <span className={clases.noLeidos} aria-label={`${c.noLeidos} sin leer`}>{c.noLeidos}</span> : null}
+                  <span className={clases.itemAbajo}>
+                    <span className={clases.vista}>
+                      {quien}
+                      {vista}
+                    </span>
+                    {c.noLeidos > 0 ? <span className={clases.noLeidos} aria-label={`${c.noLeidos} sin leer`}>{c.noLeidos}</span> : null}
+                  </span>
                 </span>
               </Link>
             </li>
@@ -199,6 +202,7 @@ function Chat({ jugadorId }: { jugadorId: string }) {
         <button type="button" className={clases.volver} onClick={() => navegar('/panel/mensajes')} aria-label="Volver a la bandeja">
           <ArrowLeft size={18} aria-hidden="true" />
         </button>
+        <Avatar usuarioId={jugador.id} avatar={jugador.avatar} ambito="staff" tamano={40} />
         <div className={clases.quien}>
           <strong>{jugador.nombre}</strong>
           <span>
@@ -232,6 +236,13 @@ function Chat({ jugadorId }: { jugadorId: string }) {
           mensajes={mensajes}
           yo="staff"
           urlAdjunto={chatStaff.urlAdjunto}
+          avatar={(m) =>
+            m.autor === 'jugador' ? (
+              <Avatar usuarioId={jugador.id} avatar={jugador.avatar} ambito="staff" tamano={28} />
+            ) : m.autorAvatar ? (
+              <Avatar usuarioId={m.autorAvatar.id} avatar={m.autorAvatar.avatar} ambito="staff" tamano={28} etiqueta={m.staff?.nombre} />
+            ) : null
+          }
           pedido={(id) =>
             tiene('pedidos.ver') ? (
               <button type="button" onClick={() => setPedidoAbierto(id)}>

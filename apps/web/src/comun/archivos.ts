@@ -1,4 +1,4 @@
-import { COMPROBANTE_TIPOS, megas } from '@carga24/shared';
+import { AVATAR_FOTO_LADO, AVATAR_FOTO_TAMANO_MAXIMO, COMPROBANTE_TIPOS, megas } from '@carga24/shared';
 import { ErrorApi } from '../api/cliente';
 
 /** Las fotos más pesadas que esto se achican antes de subir (las de celular suelen pesar 3 a 8 MB). */
@@ -48,5 +48,38 @@ async function achicarFoto(archivo: File): Promise<File | null> {
     return new File([blob], archivo.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
   } catch {
     return null; // formato que el navegador no sabe abrir: se manda como está y decide la API
+  }
+}
+
+const TIPOS_FOTO_PERFIL = ['image/jpeg', 'image/png', 'image/webp'];
+
+/**
+ * Foto de perfil: la recorta cuadrada desde el centro y la achica a 256×256 en JPG (pesa unos
+ * 20 a 40 KB). Si el navegador no puede, va como está y la API controla el tope.
+ */
+export async function prepararFotoPerfil(archivo: File): Promise<File> {
+  if (!TIPOS_FOTO_PERFIL.includes(archivo.type)) throw new ErrorApi(400, 'La foto tiene que ser JPG, PNG o WEBP.');
+  const recortada = await recortarCuadrada(archivo);
+  if (recortada) return recortada;
+  if (archivo.size > AVATAR_FOTO_TAMANO_MAXIMO) throw new ErrorApi(400, `La foto pesa más de ${megas(AVATAR_FOTO_TAMANO_MAXIMO)}. Probá con otra.`);
+  return archivo;
+}
+
+async function recortarCuadrada(archivo: File): Promise<File | null> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+  try {
+    const imagen = await createImageBitmap(archivo);
+    const lado = Math.min(imagen.width, imagen.height);
+    const lienzo = document.createElement('canvas');
+    lienzo.width = lienzo.height = Math.min(AVATAR_FOTO_LADO, lado);
+    const contexto = lienzo.getContext('2d');
+    if (!contexto) return null;
+    contexto.imageSmoothingQuality = 'high';
+    contexto.drawImage(imagen, (imagen.width - lado) / 2, (imagen.height - lado) / 2, lado, lado, 0, 0, lienzo.width, lienzo.height);
+    imagen.close();
+    const blob = await new Promise<Blob | null>((listo) => lienzo.toBlob(listo, 'image/jpeg', 0.88));
+    return blob ? new File([blob], 'perfil.jpg', { type: 'image/jpeg' }) : null;
+  } catch {
+    return null;
   }
 }
