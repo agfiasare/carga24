@@ -62,17 +62,16 @@
   overflow-wrap: anywhere;
 }
 
+/* Ocupa todo el ancho: así el globo calcula su máximo sobre la conversación y no sobre su propio texto. */
 .linea {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  align-self: flex-start;
-  max-width: 100%;
+  width: 100%;
 }
 
 .lineaPropia {
   flex-direction: row-reverse;
-  align-self: flex-end;
 }
 
 .lugarAvatar {
@@ -82,6 +81,7 @@
 
 .linea .globo {
   max-width: min(calc(82% - 34px), 420px);
+  align-self: auto;
 }
 
 .propio {
